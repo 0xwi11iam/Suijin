@@ -19,6 +19,7 @@ server's run_web().
 from __future__ import annotations
 
 import contextlib
+from dataclasses import replace
 import json
 import os
 import subprocess
@@ -4913,6 +4914,15 @@ def _ping_provider(key: str, override: dict | None = None, model: str = "", max_
         api_key = api_key or ""  # local/anonymous box
     model = str(model or (ov.get("model") if ov else "") or cfg.get(f"{key}_model") or cfg.get("model_1") or spec.default_model or "gpt-3.5-turbo")
     try:
+        # {account_id} in a base URL (Cloudflare) resolves from the provider
+        # extras; without it the ping can only say what is missing.
+        if "{account_id}" in spec.base_url:
+            account = str((ov.get("extras") or {}).get("account_id")
+                          or (cfg.get("provider_extras") or {}).get(key, {}).get("account_id") or "")
+            if not account:
+                return {"ok": False, "status": None,
+                        "error": "account id not set — add provider_extras.cloudflare.account_id (or the override extras)"}
+            spec = replace(spec, base_url=spec.base_url.replace("{account_id}", account))
         url, headers, payload, wire_model = _merged_request(
             spec, cfg, model, [{"role": "user", "content": "ping"}], max_tokens, 0.2, api_key)
     except Exception as e:  # noqa: BLE001

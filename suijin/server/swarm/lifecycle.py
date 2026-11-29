@@ -320,14 +320,15 @@ def _spawn_agent(port: int, mission: str = "", swarm: str = "", model: str = "")
     # SANDBOX HOME (2026-11-17: agents wrote files all over the operator's
     # home because $HOME pointed to the real home). Override HOME to the
     # engagement sandbox so cd ~/tmp, npm install, etc. stay contained.
-    from suijin.server.platform.lib.workspace import WORKSPACE_DIR as _WS
 
     # PER-ENGAGEMENT SANDBOX (field 2026-11-17 night): every agent used
     # `_default/home`, so three concurrent engagements shared one
     # workspace — one engagement found another target's source clone and
     # started reviewing the wrong target. The session id is the home.
     sandbox = swarm or "_default"
-    agent_home = Path(_WS).parent / "engagements" / sandbox / "home"
+    from suijin.server.platform.lib.workspace import engagements_root as _eng_root
+
+    agent_home = _eng_root() / sandbox / "home"
     agent_home.mkdir(parents=True, exist_ok=True)
     (agent_home / "tmp").mkdir(parents=True, exist_ok=True)
     env = dict(os.environ)
@@ -348,7 +349,15 @@ def _spawn_agent(port: int, mission: str = "", swarm: str = "", model: str = "")
     # Same class of bug via workspace.py: Path.home()-resolved WORKSPACE_DIR
     # landed the agents' tool events inside the sandbox (console never saw
     # them). Pin the real workspace — boxed agents (no pin) keep their jail.
-    env["SUIJIN_WORKSPACE"] = str(_real_cfg)
+    # The workspace pin is the RUNTIME ROOT (~/.suijin), not the config dir:
+    # SUIJIN_WORKSPACE is the self-contained BASE when set — pinning it to
+    # config/ made spawned agents build config/engagements/_default inside
+    # the real root (the split-brain homes seen on the 2026-11-29 recording,
+    # three engagements sharing _default). The config loader is pinned
+    # separately above via SUIJIN_CONFIG / SUIJIN_ENV.
+    real_base = Path(_real_home) / ".suijin"
+    if real_base.is_dir():
+        env["SUIJIN_WORKSPACE"] = str(real_base)
     # the named target is the authorisation (a named target blocked by a global
     # allowlist nobody configured, 2026-11-29)
     if swarm:

@@ -153,6 +153,16 @@ PROVIDER_REGISTRY: dict[str, ProviderSpec] = {
         "llama4-maverick-instruct",
         (0.25, 0.85),
     ),
+    # ---- cloud edge (OpenAI-compatible shim; account id rides the URL) ----
+    "cloudflare": _spec(
+        "cloudflare",
+        "Cloudflare Workers AI",
+        "https://api.cloudflare.com/client/v4/accounts/{account_id}/ai/v1",
+        "CLOUDFLARE_API_TOKEN",
+        "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
+        None,
+        note="set the account id into the base URL after connecting",
+    ),
     # ---- aggregator: one key → every vendor model ----
     "numes": _spec(
         "numes",

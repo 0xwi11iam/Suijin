@@ -197,7 +197,10 @@ export function ToolActivity({ calls, reasoning, working = false, showLatest = f
     })()}
     <Disclosure open={expanded || active} onOpenChange={setExpanded} triggerClassName="group/tool-history inline-flex w-full min-w-0 items-center gap-2 rounded-[var(--radius-control)] py-1 text-left text-xs text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring" summary={<>
       {active ? <ActivityMark compact /> : <GroupIcon aria-hidden="true" className="size-3.5 shrink-0" />}
-      {active && <span className="console-working-label shrink-0">{calls.length ? "Working…" : "Thinking…"}</span>}
+      {/* reasoning-only batches skip the label: the turn's status row above already
+          says "Thinking for Ns", and the streamed text sits right below (2026-11-29 beta:
+          the page showed the word twice) */}
+      {active && calls.length > 0 && <span className="console-working-label shrink-0">Working…</span>}
       {latest ? <span className="min-w-0 truncate" title={toolTitle(latest, labels)}>{active ? `· ${latest.isRunning ? presentToolCall(latest).title : toolTitle(latest, labels)}` : toolTitle(latest, labels)}</span> : !active && <span>{calls.length ? `${calls.length} tool call${calls.length === 1 ? "" : "s"}` : "Thinking"}</span>}
       {latest && calls.length > 1 && <span className="shrink-0 text-muted-foreground/70">· {calls.length} tool calls</span>}
       {!latest && running.length > 0 && <span role="status">· {running.length} running</span>}
