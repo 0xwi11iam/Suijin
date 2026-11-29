@@ -1918,7 +1918,7 @@ def sessions_create(body: dict = Body(default={})):
             try:
                 from suijin.server.swarm.structured import start_structured
 
-                t = start_structured(full or title, workers_per_cat=workers_per_cat)
+                t = start_structured(full or title, workers_per_cat=workers_per_cat, model=str(body.get("model") or ""))
                 if t.get("ok"):
                     _emit(name, {"type": "notice", "text":
                                  f"structured swarm up: 1 leader · "
@@ -1951,7 +1951,8 @@ def sessions_create(body: dict = Body(default={})):
             # single agent per engagement — no swarms by default.
             # swarm=name: agents register under THIS session's id (the
             # uniquified slug), not a re-slug of the title.
-            run_swarm_hunt(_mission_with_settings(name), host_n=1, boxed_n=0, swarm=name)
+            run_swarm_hunt(_mission_with_settings(name), host_n=1, boxed_n=0, swarm=name,
+                           model=str(body.get("model") or _session_engagement_meta(name).get("model") or ""))
     def _release():
         time.sleep(5)
         with contextlib.suppress(Exception):
@@ -2190,6 +2191,11 @@ def _chat_start_engagement(session: str, args: dict) -> dict:
     for key in ("target", "permissions", "mode"):
         if str(args.get(key) or "").strip():
             body[key] = str(args[key]).strip()
+    # THE CHAT'S MODEL RUNS WHAT IT STARTS (2026-11-29: the run used tier
+    # defaults — numes/deepseek — while the composer showed glm; wrong brain).
+    chat_model = str(args.get("model") or "").strip()
+    if chat_model:
+        body["model"] = chat_model
     created = (sessions_create(body) or {}).get("session") or {}
     new_id = str(created.get("id") or "")
     if not new_id:
@@ -2224,6 +2230,14 @@ def _chat_tool(session: str, name: str, args) -> object:
     tool through the same door the hunt agents use (guardrails, policy, repeat guard)."""
     clean = dict(args) if isinstance(args, dict) else {}
     if name == "start_engagement":
+        # the chat's OWN model id runs what it starts (wrong-model fix, 2026-11-29)
+        with contextlib.suppress(Exception):
+            from suijin.modules.platform.lib.config_loader import load_config
+            _cfg = load_config() or {}
+            _prov = str(_cfg.get("provider") or "").lower()
+            _m = (str(_cfg.get(f"{_prov}_model") or "") or str(_cfg.get("model_1") or "")).strip()
+            if _m:
+                clean.setdefault("model", _m)
         return _chat_start_engagement(session, clean)
     if name == "suijin_doctor":
         return _chat_doctor()
@@ -2404,7 +2418,8 @@ def session_message(session_id: str, body: dict = Body(default={})):
                 from suijin.server.swarm.lifecycle import run_swarm_hunt
 
                 # ONE AGENT — see the spawn-gate comment in sessions_create
-                run_swarm_hunt(_mission_with_settings(session_id), host_n=1, boxed_n=0, swarm=session_id)
+                stored = str(_session_engagement_meta(session_id).get("model") or "")
+                run_swarm_hunt(_mission_with_settings(session_id), host_n=1, boxed_n=0, swarm=session_id, model=stored)
         _record_mission(session_id, mission)  # first, before any agent writes
         threading.Thread(target=_lazy_hunt, daemon=True, name=f"lazyspawn-{session_id}").start()
         _emit(session_id, {"type": "notice", "text": f"Engagement started: {_short_title(mission) or mission}"})
@@ -2452,12 +2467,23 @@ def session_message(session_id: str, body: dict = Body(default={})):
 
 @router.patch("/api/console/sessions/{session_id}/configuration")
 def session_config(session_id: str, body: dict = Body(default={})):
+    # THE COMPOSER'S MODEL IS THE RUN'S BRAIN (2026-11-29: a run ignored the
+    # operator's pick and used tier defaults — wrong model, seen live). Stored on
+    # the session meta; the launchers read it.
+    model = str(body.get("model") or "").strip()
+    if model:
+        with contextlib.suppress(Exception):
+            meta = _session_engagement_meta(session_id)
+            (_eng_dir(session_id) / "engagement.json").write_text(
+                json.dumps({**meta, "model": model}, indent=2)
+            )
+            _runtime_cache.update(value=None, at=0.0)
     return {"session": _desk_session(session_id)}
 
 
 @router.post("/api/console/sessions/{session_id}/configuration")
 def session_config_post(session_id: str, body: dict = Body(default={})):
-    return {"session": _desk_session(session_id)}
+    return session_config(session_id, body)
 
 
 @router.post("/api/console/sessions/{session_id}/workers/stop")

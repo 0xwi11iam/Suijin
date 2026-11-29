@@ -104,7 +104,7 @@ def no_hunt(rt, monkeypatch):
     hunts: list[dict] = []
     started = threading.Event()
 
-    def fake_hunt(mission, host_n=0, boxed_n=0, swarm=""):
+    def fake_hunt(mission, host_n=0, boxed_n=0, swarm="", model=""):
         hunts.append({"mission": mission, "host_n": host_n, "boxed_n": boxed_n, "swarm": swarm})
         started.set()
 

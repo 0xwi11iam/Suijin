@@ -124,10 +124,24 @@ def _spawn_tiered(port: int, identity: str, mission: str, tier: str, model: str)
         if (_real_cfg / ".env").is_file():
             env["SUIJIN_ENV"] = str(_real_cfg / ".env")
         env["SUIJIN_WORKSPACE"] = str(_real_cfg)
+    # THE SAME PIN AS lifecycle._spawn_agent (found live 2026-11-29): the sandbox
+    # HOME hides the user-site editable install and a stale copied suijin/ (no
+    # suijin.server) in the framework site-packages shadows the repo — the agent
+    # died before its first log line.
+    repo_root = str(Path(__file__).resolve().parents[3])
+    env["PYTHONPATH"] = repo_root + (os.pathsep + env["PYTHONPATH"] if env.get("PYTHONPATH") else "")
+    # THE OPERATOR NAMED THE TARGET — that is the authorisation (google.com was
+    # blocked by a global allowlist nobody configured, 2026-11-29).
+    with contextlib.suppress(Exception):
+        from suijin.server.swarm.registry import _scope_for
+        scope = _scope_for(_current_swarm[0])
+        if scope:
+            env["SUIJIN_SCOPE_HOSTS"] = ",".join(scope)
     proc = subprocess.Popen(
         [sys.executable, "-u", "-m", "suijin.server.swarm.agent",
          "--coordinator", f"127.0.0.1:{port}", "--identity", identity,
          "--mission", mission, "--swarm", _current_swarm[0]],
+        cwd=repo_root,
         stdout=open(log_file, "w"),
         stderr=subprocess.STDOUT,
         stdin=subprocess.DEVNULL,
@@ -149,7 +163,7 @@ def _steer(port: int, identity: str, message: str) -> bool:
     return False
 
 
-def start_structured(title: str, workers_per_cat: int = 2, node: str = "host",
+def start_structured(title: str, workers_per_cat: int = 2, node: str = "host", model: str = "",
                      boxed_n: int = 0) -> dict:
     """Build the hierarchy and spawn it. Returns the topology dict."""
     title = str(title or "").strip() or "structured hunt"
@@ -173,6 +187,9 @@ def start_structured(title: str, workers_per_cat: int = 2, node: str = "host",
     port = addr[1]
 
     tiers = _tier_models()
+    if model:
+        # THE OPERATOR'S PICK (2026-11-29): the composer's model runs every tier.
+        tiers = {"m1": model, "m2": model, "m3": model}
     if not tiers["m1"]:
         return {"ok": False,
                 "error": "model_1 is REQUIRED for structured mode — set it in settings"}

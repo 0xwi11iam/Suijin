@@ -296,7 +296,7 @@ def run_swarm_intent(text: str, swarm: str = "default", force: bool = False) -> 
 # ── spawn ─────────────────────────────────────────────────────────────
 
 
-def _spawn_agent(port: int, mission: str = "", swarm: str = "") -> tuple[str, int]:
+def _spawn_agent(port: int, mission: str = "", swarm: str = "", model: str = "") -> tuple[str, int]:
     """Spawn one agent as a background HOST process. Returns (identity, pid).
     mission = the engagement title: worked when the queue runs dry
     (title-following — agents just follow the title, no intents needed)."""
@@ -349,6 +349,14 @@ def _spawn_agent(port: int, mission: str = "", swarm: str = "") -> tuple[str, in
     # landed the agents' tool events inside the sandbox (console never saw
     # them). Pin the real workspace — boxed agents (no pin) keep their jail.
     env["SUIJIN_WORKSPACE"] = str(_real_cfg)
+    # the named target is the authorisation (google.com blocked by a global
+    # allowlist nobody configured, 2026-11-29)
+    if swarm:
+        with contextlib.suppress(Exception):
+            from suijin.server.swarm.registry import _scope_for
+            scope = _scope_for(swarm)
+            if scope:
+                env["SUIJIN_SCOPE_HOSTS"] = ",".join(scope)
     # THE SPAWNED AGENT MUST IMPORT THIS REPO — never an installed snapshot (found live
     # 2026-11-29: with the sandbox HOME the user-site editable path vanishes and a stale
     # `suijin/` snapshot in the framework site-packages shadows the repo, so `-m
@@ -356,6 +364,8 @@ def _spawn_agent(port: int, mission: str = "", swarm: str = "") -> tuple[str, in
     # the SAME way the server itself imports it.
     repo_root = str(Path(__file__).resolve().parents[3])  # …/suijin/server/swarm/lifecycle.py → the repo root
     env["PYTHONPATH"] = repo_root + (os.pathsep + env["PYTHONPATH"] if env.get("PYTHONPATH") else "")
+    if model:
+        env["SUIJIN_TIER_MODEL"] = model
 
     proc = subprocess.Popen(
         argv,
@@ -457,7 +467,7 @@ def run_swarm_spawn(args=None) -> int:
         console.print(f"  [cyan]suijin swarm status[/cyan] to see them")
     elif count == 1:
         # single: spawn as a host process (same as before)
-        identity, pid = _spawn_agent(addr[1], mission=str(getattr(args, "mission", "") or ""), swarm=swarm_name)
+        identity, pid = _spawn_agent(addr[1], model=str(getattr(args, "model", "") or ""), mission=str(getattr(args, "mission", "") or ""), swarm=swarm_name)
         console.print(f"  [green]✓[/green] {identity} (pid {pid}) → '{swarm_name}' (background)")
     else:
         # multiple: spawn as asyncio tasks in the coordinator's process
