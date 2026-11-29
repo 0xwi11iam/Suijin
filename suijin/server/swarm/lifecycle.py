@@ -366,6 +366,11 @@ def _spawn_agent(port: int, mission: str = "", swarm: str = "", model: str = "")
     env["PYTHONPATH"] = repo_root + (os.pathsep + env["PYTHONPATH"] if env.get("PYTHONPATH") else "")
     if model:
         env["SUIJIN_TIER_MODEL"] = model
+        # AND the tier: without SUIJIN_TIER the worker loop resolves task
+        # "worker" straight from the routing table — deepseek on numes — and
+        # never reads the override (the walk's agent ran the wrong model
+        # with the right env, 2026-11-29)
+        env.setdefault("SUIJIN_TIER", "worker")
 
     proc = subprocess.Popen(
         argv,
