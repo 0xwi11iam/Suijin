@@ -762,8 +762,13 @@ def ops_swarm_spawn(body: dict | None = None):
 def ops_swarms_list():
     """Every swarm — the new Targets layout plus the legacy engagement archive as one list."""
     from suijin.server.swarm import registry
+    from suijin.server.web.console_api import _brand_label
 
-    return {"swarms": registry.list_swarms()}
+    rows = []
+    for row in registry.list_swarms():
+        row["target_label"] = _brand_label(str(row.get("target") or ""))
+        rows.append(row)
+    return {"swarms": rows}
 
 
 @router.get("/swarms/{swarm_id}")

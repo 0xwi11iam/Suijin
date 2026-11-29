@@ -10,7 +10,9 @@ import { ConfirmDialog, ErrorNote, fmtBytes, Mono, RelTime, useFlash } from "@/o
 import { useBackendApi } from "@/api";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback } from "react";
-import Editor from "react-simple-code-editor";
+import * as SimpleEditorNS from "react-simple-code-editor";
+// CJS interop: Vite hands the module an object with .default — error #130 was "got object"
+const Editor: any = (SimpleEditorNS as any).default ?? SimpleEditorNS;
 import Prism from "prismjs";
 import "prismjs/components/prism-json.js";
 import "prismjs/components/prism-markdown.js";
@@ -116,7 +118,7 @@ export function FilesPage() {
         )}
       />
 
-      <ErrorNote error={list.error} />
+      {list.error ? <ErrorNote error={list.error} /> : null}
 
       <div data-files-workspace className="flex min-h-[60vh] gap-4">
         {/* the tree */}
@@ -183,8 +185,8 @@ export function FilesPage() {
                 </div>
                 <Editor
                   value={draft}
-                  onValueChange={(code) => { setDraft(code); setDirty(true); }}
-                  highlight={(code) => highlight(code, lang)}
+                  onValueChange={(code: string) => { setDraft(code); setDirty(true); }}
+                  highlight={(code: string) => highlight(code, lang)}
                   padding={12}
                   tabSize={2}
                   className="min-h-[60vh] font-mono text-xs"

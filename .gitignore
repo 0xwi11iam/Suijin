@@ -158,3 +158,4 @@ private-vault/
 ACTIVE_TASK.md
 wf/
 $TMPDIR/
+.playwright-mcp/

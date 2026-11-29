@@ -305,10 +305,13 @@ function OverviewTab({ detail }: { detail: EngagementDetail }) {
   );
 }
 
-export function EngagementDetailPanel({ id }: { id: string }) {
+export function EngagementDetailPanel({ id, embedded }: { id: string; embedded?: boolean }) {
   const query = useEngagement(id);
   const events = useEngagementEvents(id, "", 0, "");     // the journal's kinds, kept fresh
   const navigate = useNavigate();
+  // scoped controls: an engagement opened from the chat side carries its own Pause/Resume
+  const [actionPending, setActionPending] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
   if (query.error) return <ErrorNote error={query.error}>{String(query.error.message)} — <button type="button" className="underline" onClick={() => navigate("/engagements")}>back to all engagements</button></ErrorNote>;
   const detail = query.data;
   if (!detail) return <Panel><div className="py-8 text-center text-sm text-muted-foreground">Reading…</div></Panel>;
@@ -316,7 +319,7 @@ export function EngagementDetailPanel({ id }: { id: string }) {
   const session = detail.kind === "chat" || detail.kind === "engagement";
   return (
     <>
-      <Button asChild variant="ghost" size="sm" className="-ml-2"><Link to="/engagements"><ArrowLeft className="size-4" />All engagements</Link></Button>
+      {!embedded && <Button asChild variant="ghost" size="sm" className="-ml-2"><Link to="/engagements"><ArrowLeft className="size-4" />All engagements</Link></Button>}
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="min-w-0 space-y-2">
           <div className="flex flex-wrap items-center gap-2">
@@ -332,6 +335,23 @@ export function EngagementDetailPanel({ id }: { id: string }) {
         </div>
         {session && <Button asChild variant="accent" size="sm"><Link to={`/chats/${encodeURIComponent(detail.id)}`}><FolderOpen className="size-3.5" />Open chat</Link></Button>}
       </div>
+      {embedded && session && detail.kind === "engagement" && (
+        <div className="flex flex-wrap items-center gap-2">
+          {(["pause", "resume"] as const).map((verb) => (
+            <Button key={verb} type="button" size="sm" variant="secondary" disabled={actionPending}
+              onClick={() => {
+                setActionPending(true); setActionError(null);
+                void fetch(`/api/console/sessions/${encodeURIComponent(detail.id)}/action`, {
+                  method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action: verb }),
+                }).then(async (res) => {
+                  if (!res.ok) setActionError(`${verb} failed (${res.status})`);
+                }).catch((error: unknown) => setActionError(error instanceof Error ? error.message : String(error)))
+                  .finally(() => setActionPending(false));
+              }}>{verb === "pause" ? "Pause agents" : "Resume"}</Button>
+          ))}
+          {actionError && <span className="text-xs text-destructive">{actionError}</span>}
+        </div>
+      )}
       <Tabs defaultValue="overview">
         <TabsList>
           <TabsTrigger value="overview">Overview</TabsTrigger>

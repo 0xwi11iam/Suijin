@@ -18,6 +18,7 @@ Three rails (all config-driven, all overridable per engagement):
 from __future__ import annotations
 
 import contextlib
+import os
 import re
 import threading
 import time
@@ -42,6 +43,12 @@ def scope_patterns() -> list[str]:
     flat = str(cfg.get("guardrail_scope_hosts") or "").strip()
     if flat:
         nested.extend(p.strip() for p in flat.split(",") if p.strip())
+    # THE ENGAGEMENT'S OWN SCOPE (2026-11-29: an operator asked a chat to hunt
+    # a named target and the agent was blocked by a global allowlist nobody configured).
+    # The launcher pins the target the operator named into the agent's environment.
+    env_scope = os.environ.get("SUIJIN_SCOPE_HOSTS", "").strip()
+    if env_scope:
+        nested.extend(p.strip() for p in env_scope.split(",") if p.strip())
     return nested
 
 

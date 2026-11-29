@@ -349,7 +349,7 @@ def _spawn_agent(port: int, mission: str = "", swarm: str = "", model: str = "")
     # landed the agents' tool events inside the sandbox (console never saw
     # them). Pin the real workspace — boxed agents (no pin) keep their jail.
     env["SUIJIN_WORKSPACE"] = str(_real_cfg)
-    # the named target is the authorisation (google.com blocked by a global
+    # the named target is the authorisation (a named target blocked by a global
     # allowlist nobody configured, 2026-11-29)
     if swarm:
         with contextlib.suppress(Exception):

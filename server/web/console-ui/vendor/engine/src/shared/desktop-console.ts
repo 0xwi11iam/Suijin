@@ -62,6 +62,8 @@ export interface DesktopConsoleSession {
   skillId?: string;
   /** Original durable conversation, when this engine resumes saved work. */
   savedId?: string;
+  /** suijin: engagement runs the workspace view; chats run the conversation. */
+  kind?: string;
   id: string;
   target: string;
   role: DesktopConsoleRole;

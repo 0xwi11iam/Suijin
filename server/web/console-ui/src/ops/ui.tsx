@@ -145,6 +145,7 @@ export function fmtTime(isoOrEpoch?: string | number | null): string {
 }
 
 export function ErrorNote({ error, children }: { error: unknown; children?: ReactNode }) {
+  if (!error) return null;  // a null error is no error (the Files banner said "null", 2026-11-29)
   return (
     <div role="alert" className="flex items-start gap-2 rounded-[var(--radius-control,8px)] border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">
       <AlertCircle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />

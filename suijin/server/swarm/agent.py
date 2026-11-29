@@ -289,6 +289,11 @@ class SwarmAgent:
             return
         print(f"[{self._identity}] resumed", flush=True)
         self._paused.clear()
+        # A resume must RESTART (operator, 2026-11-29: pause → resume left a
+        # scope-blocked agent stuck — Resume that changes nothing is a lie).
+        if self._blocked:
+            self._blocked = False
+            print(f"[{self._identity}] resumed out of blocked — the intent is live again", flush=True)
         self._say_state("working", "resumed")
 
     def _take_note(self, message) -> None:

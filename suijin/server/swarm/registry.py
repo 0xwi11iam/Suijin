@@ -50,6 +50,20 @@ def slugify(value: str) -> str:
     return (s or "target")[:48]
 
 
+def _scope_for(target: str) -> list[str]:
+    """The hosts the operator named, as guardrail regexes: the bare domain, www,
+    and every subdomain. This is what the operator AUTORISED by naming the target —
+    no separate allowlist to forget (the live block, 2026-11-29)."""
+    import re as _re
+    host = slugify(target).replace("-", "-")
+    # slugify lowercased and dashed; the real host needs the original dots back
+    raw = _re.sub(r"[^a-z0-9.\-]+", "", str(target or "").lower().strip())
+    if not raw or "." not in raw:
+        return []
+    esc = _re.escape(raw)
+    return [f"^{esc}$", f"^www\.{esc}$", f"^.*\.{esc}$"]
+
+
 def new_swarm_id(moment: float | None = None) -> str:
     """swarm-2026-11-28-215300 — sortable, unique enough; a suffix breaks ties."""
     stamp = time.strftime("%Y-%m-%d-%H%M%S", time.gmtime(moment or time.time()))
@@ -88,6 +102,7 @@ def create(
         "engine": str(engine or "auto"),
         "permissions": str(permissions or ""),
         "mode": str(mode or ""),
+        "scope": _scope_for(target),
         "chat": str(chat or ""),
         "status": "defining",
         "created": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),

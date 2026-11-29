@@ -2241,13 +2241,15 @@ def _chat_start_engagement(session: str, args: dict) -> dict:
         from suijin.server.platform.lib.engagement_index import rebuild as _rebuild_index
 
         _rebuild_index()
+    # NO "next" HERE (walk 2026-11-29): the instruction leaked into the operator's
+    # transcript as visible JSON. The card is the UI's job now; the system prompt
+    # already tells the chat to say the engagement has started.
     return {
         "ok": True,
         "session_id": new_id,
         "title": created.get("title") or _short_title(mission),
         "target": target,
         "path": f"/chats/{new_id}",
-        "next": "Tell the operator it has started and link the path: [Open engagement](path).",
     }
 
 

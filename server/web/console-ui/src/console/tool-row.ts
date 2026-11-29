@@ -48,6 +48,26 @@ export function filePathFromCall(call: Pick<ToolCallState, "name" | "arguments" 
   }
 }
 
+export interface EngagementCard {
+  title: string;
+  target: string;
+  path: string;
+}
+
+/** The one card a started engagement earns (walk 2026-11-29): the model said "Open
+ *  engagement" as dead text — the console builds the clickable card itself, from the
+ *  tool result, the way it builds the exploit box. */
+export function engagementCardFromResult(result: unknown): EngagementCard | null {
+  if (!result || typeof result !== "object") return null;
+  const record = result as Record<string, unknown>;
+  if (record.ok !== true || typeof record.path !== "string" || typeof record.title !== "string") return null;
+  return {
+    title: record.title,
+    target: typeof record.target === "string" ? record.target : "",
+    path: record.path,
+  };
+}
+
 export interface ExploitBox { expId: string; severity: string; cvss: string; title: string; target?: string }
 
 /** The cataloguer's verdict line, parsed — only a CONFIRMED verdict gets the box. */

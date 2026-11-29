@@ -130,7 +130,7 @@ def _spawn_tiered(port: int, identity: str, mission: str, tier: str, model: str)
     # died before its first log line.
     repo_root = str(Path(__file__).resolve().parents[3])
     env["PYTHONPATH"] = repo_root + (os.pathsep + env["PYTHONPATH"] if env.get("PYTHONPATH") else "")
-    # THE OPERATOR NAMED THE TARGET — that is the authorisation (google.com was
+    # THE OPERATOR NAMED THE TARGET — that is the authorisation (a named target was
     # blocked by a global allowlist nobody configured, 2026-11-29).
     with contextlib.suppress(Exception):
         from suijin.server.swarm.registry import _scope_for

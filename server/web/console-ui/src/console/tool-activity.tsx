@@ -5,7 +5,9 @@ import { ChevronRight, FileSearch, FileText, Globe, Search, Terminal, Wrench, Li
 import { ActivityRow } from "./activity-row";
 import { ActivityIndicator, ActivityMark } from "./loading-state";
 import { presentToolCall } from "./tool-presentation";
-import { toolRowTitle, filePathFromCall, exploitBoxFromResult, type ExploitBox } from "./tool-row";
+import { toolRowTitle, filePathFromCall, exploitBoxFromResult, engagementCardFromResult, type ExploitBox, type EngagementCard } from "./tool-row";
+import { Link } from "react-router-dom";
+import { Button } from "@/components/ui/button";
 import { toolLabels, type ToolLabels } from "./tool-labels";
 import { toolCallStatus } from "./tool-call-status";
 import type { ToolCallState } from "./transcript";
@@ -64,6 +66,19 @@ function ExploitCard({ box, running }: { box: ExploitBox; running: boolean }) {
   </div>;
 }
 
+/** The started-engagement card: built from the tool result, never from the model's words. */
+function EngagementCardView({ card }: { card: EngagementCard }) {
+  return <div data-engagement-card="" className="space-y-1.5 rounded-lg border border-border bg-muted/30 px-3.5 py-3">
+    <div className="flex items-center gap-2 text-[11px] font-medium tracking-wide text-muted-foreground uppercase">
+      <span className="inline-block size-1.5 rounded-full bg-emerald-500" /> Engagement started
+    </div>
+    <p className="text-sm font-medium leading-5 text-foreground">{card.title}</p>
+    {card.target && <p className="font-mono text-[11px] text-muted-foreground">{card.target}</p>}
+    <Button asChild size="sm" variant="accent" className="mt-1"><Link to={card.path}>Open engagement</Link></Button>
+  </div>;
+}
+
+
 /** File tools open to the path, nothing else (operator ruling 2026-11-28). */
 function FilePathBody({ path, running }: { path: string; running: boolean }) {
   return <div data-file-path="" className="rounded-lg border border-border bg-muted/30 px-3.5 py-2.5">
@@ -75,9 +90,24 @@ function FilePathBody({ path, running }: { path: string; running: boolean }) {
 function ToolDetails({ call }: { call: ToolCallState }) {
   const box = exploitBoxFromResult(call.result);
   if (box) return <ExploitCard box={box} running={call.isRunning} />;
+  const card = engagementCardFromResult(call.result);
+  if (card) return <EngagementCardView card={card} />;
   const path = filePathFromCall(call);
   if (path) return <FilePathBody path={path} running={call.isRunning} />;
   const view = presentToolCall(call);
+  // AN ORDINARY TOOL OPENS TO NOTHING (operator ruling 2026-11-28, seen again on the
+  // walk 2026-11-29: the start_engagement JSON tree sat open above the answer). The
+  // row stays "Used <name>"; opening it is when the coloured JSON appears.
+  if (!view.command && !view.source) return (
+    <Disclosure summary="Details" triggerClassName="py-1 text-[11px] text-muted-foreground">
+      <div className="space-y-3 pt-2">
+        {view.output !== undefined && <JsonView key={`${call.id}-output`} label={`${call.name} output`} text={view.output || (call.isRunning ? "Waiting for output…" : "No output")} maxHeight={256} />}
+        {view.input && <JsonView key={`${call.id}-input`} label={`${call.name} input`} text={view.input} maxHeight={256} />}
+        {view.rawArguments && <JsonView text={view.rawArguments} maxHeight={256} />}
+        {view.rawResult && <JsonView text={view.rawResult} maxHeight={360} />}
+      </div>
+    </Disclosure>
+  );
   return <div className="space-y-3">
     {/* The bordered box holds a shell command or a tool's source. An ordinary tool's output is the
         JSON tree below — an empty "Output" box above it was just noise (seen 2026-11-28). */}

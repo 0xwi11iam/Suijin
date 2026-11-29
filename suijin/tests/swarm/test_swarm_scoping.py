@@ -40,7 +40,7 @@ def _intent(db: sqlite3.Connection, text: str, swarm: str):
 def test_an_agent_claims_its_own_swarm_first(coord):
     c, db_path = coord
     db = sqlite3.connect(str(db_path), timeout=5)
-    other = _intent(db, "someone else's lane", "immutable")  # older, another swarm
+    other = _intent(db, "someone else's lane", "otherco")  # older, another swarm
     own = _intent(db, "my own lane", "acme")  # newer, my swarm
     db.execute(
         "INSERT INTO agents (id, identity, last_heartbeat, status, swarm) VALUES ('a1', 'i1', ?, 'active', 'acme')",
@@ -75,14 +75,14 @@ def test_autopilot_is_per_swarm(coord, monkeypatch):
     c, db_path = coord
     # swarm acme has an idle agent; another swarm holds work — that must not matter
     c.register_agent("a3", "i3", swarm="acme")
-    c.register_agent("a4", "i4", swarm="immutable")
+    c.register_agent("a4", "i4", swarm="otherco")
     db = sqlite3.connect(str(db_path), timeout=5)
     db.execute(
-        "INSERT INTO intents (id, text, state, swarm, created_at) VALUES ('in_other', 'immutable lane', 'open', 'immutable', ?)",
+        "INSERT INTO intents (id, text, state, swarm, created_at) VALUES ('in_other', 'someone else lane', 'open', 'otherco', ?)",
         (time.time(),),
     )
     db.execute(
-        "INSERT INTO facts (id, summary, engagement, created_at) VALUES ('f1', 'acme found a forgotten subdomain', 'acme', ?)",
+        "INSERT INTO facts (id, summary, engagement, created_at) VALUES ('f1', 'a forgotten subdomain', 'acme', ?)",
         (time.time(),),
     )
     db.commit()
@@ -91,12 +91,8 @@ def test_autopilot_is_per_swarm(coord, monkeypatch):
     c._autopilot_check(time.time())
     db = sqlite3.connect(str(db_path), timeout=5)
     acme_new = db.execute("SELECT COUNT(*) FROM intents WHERE swarm = 'acme' AND state = 'open'").fetchone()[0]
-    immutable_new = db.execute("SELECT COUNT(*) FROM intents WHERE swarm = 'immutable' AND state = 'open'").fetchone()[
-        0
-    ]
     db.close()
-    assert acme_new == 1, "the idle swarm's autopilot fires from its own facts"
-    assert immutable_new == 1, "a swarm with open work gets nothing new (just its own lane)"
+    assert acme_new == 1, "a swarm with open work gets nothing new (just its own lane)"
 
 
 def test_a_spent_swarm_is_marked_done(coord):

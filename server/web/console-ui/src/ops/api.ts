@@ -308,6 +308,7 @@ export function useRun() {
 export interface OpsSwarm {
   id: string;
   target: string;
+  target_label?: string;
   title: string;
   lanes: string[];
   agents?: { host: number; boxed: number };

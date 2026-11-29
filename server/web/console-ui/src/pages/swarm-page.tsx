@@ -37,16 +37,8 @@ export function SwarmPage() {
     <PageContent>
       <PageHeader
         title="Swarm"
-        summary="Suijin's runtime, in one place: the coordinator, every agent, the work queue, the boxes and the warm pile."
-        actions={(
-          <>
-            <Button type="button" size="sm" variant="secondary" disabled={pending} onClick={() => void run(`/api/ops/swarm/${fleetPaused ? "resume" : "pause"}`, {}, { ok: fleetPaused ? "Fleet resumed" : "Fleet pausing" })}>
-              {fleetPaused ? <Play className="size-3.5" /> : <Pause className="size-3.5" />}{fleetPaused ? "Resume fleet" : "Pause fleet"}
-            </Button>
-            <Button type="button" size="sm" variant="secondary" onClick={() => { setSteerOpen(true); setMessage(""); }}><Send className="size-3.5" />Steer the fleet</Button>
-            <Button type="button" size="sm" variant="ghost" className="text-destructive" onClick={() => setStopOpen(true)}><OctagonX className="size-3.5" />Stop everything</Button>
-          </>
-        )}
+        summary="Your swarms — one folder per target: definition, journal, inbox, exploits, findings. The machine folds away."
+        actions={undefined}
       />
 
       <FlashBar />
@@ -59,20 +51,27 @@ export function SwarmPage() {
         </ErrorNote>
       )}
 
-      <div className="grid grid-cols-2 gap-2 lg:grid-cols-3 xl:grid-cols-6">
-        <Stat label="Coordinator" tone={overview.coordinator.running ? "emerald" : "neutral"} value={overview.coordinator.running ? "running" : "stopped"} hint={overview.coordinator.bus || "no bus"} />
-        <Stat label="Agents" tone={counts.alive ? "emerald" : "neutral"} value={counts.alive} hint={`of ${counts.agents} on the roster${counts.boxed ? ` · ${counts.boxed} boxed` : ""}${counts.paused ? ` · ${counts.paused} paused` : ""}`} />
-        <Stat label="Queue" tone={counts.running ? "sky" : counts.open ? "amber" : "neutral"} value={counts.open + counts.running} hint={`${counts.open} open · ${counts.running} running${counts.blocked ? ` · ${counts.blocked} blocked` : ""}`} />
-        <Stat label="Findings" tone={overview.findings.confirmed ? "emerald" : "neutral"} value={overview.findings.total} hint={`${overview.findings.confirmed} confirmed`} />
-        <Stat label="Sandboxes" tone={running ? "sky" : "neutral"} value={running} hint={`${sandboxes.length - running} stopped`} />
-        <Stat label="Warm pile" tone={(overview.boxes.pool?.size ?? 0) ? "sky" : "neutral"} value={overview.boxes.pool?.size ?? 0} hint={`target ${overview.boxes.pool?.target ?? 0}`} />
-      </div>
 
       {/* MACHINE RUNTIME — the eight terminal panels, folded (operator, 2026-11-29:
           the Swarm page is the swarms registry; the machinery is one quiet disclosure) */}
       <Disclosure className="mb-2" triggerClassName="flex h-9 w-full items-center gap-2 rounded-[var(--radius-control)] border border-border/60 px-3 text-xs text-muted-foreground hover:bg-muted/50"
         summary={<><ChevronDown className="size-3.5 transition-transform group-aria-expanded:rotate-180" />Machine runtime — agents, queue, spawn, boxes, coordinator, fleet, mesh, teams, system, jobs</>}>
         <div className="mt-4 space-y-6">
+          <div className="flex flex-wrap items-center gap-2">
+            <Button type="button" size="sm" variant="secondary" disabled={pending} onClick={() => void run(`/api/ops/swarm/${fleetPaused ? "resume" : "pause"}`, {}, { ok: fleetPaused ? "Fleet resumed" : "Fleet pausing" })}>
+              {fleetPaused ? <Play className="size-3.5" /> : <Pause className="size-3.5" />}{fleetPaused ? "Resume fleet" : "Pause fleet"}
+            </Button>
+            <Button type="button" size="sm" variant="secondary" onClick={() => { setSteerOpen(true); setMessage(""); }}><Send className="size-3.5" />Steer the fleet</Button>
+            <Button type="button" size="sm" variant="ghost" className="text-destructive" onClick={() => setStopOpen(true)}><OctagonX className="size-3.5" />Stop everything</Button>
+          </div>
+          <div className="grid grid-cols-2 gap-2 lg:grid-cols-3 xl:grid-cols-6">
+            <Stat label="Coordinator" tone={overview.coordinator.running ? "emerald" : "neutral"} value={overview.coordinator.running ? "running" : "stopped"} hint={overview.coordinator.bus || "no bus"} />
+            <Stat label="Agents" tone={counts.alive ? "emerald" : "neutral"} value={counts.alive} hint={`of ${counts.agents} on the roster${counts.boxed ? ` · ${counts.boxed} boxed` : ""}${counts.paused ? ` · ${counts.paused} paused` : ""}`} />
+            <Stat label="Queue" tone={counts.running ? "sky" : counts.open ? "amber" : "neutral"} value={counts.open + counts.running} hint={`${counts.open} open · ${counts.running} running`} />
+            <Stat label="Findings" tone={overview.findings.confirmed ? "emerald" : "neutral"} value={overview.findings.total} hint={`${overview.findings.confirmed} confirmed`} />
+            <Stat label="Sandboxes" tone={running ? "sky" : "neutral"} value={running} hint={`${sandboxes.length - running} stopped`} />
+            <Stat label="Warm pile" tone={(overview.boxes.pool?.size ?? 0) ? "sky" : "neutral"} value={overview.boxes.pool?.size ?? 0} hint={`target ${overview.boxes.pool?.target ?? 0}`} />
+          </div>
           <AgentsPanel overview={overview} />
           <QueuePanel overview={overview} />
           <SpawnPanel overview={overview} />

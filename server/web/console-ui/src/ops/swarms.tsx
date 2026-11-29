@@ -107,9 +107,9 @@ export function SwarmDetailDialog({ swarmId, onClose }: { swarmId: string | unde
   const act = (action: string) => void run(`/api/ops/swarm/${action}`, { swarm: swarmId }, { ok: `${action} → ${swarmId}` });
   return (
     <Dialog open={Boolean(swarmId)} onOpenChange={v => { if (!v) onClose(); }}>
-      <DialogContent className="max-w-2xl">
+      <DialogContent className="max-h-[88vh] max-w-2xl overflow-y-auto">
         <DialogHeader>
-          <DialogTitle className="truncate">{swarm ? swarm.title : swarmId}</DialogTitle>
+          <DialogTitle className="truncate pr-10">{swarm ? swarm.title : swarmId}</DialogTitle>
           <DialogDescription className="flex flex-wrap items-center gap-2">
             {swarm && <StateBadge tone={swarmTone(swarm.status)}>{swarm.status}</StateBadge>}
             {swarm && <Mono>{swarm.target}</Mono>}
@@ -206,7 +206,7 @@ export function SwarmsPanel({ initialSwarm }: { initialSwarm?: string }) {
   const [openId, setOpenId] = useState<string | undefined>(initialSwarm);
   return (
     <Panel
-      title={<span className="flex items-center gap-2"><Layers className="size-4" />Swarms ({swarms.length})</span>}
+      title={<span className="flex items-center gap-2"><Layers className="size-4" />Swarms ({swarms.filter((entry: any) => entry.status !== "legacy").length})</span>}
       description="One folder per swarm under the target — definition, journal, inbox, exploits and findings live together. Legacy engagement folders stay in the archive."
       actions={<Button type="button" size="sm" variant="secondary" onClick={() => setDefineOpen(true)}><FolderPlus className="size-3.5" />Define a swarm</Button>}
       flush
@@ -217,6 +217,7 @@ export function SwarmsPanel({ initialSwarm }: { initialSwarm?: string }) {
           <Th className="w-24">Status</Th><Th>Mission</Th><Th className="w-40">Target</Th><Th className="w-20 text-right">Lanes</Th><Th className="w-24 text-right">Agents asked</Th><Th className="w-24 text-right">Created</Th><Th className="w-40"></Th>
         </tr></thead>
         <tbody>
+          {(() => { swarms.sort((a: any, b: any) => (a.status === "legacy" ? 1 : 0) - (b.status === "legacy" ? 1 : 0)); return null; })()}
           {query.isLoading && <EmptyRow colSpan={7}><span className="text-muted-foreground">Reading the registry…</span></EmptyRow>}
           {!query.isLoading && swarms.length === 0 && (
             <EmptyRow colSpan={7}>
@@ -224,10 +225,10 @@ export function SwarmsPanel({ initialSwarm }: { initialSwarm?: string }) {
             </EmptyRow>
           )}
           {swarms.map(swarm => (
-            <tr key={swarm.id} className="border-t border-border/60 hover:bg-muted/30">
+            <tr key={swarm.id} className={`border-t border-border/60 hover:bg-muted/30 ${swarm.status === "legacy" ? "opacity-60" : ""}`}>
               <Td><StateBadge tone={swarmTone(swarm.status)} pulse={swarm.status === "running"}>{swarm.status}</StateBadge></Td>
               <Td><button type="button" className="max-w-full truncate text-left font-medium text-foreground hover:underline" onClick={() => setOpenId(swarm.id)} title={swarm.title}>{swarm.title || swarm.id}</button></Td>
-              <Td><Mono className="truncate">{swarm.target}</Mono></Td>
+              <Td><Mono className="truncate">{swarm.target_label ?? swarm.target}</Mono></Td>
               <Td className="text-right tabular-nums">{swarm.lanes?.length ?? 0}</Td>
               <Td className="text-right tabular-nums">{swarm.agents ? `${swarm.agents.host}+${swarm.agents.boxed}b` : "—"}</Td>
               <Td className="text-right"><RelTime epoch={swarm.created ? Math.floor(Date.parse(swarm.created) / 1000) : undefined} /></Td>
