@@ -272,3 +272,20 @@ def migrate_legacy(swarm_id: str, *, dry_run: bool = False) -> dict | None:
     _atomic_write(destination / "swarm.json", json.dumps(definition, indent=2, ensure_ascii=False) + "\n")
     report["moved"] = True
     return report
+
+def swarm_target(swarm_id: str) -> str:
+    """The TARGET a swarm hunts, from its definition — the slug id carries no dots, so
+    the scope regexes must come from the target the operator named, not the id
+    (google.com stayed blocked while the id said hunt-google-com, 2026-11-29)."""
+    import json as _json
+    # the new layout: Targets/<target>/swarms/<id>/swarm.json
+    with contextlib.suppress(OSError, StopIteration):
+        for folder in targets_root().glob("*/swarms/" + swarm_id):
+            data = _json.loads((folder / "swarm.json").read_text())
+            return str(data.get("target") or "")
+    # the legacy layout: engagements/<id>/engagement.json (chat-started hunts live there)
+    engagements = Path.home() / ".suijin" / "engagements"
+    with contextlib.suppress(OSError, StopIteration):
+        legacy = engagements / swarm_id / "engagement.json"
+        return str(_json.loads(legacy.read_text()).get("target") or "")
+    return ""

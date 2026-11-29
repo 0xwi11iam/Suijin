@@ -1970,15 +1970,32 @@ def sessions_create(body: dict = Body(default={})):
 
     # hunt in a background thread — the UI gets its session immediately
     def _hunt():
-        with contextlib.suppress(Exception):
+        try:
             from suijin.server.swarm.lifecycle import run_swarm_hunt
 
             # ONE AGENT (operator ruling 2026-11-17): raw red team is a
             # single agent per engagement — no swarms by default.
             # swarm=name: agents register under THIS session's id (the
             # uniquified slug), not a re-slug of the title.
-            run_swarm_hunt(_mission_with_settings(name), host_n=1, boxed_n=0, swarm=name,
-                           model=str(body.get("model") or _session_engagement_meta(name).get("model") or ""))
+            rc = run_swarm_hunt(_mission_with_settings(name), host_n=1, boxed_n=0, swarm=name,
+                                model=str(body.get("model") or _session_engagement_meta(name).get("model") or ""))
+            if rc != 0:
+                # run_swarm_hunt refuses in words (capacity, no coordinator) and returns
+                # non-zero — that silence read as "working forever" on the walk
+                hint = ""
+                with contextlib.suppress(Exception):
+                    log = Path.home() / ".suijin" / "logs" / "swarm-coordinator.log"
+                    hint = " · ".join(log.read_text(errors="replace").strip().splitlines()[-1:])[:180]
+                message = f"the hunt did not start (rc={rc}) {('— ' + hint) if hint else ''}".strip()
+                _emit(name, {"type": "error", "message": message})
+                with contextlib.suppress(Exception):
+                    from suijin.server.agent.lib.event_log import EventLog
+                    EventLog(_eng_dir(name) / "events.jsonl").append({"kind": "error", "message": message})
+        except Exception as e:  # noqa: BLE001 — a failed spawn is an ERROR the operator sees
+            # (the old blanket suppress swallowed spawn failures whole: the engagement
+            # sat "working" forever with no agent and no words anywhere — the walk
+            # caught it live on 2026-11-29)
+            _emit(name, {"type": "error", "message": f"the hunt could not start: {type(e).__name__}: {str(e)[:160]}"})
     def _release():
         time.sleep(5)
         with contextlib.suppress(Exception):

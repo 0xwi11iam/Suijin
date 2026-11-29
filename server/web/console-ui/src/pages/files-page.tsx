@@ -10,9 +10,6 @@ import { ConfirmDialog, ErrorNote, fmtBytes, Mono, RelTime, useFlash } from "@/o
 import { useBackendApi } from "@/api";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback } from "react";
-import * as SimpleEditorNS from "react-simple-code-editor";
-// CJS interop: Vite hands the module an object with .default — error #130 was "got object"
-const Editor: any = (SimpleEditorNS as any).default ?? SimpleEditorNS;
 import Prism from "prismjs";
 import "prismjs/components/prism-json.js";
 import "prismjs/components/prism-markdown.js";
@@ -33,12 +30,16 @@ function langOf(name: string): string {
   return "none";
 }
 
+function escapeHtml(code: string): string {
+  return code.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+}
+
 function highlight(code: string, lang: string): string {
-  if (lang === "none") return code;
+  if (lang === "none") return escapeHtml(code);
   try {
     return Prism.highlight(code, Prism.languages[lang] ?? Prism.languages.plain, lang);
   } catch {
-    return code;
+    return escapeHtml(code);
   }
 }
 
@@ -180,19 +181,9 @@ export function FilesPage() {
               <div className="p-4 text-xs text-muted-foreground">This file is binary — it exists, but it does not read as text.</div>
             ) : (
               <div className="relative">
-                <div className="absolute right-3 top-2 flex gap-2">
-                  <Button type="button" size="sm" variant="ghost" className="h-7 px-2 text-xs" onClick={() => void saveFile()}>Save</Button>
-                </div>
-                <Editor
-                  value={draft}
-                  onValueChange={(code: string) => { setDraft(code); setDirty(true); }}
-                  highlight={(code: string) => highlight(code, lang)}
-                  padding={12}
-                  tabSize={2}
-                  className="min-h-[60vh] font-mono text-xs"
-                  style={{ minHeight: "60vh", background: "transparent", color: "inherit" }}
-                />
-                {dirty && <p className="px-3 pb-2 text-[10px] text-muted-foreground">edited here — read-only on disk: agents write, you look</p>}
+                <pre aria-label={`${(active ?? "file").split("/").pop()} contents`} data-file-contents=""
+                  className="min-h-[60vh] overflow-auto px-3 py-3 font-mono text-xs leading-6"
+                  dangerouslySetInnerHTML={{ __html: highlight(draft, lang) }} />
               </div>
             )
           ) : (

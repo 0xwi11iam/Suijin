@@ -2,6 +2,7 @@
  * Every engagement and chat, and what each one holds: its journal, its files, its exploits.
  */
 import { useMemo, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "react-router-dom";
 import { ArrowLeft, Braces, FolderOpen } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
@@ -309,6 +310,7 @@ export function EngagementDetailPanel({ id, embedded }: { id: string; embedded?:
   const query = useEngagement(id);
   const events = useEngagementEvents(id, "", 0, "");     // the journal's kinds, kept fresh
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   // scoped controls: an engagement opened from the chat side carries its own Pause/Resume
   const [actionPending, setActionPending] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -341,12 +343,12 @@ export function EngagementDetailPanel({ id, embedded }: { id: string; embedded?:
             <Button key={verb} type="button" size="sm" variant="secondary" disabled={actionPending}
               onClick={() => {
                 setActionPending(true); setActionError(null);
-                void fetch(`/api/console/sessions/${encodeURIComponent(detail.id)}/action`, {
-                  method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action: verb }),
+                void fetch(`/api/console/sessions/${encodeURIComponent(detail.id)}/${verb}`, {
+                  method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({}),
                 }).then(async (res) => {
                   if (!res.ok) setActionError(`${verb} failed (${res.status})`);
                 }).catch((error: unknown) => setActionError(error instanceof Error ? error.message : String(error)))
-                  .finally(() => setActionPending(false));
+                  .finally(() => { setActionPending(false); void queryClient.invalidateQueries({ queryKey: ["ops", "engagement", detail.id] }); });
               }}>{verb === "pause" ? "Pause agents" : "Resume"}</Button>
           ))}
           {actionError && <span className="text-xs text-destructive">{actionError}</span>}

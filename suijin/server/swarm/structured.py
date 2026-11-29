@@ -133,8 +133,8 @@ def _spawn_tiered(port: int, identity: str, mission: str, tier: str, model: str)
     # THE OPERATOR NAMED THE TARGET — that is the authorisation (a named target was
     # blocked by a global allowlist nobody configured, 2026-11-29).
     with contextlib.suppress(Exception):
-        from suijin.server.swarm.registry import _scope_for
-        scope = _scope_for(_current_swarm[0])
+        from suijin.server.swarm.registry import _scope_for, swarm_target
+        scope = _scope_for(swarm_target(_current_swarm[0]) or _current_swarm[0])
         if scope:
             env["SUIJIN_SCOPE_HOSTS"] = ",".join(scope)
     proc = subprocess.Popen(

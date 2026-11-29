@@ -58,8 +58,14 @@ export interface EngagementCard {
  *  engagement" as dead text — the console builds the clickable card itself, from the
  *  tool result, the way it builds the exploit box. */
 export function engagementCardFromResult(result: unknown): EngagementCard | null {
-  if (!result || typeof result !== "object") return null;
-  const record = result as Record<string, unknown>;
+  // the transcript may hand the result over as raw JSON text (seen on the walk: the
+  // object branch matched nothing, so the card never rendered)
+  let parsed: unknown = result;
+  if (typeof result === "string") {
+    try { parsed = JSON.parse(result); } catch { return null; }
+  }
+  if (!parsed || typeof parsed !== "object") return null;
+  const record = parsed as Record<string, unknown>;
   if (record.ok !== true || typeof record.path !== "string" || typeof record.title !== "string") return null;
   return {
     title: record.title,

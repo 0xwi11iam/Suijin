@@ -353,8 +353,8 @@ def _spawn_agent(port: int, mission: str = "", swarm: str = "", model: str = "")
     # allowlist nobody configured, 2026-11-29)
     if swarm:
         with contextlib.suppress(Exception):
-            from suijin.server.swarm.registry import _scope_for
-            scope = _scope_for(swarm)
+            from suijin.server.swarm.registry import _scope_for, swarm_target
+            scope = _scope_for(swarm_target(swarm) or swarm)
             if scope:
                 env["SUIJIN_SCOPE_HOSTS"] = ",".join(scope)
     # THE SPAWNED AGENT MUST IMPORT THIS REPO — never an installed snapshot (found live
@@ -798,7 +798,7 @@ def spawn_capacity_check(host_n: int, boxed_n: int) -> tuple[bool, str]:
     return True, ""
 
 
-def run_swarm_hunt(title: str = "", host_n: int = 0, boxed_n: int = 0, force: bool = False, swarm: str = "") -> int:
+def run_swarm_hunt(title: str = "", host_n: int = 0, boxed_n: int = 0, force: bool = False, swarm: str = "", model: str = "") -> int:
     """`suijin swarm hunt "<title>"` — start a hunt by TITLE.
 
     The title IS the work (operator design, 2026-11-06): the swarm is
@@ -856,13 +856,13 @@ def run_swarm_hunt(title: str = "", host_n: int = 0, boxed_n: int = 0, force: bo
         import types as _types
 
         r = run_swarm_spawn(
-            _types.SimpleNamespace(tui=False, swarm=swarm_name, count=0, sandbox=boxed_n, mission=title)
+            _types.SimpleNamespace(tui=False, swarm=swarm_name, count=0, sandbox=boxed_n, mission=title, model=model)
         )
         rc = rc or r
     for _ in range(host_n):
         import types as _types
 
-        r = run_swarm_spawn(_types.SimpleNamespace(tui=False, swarm=swarm_name, count=1, sandbox=0, mission=title))
+        r = run_swarm_spawn(_types.SimpleNamespace(tui=False, swarm=swarm_name, count=1, sandbox=0, mission=title, model=model))
         rc = rc or r
     console.print("  [cyan]suijin swarm console[/cyan] to watch · [cyan]suijin swarm say[/cyan] to steer")
     return rc

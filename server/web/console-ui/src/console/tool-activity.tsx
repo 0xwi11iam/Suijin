@@ -90,8 +90,6 @@ function FilePathBody({ path, running }: { path: string; running: boolean }) {
 function ToolDetails({ call }: { call: ToolCallState }) {
   const box = exploitBoxFromResult(call.result);
   if (box) return <ExploitCard box={box} running={call.isRunning} />;
-  const card = engagementCardFromResult(call.result);
-  if (card) return <EngagementCardView card={card} />;
   const path = filePathFromCall(call);
   if (path) return <FilePathBody path={path} running={call.isRunning} />;
   const view = presentToolCall(call);
@@ -187,6 +185,16 @@ export function ToolActivity({ calls, reasoning, working = false, showLatest = f
       the disclosure state — "Thinking…" collapsed instantly and the operator
       could never read the reasoning. An active batch shows its reasoning and
       tool details live; finished batches keep the manual toggle.) */}
+    {(() => {
+      const card = calls.map(call => engagementCardFromResult(call.result)).find(Boolean);
+      const box = calls.map(call => exploitBoxFromResult(call.result)).find(Boolean);
+      return (card || box) ? (
+        <div className="space-y-2 py-1">
+          {card && <EngagementCardView card={card} />}
+          {box && <ExploitCard box={box} running={false} />}
+        </div>
+      ) : null;
+    })()}
     <Disclosure open={expanded || active} onOpenChange={setExpanded} triggerClassName="group/tool-history inline-flex w-full min-w-0 items-center gap-2 rounded-[var(--radius-control)] py-1 text-left text-xs text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring" summary={<>
       {active ? <ActivityMark compact /> : <GroupIcon aria-hidden="true" className="size-3.5 shrink-0" />}
       {active && <span className="console-working-label shrink-0">{calls.length ? "Working…" : "Thinking…"}</span>}
