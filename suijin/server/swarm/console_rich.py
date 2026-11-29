@@ -64,9 +64,9 @@ def _prettify(text: str, cap: int = 200) -> str:
 
 def _turn_rows(agent: str, eng: str, limit: int = 6) -> list[dict]:
     """Native event records paired per turn (thought → tool → observation)."""
-    from suijin.server.platform.lib.workspace import WORKSPACE_DIR
+    from suijin.server.platform.lib.workspace import WORKSPACE_DIR, base_dir
 
-    ev = Path(WORKSPACE_DIR).parent / "engagements" / eng / "events.jsonl"
+    ev = base_dir() / "engagements" / eng / "events.jsonl"
     if not ev.exists():
         return []
     calls: dict = {}

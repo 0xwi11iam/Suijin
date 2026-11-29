@@ -140,6 +140,7 @@ def runtime(tmp_path, monkeypatch):
         },
     )
     monkeypatch.setattr(workspace, "WORKSPACE_DIR", str(ws / "config"))
+    monkeypatch.setattr(workspace, "_EXPLICIT_WS", False)  # implicit layout under base_dir()
     monkeypatch.setattr(box_status, "snapshot", lambda: {"engine": "not running", "loading": False})
     # No test may reach a real container engine: on a machine with OrbStack up, an unpatched route
     # created real pool containers from inside the test run (caught 2026-11-27; none were left).

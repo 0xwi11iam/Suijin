@@ -356,7 +356,9 @@ def _spawn_agent(port: int, mission: str = "", swarm: str = "", model: str = "")
     # three engagements sharing _default). The config loader is pinned
     # separately above via SUIJIN_CONFIG / SUIJIN_ENV.
     real_base = Path(_real_home) / ".suijin"
-    if real_base.is_dir():
+    if real_base.is_dir() and not os.environ.get("SUIJIN_WORKSPACE"):
+        # an explicit workspace (tests, boxes) wins — only the unpinned spawn
+        # (the server's own child) gets the runtime root
         env["SUIJIN_WORKSPACE"] = str(real_base)
     # the named target is the authorisation (a named target blocked by a global
     # allowlist nobody configured, 2026-11-29)

@@ -52,14 +52,14 @@ def _ws() -> Path:
     """The SWARM workspace root (~/.suijin) — same root the coordinator,
     the data layer and the engagement tree use. NOT the config dir."""
     with contextlib.suppress(Exception):
-        from suijin.server.platform.lib.workspace import WORKSPACE_DIR
+        from suijin.server.platform.lib.workspace import WORKSPACE_DIR, base_dir
 
-        return Path(WORKSPACE_DIR).parent
+        return base_dir()
     return Path.home() / ".suijin"
 
 
 def _config_path() -> Path:
-    from suijin.server.platform.lib.workspace import WORKSPACE_DIR
+    from suijin.server.platform.lib.workspace import WORKSPACE_DIR, base_dir
 
     return Path(WORKSPACE_DIR) / "config.json"
 
@@ -2440,6 +2440,22 @@ def _chat_take_pending(session: str, record) -> str | None:
     return text
 
 
+def _chat_rename(session: str, title: str) -> None:
+    """The model named the chat (first-reply [[name: …]] doctrine). Update the on-disk metadata
+    and the title caches so the sidebar row changes with it."""
+    title = title.strip().rstrip(".")[:60]
+    if not title:
+        return
+    with contextlib.suppress(Exception):
+        d = _eng_dir(session)
+        meta_path = d / "engagement.json"
+        meta = json.loads(meta_path.read_text()) if meta_path.is_file() else {}
+        if meta.get("name") != title:
+            meta["name"] = title
+            meta_path.write_text(json.dumps(meta, indent=2))
+        # no transcript line: the sidebar row changing IS the feedback
+
+
 def _chat_turn(session: str, text: str) -> None:
     """Thread body: one conversation turn, then whatever was queued behind it."""
     from suijin.server.web.chat_operator import build_system_prompt, history_from_records, run_turn
@@ -2461,7 +2477,20 @@ def _chat_turn(session: str, text: str) -> None:
         # DELETED MEANS DELETED (2026-11-28): Delete can land while the model call is in flight.
         # The turn used to go on ringing events and writing records as it wound down — into a fresh
         # ring under the same session id, which the next chat of that name then opened on.
-        return 0 if gone() else write(kind, **fields)
+        if gone():
+            return 0
+        # The model labels the chat on its first reply ([[name: …]], prompt doctrine): strip the
+        # tag from what the operator reads and rename the session. First tag wins.
+        if kind == "assistant.message" and "[[name:" in str(fields.get("content") or ""):
+            import re as _re
+
+            content = str(fields.get("content") or "")
+            m = _re.search(r"\[\[name:\s*([^\]]{2,60})\]\]", content)
+            if m:
+                fields = {**fields, "content": content.replace(m.group(0), "").strip()}
+                with contextlib.suppress(Exception):
+                    _chat_rename(session, m.group(1).strip())
+        return write(kind, **fields)
 
     try:
         history = history_from_records(_ev_records(session))
@@ -3590,7 +3619,7 @@ _SKILL_ID_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,80}")
 
 def _skills_root() -> Path:
     with contextlib.suppress(Exception):
-        from suijin.server.platform.lib.workspace import WORKSPACE_DIR
+        from suijin.server.platform.lib.workspace import WORKSPACE_DIR, base_dir
 
         return Path(WORKSPACE_DIR) / "skills"
     return Path.home() / ".suijin" / "config" / "skills"
@@ -3987,7 +4016,7 @@ _INTERNAL_NAMES = ("localhost", "local", "host.docker", ".local", ".corp", ".int
 
 def _kg_path() -> Path:
     with contextlib.suppress(Exception):
-        from suijin.server.platform.lib.workspace import WORKSPACE_DIR
+        from suijin.server.platform.lib.workspace import WORKSPACE_DIR, base_dir
 
         base = Path(WORKSPACE_DIR)
         root = base.parent if base.name == "config" else base

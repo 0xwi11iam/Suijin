@@ -75,6 +75,9 @@ def rig(tmp_path, monkeypatch):
     root = tmp_path / ".suijin"
     (root / "config").mkdir(parents=True)
     monkeypatch.setattr(workspace, "WORKSPACE_DIR", root / "config")  # a Path, as in life: runtime_root() reads .name
+    # base_dir() honours an explicit SUIJIN_WORKSPACE (the conftest sets one);
+    # this rig wants the implicit production layout: config's PARENT is the root
+    monkeypatch.setattr(workspace, "_EXPLICIT_WS", False)
     db_path = root / "swarm" / "swarm.db"
     db_path.parent.mkdir(parents=True)
     db = sqlite3.connect(str(db_path))

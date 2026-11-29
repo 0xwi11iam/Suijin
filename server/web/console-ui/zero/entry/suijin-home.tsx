@@ -459,7 +459,7 @@ export function SuijinHome() {
 
   const submit = () => {
     if (!canSend) return;
-    const message: HeroSubmitMessage = { type: "suijin:hero:submit", text: draft.trim().slice(0, HERO_MAX_TEXT), permissions, mode, kind, files };
+    const message: HeroSubmitMessage = { type: "suijin:hero:submit", text: draft.trim().slice(0, HERO_MAX_TEXT), permissions, mode, kind, files, model: current ? `${current.providerId}:${current.model}` : undefined };
     window.parent.postMessage(message, window.location.origin);
     setSubmitting(message);
   };
@@ -495,7 +495,7 @@ export function SuijinHome() {
     if (send) {
       // send directly: submit() closes over `draft`, which the state update
       // above has not propagated yet (the chip sent an empty composer).
-      const message: HeroSubmitMessage = { type: "suijin:hero:submit", text: prompt.slice(0, HERO_MAX_TEXT), permissions, mode, kind, files: [] };
+      const message: HeroSubmitMessage = { type: "suijin:hero:submit", text: prompt.slice(0, HERO_MAX_TEXT), permissions, mode, kind, files: [], model: current ? `${current.providerId}:${current.model}` : undefined };
       window.parent.postMessage(message, window.location.origin);
       setSubmitting(message);
       return;
@@ -529,7 +529,7 @@ export function SuijinHome() {
             {/* suijin: the hero's centre is a quote — no mark, no wordmark (operator 2026-11-28:
                 "no more sui, just a big hero in the middle… a quote from a bank of 50") */}
             <header data-suijin-home-brand="" className="mb-10 flex items-center justify-center px-4">
-              <h1 className="max-w-[21ch] text-balance text-center font-sans text-[3.25rem] font-semibold leading-[1.12] tracking-[-0.03em] text-foreground sm:text-[3.75rem]">
+              <h1 className="max-w-[21ch] text-balance text-center font-sans text-[2.17rem] font-semibold leading-[1.12] tracking-[-0.03em] text-foreground sm:text-[2.5rem]">
                 {heroQuote()}
               </h1>
             </header>

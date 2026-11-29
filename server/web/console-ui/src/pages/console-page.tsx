@@ -127,7 +127,7 @@ function ConsolePageContent({embeddedSessionId,embeddedBackendId,onOpenDockChat,
     // stale closure — two creates, the prompt bubble doubled). The
     // composer submit owns creation: draft + submit is enough.
     if (!submission.text.trim()) return;
-    heroSettings.current = { permissions: submission.permissions, mode: submission.mode, kind: submission.kind, files: submission.files };
+    heroSettings.current = { permissions: submission.permissions, mode: submission.mode, kind: submission.kind, files: submission.files, model: submission.model };
     setHeroPermissions(submission.permissions);
     setHeroMode(submission.mode);
     setHeroKind(submission.kind);
@@ -167,8 +167,16 @@ function ConsolePageContent({embeddedSessionId,embeddedBackendId,onOpenDockChat,
         // created ANOTHER empty session — the phantom second chat). There is
         // nothing to recover: go home instead of creating anything.
         if (justCreated.current === plan.id) return; // heartbeat lag ≠ deleted
-        if (!embedded) navigate("/chats?new=1", { replace: true });
-        return;
+        // THE OPERATOR CLICKED SOMETHING THAT POINTS HERE (walk 2026-11-29: the
+        // engagement card landed on the hero because the fresh session was still
+        // "blank" at the instant of the click). If the session exists in the
+        // workspace, open it — a real id is not a phantom.
+        const existing = workspace.sessions.find(session => session.id === plan.id);
+        if (existing) { replacement = existing; }
+        else {
+          if (!embedded) navigate("/chats?new=1", { replace: true });
+          return;
+        }
       }
       if (!replacement) return;
       workspace.remapDrafts(sessionId, replacement.id);
@@ -529,7 +537,7 @@ function ConsolePageContent({embeddedSessionId,embeddedBackendId,onOpenDockChat,
           // A CHAT is a conversation with Suijin and never spawns a hunt; an ENGAGEMENT does.
           const chat = hero.kind !== "engagement";
           if (!chat && hero.mode === "pentest" && !hero.files.length) { setNotice("Upload a text scope document before starting a pentest."); heroBridge.current?.reject("Upload a text scope document before starting a pentest."); return; }
-          const created = await createOwnedSession({ title: text.slice(0, 120), spawn: !chat && !hero.files.length, kind: chat ? "chat" : "engagement", role: "audit", autonomyMode: DEFAULT_AUTONOMY_MODE, permissions: hero.permissions, mode: hero.mode } as ConsoleCreateSessionInput).catch((error: unknown) => { setNotice(error instanceof Error ? error.message : "Couldn't start the chat. Try again."); return null; });
+          const created = await createOwnedSession({ title: text.slice(0, 120), spawn: !chat && !hero.files.length, kind: chat ? "chat" : "engagement", role: "audit", autonomyMode: DEFAULT_AUTONOMY_MODE, permissions: hero.permissions, mode: hero.mode, model: hero.model } as ConsoleCreateSessionInput).catch((error: unknown) => { setNotice(error instanceof Error ? error.message : "Couldn't start the chat. Try again."); return null; });
           if (!created) { setNotice("Couldn't start the chat. Try again."); heroBridge.current?.reject("Couldn't start the chat. Try again."); return; }
           justCreated.current = created.id;
           // clear the typed draft BEFORE remapping so the new session's
@@ -539,6 +547,10 @@ function ConsolePageContent({embeddedSessionId,embeddedBackendId,onOpenDockChat,
           workspace.setDraft("");
           workspace.remapDrafts(sessionId ?? "new", created.id);
           queryClient.setQueryData<DesktopConsoleSession[]>(["console-sessions"], previous => [...(previous ?? []).filter(item => item.id !== created.id), created]);
+          // the sidebar reads its own query — without this invalidation the new row waits for the
+          // 10 s refetch (operator 2026-11-29: "doesn't show anything in the sidebar for a good
+          // 5 seconds"); invalidate now and the row is there before the eye moves
+          queryClient.invalidateQueries({ queryKey: ["host-sidebar-chats"] });
           onDockSessionResolved?.(client.backendId, created.id, created);
           if (hero.files.length) {
             try {
@@ -607,14 +619,52 @@ function ConsolePageContent({embeddedSessionId,embeddedBackendId,onOpenDockChat,
 </DropdownMenu.Content></DropdownMenu>}
   </div>;
 
+  const conversation = snapshot ? <Conversation detailsControl={<ChatDetailsPopover open={inspectOpen} onOpenChange={setInspectOpen} contextPercent={snapshot.contextInputTokens !== undefined && (snapshot.contextWindowTokens ?? snapshot.runtime?.contextWindowTokens) ? Math.round(snapshot.contextInputTokens / (snapshot.contextWindowTokens ?? snapshot.runtime?.contextWindowTokens)! * 100) : undefined}>{inspector}</ChatDetailsPopover>} onSubmitRoot={() => void submit(true)} onStopRoot={() => void workspace.perform(() => controlConsoleSession(snapshot.session.id, "pause"))} onDrainAgents={() => setConfirm({ kind: "drain", id: snapshot.session.id, title: snapshot.title })} onOpenDetails={() => { closeAgents(); setBrowserOpen(false); setInspectOpen(true); }} agentsOpen={agentsOpen} onCloseAgents={closeAgents} onSelectWorker={selectWorker} sendBehavior={mode} workspace={workspace} worker={worker} onSubmit={() => void submit()} onStop={() => void workspace.perform(() => worker ? stopConsoleWorker(snapshot.session.id, worker.id) : controlConsoleSession(snapshot.session.id, "pause"))} onResolve={(id, response) => void workspace.perform(() => resolveConsoleDecision(snapshot.session.id, id, response))} resumeCap={() => setCapOpen(true)} /> : null;
   const chatContent = <section data-console-resource={sessionId?chatResourceKey({backendId:client.backendId,id:sessionId}):undefined} data-console-session={sessionId} className="flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
 
 
         {snapshot?.focusedFinding && <Disclosure key={snapshot.focusedFinding.id} className="shrink-0 bg-muted/10 px-4 py-3 text-xs" defaultOpen={search.get("intent") === "impact"} summary={<>{snapshot.focusedFinding.title} · {snapshot.focusedFinding.severity}</>} triggerClassName="cursor-pointer font-medium"><div className="max-h-64 space-y-3 overflow-auto pt-3"><p className="whitespace-pre-wrap">{snapshot.focusedFinding.description}</p><div><div className="font-medium">Impact</div>{snapshot.focusedFinding.impactAssessment ? <JsonView value={snapshot.focusedFinding.impactAssessment} className="mt-2" /> : <p className="mt-1 text-muted-foreground">Not assessed yet.</p>}</div><Button size="sm" variant="outline" asChild><Link to={`/fix${controlsQuery}&finding=${encodeURIComponent(snapshot.focusedFinding.id)}`}>Prepare a fix</Link></Button></div></Disclosure>}
-        {recoveringSession || workspace.loading ? <ConversationSkeleton /> : snapshot && snapshot.session.kind === "engagement" ? <EngagementDetailPanel id={snapshot.session.id} embedded /> : snapshot ? workerId && !worker ? <div className="grid flex-1 place-items-center p-8 text-center"><div><h2 className="text-base font-medium">This sub-agent has ended</h2><Button className="mt-4" variant="outline" onClick={() => navigate(`/chats/${snapshot.session.id}`)}>Back</Button></div></div> : <Conversation detailsControl={<ChatDetailsPopover open={inspectOpen} onOpenChange={setInspectOpen} contextPercent={snapshot.contextInputTokens !== undefined && (snapshot.contextWindowTokens ?? snapshot.runtime?.contextWindowTokens) ? Math.round(snapshot.contextInputTokens / (snapshot.contextWindowTokens ?? snapshot.runtime?.contextWindowTokens)! * 100) : undefined}>{inspector}</ChatDetailsPopover>} onSubmitRoot={() => void submit(true)} onStopRoot={() => void workspace.perform(() => controlConsoleSession(snapshot.session.id, "pause"))} onDrainAgents={() => setConfirm({ kind: "drain", id: snapshot.session.id, title: snapshot.title })} onOpenDetails={() => { closeAgents(); setBrowserOpen(false); setInspectOpen(true); }} agentsOpen={agentsOpen} onCloseAgents={closeAgents} onSelectWorker={selectWorker} sendBehavior={mode} workspace={workspace} worker={worker} onSubmit={() => void submit()} onStop={() => void workspace.perform(() => worker ? stopConsoleWorker(snapshot.session.id, worker.id) : controlConsoleSession(snapshot.session.id, "pause"))} onResolve={(id, response) => void workspace.perform(() => resolveConsoleDecision(snapshot.session.id, id, response))} resumeCap={() => setCapOpen(true)} /> : <div className="console-enter flex min-h-0 flex-1 flex-col"><HeroFrame permissions={heroPermissions} mode={heroMode} kind={heroKind} busy={workspace.busy} readOnly={readOnlyTeam} onSubmit={startFromHero} onHistory={() => setRailOpen(true)} onNavigate={(to) => void navigate(to)} onSelect={(selection) => { setHeroPermissions(selection.permissions); setHeroMode(selection.mode); setHeroKind(selection.kind); }} bridge={heroBridge} /></div>}
+
+        {recoveringSession || workspace.loading ? <ConversationSkeleton /> : snapshot && snapshot.session.kind === "engagement" ? <EngagementWorkspaceHeader session={snapshot} transcript={conversation} details={<EngagementDetailPanel id={snapshot.session.id} embedded />} onPause={() => void workspace.perform(() => controlConsoleSession(snapshot.session.id, "pause"))} onResume={() => void workspace.perform(() => controlConsoleSession(snapshot.session.id, "resume"))} onStop={() => void workspace.perform(() => controlConsoleSession(snapshot.session.id, "stop"))} onDelete={() => setConfirm({ kind: "delete", id: snapshot.session.id, title: snapshot.title })} />  : <div className="console-enter flex min-h-0 flex-1 flex-col"><HeroFrame permissions={heroPermissions} mode={heroMode} kind={heroKind} busy={workspace.busy} readOnly={readOnlyTeam} onSubmit={startFromHero} onHistory={() => setRailOpen(true)} onNavigate={(to) => void navigate(to)} onSelect={(selection) => { setHeroPermissions(selection.permissions); setHeroMode(selection.mode); setHeroKind(selection.kind); }} bridge={heroBridge} /></div>}
       </section>;
 
-  const pendingChatContent = <section data-pending-chat={pendingChatSelection?.id} aria-label={pendingChatSelection ? `Opening ${pendingChatSelection.title}` : undefined} className="flex h-full min-h-0 flex-col"><ConversationSkeleton /></section>;
+  
+/** ENGAGEMENTS ARE CHATS WITH A TARGET (operator 2026-11-29): the workspace shows the same
+ * transcript as a chat — reasoning rows, tool rows, a composer that steers — under one slim
+ * strip. The stats dashboard hides behind the Details toggle; Pause/Resume live on the strip. */
+function EngagementWorkspaceHeader({ session, transcript, details, onPause, onResume, onStop, onDelete }: {
+  session: { id: string; title: string; targetLabel?: string; target?: string; status: string; paused?: boolean };
+  transcript: React.ReactNode;
+  details: React.ReactNode;
+  onPause: () => void;
+  onResume: () => void;
+  onStop: () => void;
+  onDelete: () => void;
+}) {
+  const [showDetails, setShowDetails] = useState(false);
+  const paused = Boolean(session.paused);
+  // Anything not ended can pause — the roster may lag the status by a second,
+  // and the strip must never read dead while an agent hunts (2026-11-29).
+  const live = !["stopped", "done", "deleted", "cancelled"].includes(session.status);
+  return <div className="flex min-h-0 flex-1 flex-col">
+    <div className="flex shrink-0 items-center gap-3 border-b border-border/60 px-4 py-2">
+      <h2 className="min-w-0 truncate text-sm font-medium">{session.title}</h2>
+      {session.targetLabel ? <span className="shrink-0 rounded-full bg-muted px-2 py-0.5 text-[11px] text-muted-foreground">{session.targetLabel}</span> : null}
+      {session.status && session.status !== "idle" ? <span className="shrink-0 rounded-full bg-muted px-2 py-0.5 text-[11px] text-muted-foreground">{paused ? "paused" : session.status}</span> : null}
+      <div className="ml-auto flex shrink-0 items-center gap-2">
+        {paused
+          ? <Button size="sm" variant="outline" onClick={onResume}>Resume</Button>
+          : live ? <Button size="sm" variant="outline" onClick={onPause}>Pause agents</Button> : null}
+        <Button size="sm" variant="ghost" onClick={() => setShowDetails(v => !v)} aria-expanded={showDetails}>{showDetails ? "Hide details" : "Details"}</Button>
+        <Button size="sm" variant="ghost" className="text-destructive hover:text-destructive" onClick={onDelete}>Delete</Button>
+      </div>
+    </div>
+    {showDetails ? <div className="min-h-0 flex-1 overflow-y-auto">{details}</div> : transcript}
+  </div>;
+}
+
+
+const pendingChatContent = <section data-pending-chat={pendingChatSelection?.id} aria-label={pendingChatSelection ? `Opening ${pendingChatSelection.title}` : undefined} className="flex h-full min-h-0 flex-col"><ConversationSkeleton /></section>;
 
   const dockPanels: Record<DockPanelId,ReactNode> = {
         agents: null,

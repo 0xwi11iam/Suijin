@@ -1,7 +1,7 @@
 import { SourceChip } from "@/components/ui/activity-chip";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Markdown } from "./markdown";
-import { ChevronRight, FileSearch, FileText, Globe, Search, Terminal, Wrench, ListChecks, PencilLine, Users, MessageSquare, Clock, Database } from "lucide-react";
+import { Brain, ChevronRight, FileSearch, FileText, Globe, Search, Terminal, Wrench, ListChecks, PencilLine, Users, MessageSquare, Clock, Database } from "lucide-react";
 import { ActivityRow } from "./activity-row";
 import { ActivityIndicator, ActivityMark } from "./loading-state";
 import { presentToolCall } from "./tool-presentation";
@@ -179,7 +179,13 @@ export function ToolActivity({ calls, reasoning, working = false, showLatest = f
   const sources = recordedSources(calls.filter(call => toolCallStatus(call) === "Done"));
   const latest = showLatest || active ? running.at(-1) ?? calls.at(-1) : undefined;
   const history = calls.filter(call => call !== latest);
-  const GroupIcon = toolKind(latest?.name ?? calls[0]?.name ?? "tools").Icon;
+  // A reasoning-only batch is a thought, not a tool: no wrench (operator screenshot
+  // 2026-11-29 — every Thinking row carried the spanner).
+  const GroupIcon = calls.length ? toolKind(latest?.name ?? calls[0]?.name ?? "tools").Icon : Brain;
+  const hasBrain = !calls.length;
+  // Nothing to show at all — no tools, no reasoning, not working (the stray
+  // empty bullet row, operator screenshot 2026-11-29) — render nothing.
+  if (!calls.length && !reasoning && !active) return null;
   return <section className="console-tool-activity" aria-label="Tool activity" data-active={active || undefined} data-latest-tool={latest ? "true" : undefined}>
     {/* ACTIVE BATCHES STAY OPEN (field 2026-11-17: streaming re-mounts reset
       the disclosure state — "Thinking…" collapsed instantly and the operator
@@ -200,6 +206,8 @@ export function ToolActivity({ calls, reasoning, working = false, showLatest = f
       {/* reasoning-only batches skip the label: the turn's status row above already
           says "Thinking for Ns", and the streamed text sits right below (2026-11-29 beta:
           the page showed the word twice) */}
+      {/* live with nothing yet — the bare spinner (operator screenshot 2026-11-29) — still says what it is */}
+      {active && !calls.length && <span className="console-working-label shrink-0">Thinking</span>}
       {active && calls.length > 0 && <span className="console-working-label shrink-0">Working…</span>}
       {latest ? <span className="min-w-0 truncate" title={toolTitle(latest, labels)}>{active ? `· ${latest.isRunning ? presentToolCall(latest).title : toolTitle(latest, labels)}` : toolTitle(latest, labels)}</span> : !active && <span>{calls.length ? `${calls.length} tool call${calls.length === 1 ? "" : "s"}` : "Thinking"}</span>}
       {latest && calls.length > 1 && <span className="shrink-0 text-muted-foreground/70">· {calls.length} tool calls</span>}

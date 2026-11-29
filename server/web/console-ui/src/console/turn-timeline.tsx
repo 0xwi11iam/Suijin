@@ -9,14 +9,17 @@ import type { ReducedTurn } from "./transcript";
 
 function TurnWorkStatus({ turn }: { turn: ReducedTurn }) {
   const [now, setNow] = useState(Date.now());
-  useEffect(() => { if (!turn.isWorking) return; const timer = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(timer); }, [turn.isWorking]);
+  // 100 ms tick: the elapsed time reads to one decimal ("Thinking · 3.4s", operator 2026-11-29)
+  useEffect(() => { if (!turn.isWorking) return; const timer = setInterval(() => setNow(Date.now()), 100); return () => clearInterval(timer); }, [turn.isWorking]);
   // The status row lives only while the turn is live (operator 2026-11-28: finished turns
   // showed a bare "Worked" line with a rule under it — noise). Done is silence.
   if (!turn.isWorking) return null;
   const start = Date.parse(turn.startedAt ?? "");
   const end = turn.isWorking ? now : Date.parse(turn.endedAt ?? "");
-  const elapsed = Number.isFinite(start) && Number.isFinite(end) ? Math.max(0, Math.floor((end - start) / 1000)) : undefined;
-  const duration = elapsed === undefined ? "" : elapsed >= 60 ? ` for ${Math.floor(elapsed / 60)}m ${elapsed % 60}s` : ` for ${elapsed}s`;
+  const elapsed = Number.isFinite(start) && Number.isFinite(end) ? Math.max(0, (end - start) / 1000) : undefined;
+  const duration = elapsed === undefined ? ""
+    : elapsed >= 60 ? ` for ${Math.floor(elapsed / 60)}m ${(elapsed % 60).toFixed(1)}s`
+    : ` for ${elapsed.toFixed(1)}s`;
   const label = turn.isWorking ? turn.toolCalls.length || turn.assistantText ? "Working" : "Thinking" : turn.stopReason === "cancelled" || turn.error ? "Stopped" : "Worked";
   return <div data-turn-work-status className="flex items-center gap-2 border-b border-border/60 pb-2 text-xs text-muted-foreground">{turn.isWorking && <ActivityMark compact />}<span className={turn.isWorking ? "console-working-label" : undefined}>{label}{duration}</span></div>;
 }

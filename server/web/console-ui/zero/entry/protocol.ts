@@ -43,6 +43,7 @@ export interface HeroRejectedMessage {
 /** Child → parent. `files` are structured-cloned File objects (text scope documents for the engagement inbox). */
 export interface HeroSubmitMessage {
   type: "suijin:hero:submit";
+  model?: string;
   text: string;
   permissions: HeroPermissions;
   mode: HeroMode;
@@ -88,6 +89,9 @@ export function parseHeroSubmit(
   if (record.type !== "suijin:hero:submit" || typeof record.text !== "string") return null;
   const text = record.text.trim().slice(0, HERO_MAX_TEXT);
   if (!text) return null;
+  // The composer's model rides along: the spawned hunt must think with exactly
+  // what the chip shows (operator rule 33 — model consistency is checked, not assumed).
+  const model = typeof record.model === "string" && record.model.includes(":") ? record.model.slice(0, 160) : undefined;
   const files = Array.isArray(record.files)
     ? record.files.filter((item): item is File => typeof File !== "undefined" && item instanceof File).slice(0, HERO_MAX_FILES)
     : [];
@@ -98,5 +102,6 @@ export function parseHeroSubmit(
     mode: isHeroMode(record.mode) ? record.mode : fallback.mode,
     kind: isHeroKind(record.kind) ? record.kind : fallback.kind,
     files,
+    model,
   };
 }

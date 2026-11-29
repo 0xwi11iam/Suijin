@@ -463,12 +463,15 @@ class SwarmAgent:
         with contextlib.suppress(Exception), self._journal_lock:
             import json as _json
 
-            from suijin.server.platform.lib.workspace import WORKSPACE_DIR
+            from suijin.server.platform.lib.workspace import engagements_root
 
             eng = str((intent or {}).get("engagement") or self._swarm or "default")
             if eng in ("default", ""):
                 eng = "_default"  # the workspace's default engagement slug
-            ev_dir = Path(WORKSPACE_DIR).parent / "engagements" / eng
+            # engagements_root() — never the WORKSPACE_DIR.parent trick: with
+            # SUIJIN_WORKSPACE pinned to the runtime root (the 2026-11-29 fix)
+            # the parent is the operator HOME and journals scattered there.
+            ev_dir = engagements_root() / eng
             if eng != "_default" and not ev_dir.is_dir():
                 # Every spawn creates the engagement's folder before its agent starts. One that is
                 # not there any more was DELETED while this agent was mid-call: a write here used

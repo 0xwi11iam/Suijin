@@ -75,6 +75,7 @@ def rt(tmp_path, monkeypatch):
     (ws / "swarm").mkdir()
     (ws / "engagements").mkdir()
     monkeypatch.setattr(workspace, "WORKSPACE_DIR", ws / "config")
+    monkeypatch.setattr(workspace, "_EXPLICIT_WS", False)  # implicit layout: config's parent is the root
     monkeypatch.setattr(console_api, "_ws", lambda: ws)
     db = sqlite3.connect(str(ws / "swarm" / "swarm.db"))
     db.executescript(SCHEMA)

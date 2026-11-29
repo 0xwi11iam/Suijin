@@ -185,6 +185,10 @@
 .dark,
 .console-sidebar-surface {
   color-scheme: dark;
+  /* the Suijin accent: light teal on every interactive element (operator 2026-11-29) */
+  --primary: #5eead4;
+  --primary-foreground: #062821;
+  --ring: #2dd4bf;
   --background: #101011;
   --workspace-canvas: #000000;
   --workspace-panel: #19191b;

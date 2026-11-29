@@ -34,9 +34,9 @@ SUPERVISOR_REPORT_S = 180  # the ~3-minute report timer
 
 def _root() -> Path:
     with contextlib.suppress(Exception):
-        from suijin.server.platform.lib.workspace import WORKSPACE_DIR
+        from suijin.server.platform.lib.workspace import WORKSPACE_DIR, base_dir
 
-        return Path(WORKSPACE_DIR).parent
+        return base_dir()
     return Path.home() / ".suijin"
 
 
@@ -110,7 +110,7 @@ def _spawn_tiered(port: int, identity: str, mission: str, tier: str, model: str)
     # pinned SUIJIN_CONFIG/SUIJIN_ENV so the sandbox HOME doesn't make the
     # config loader fall back to package defaults (openrouter/aion 403s).
     with contextlib.suppress(Exception):
-        from suijin.server.platform.lib.workspace import WORKSPACE_DIR as _WS
+        from suijin.server.platform.lib.workspace import WORKSPACE_DIR, base_dir as _WS
 
         agent_home = Path(_WS).parent / "engagements" / "_default" / "home"
         agent_home.mkdir(parents=True, exist_ok=True)

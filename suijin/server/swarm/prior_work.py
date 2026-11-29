@@ -37,9 +37,9 @@ def _catalog_entries() -> list[dict]:
     """Every entry in every past engagement's exploit catalog."""
     out: list[dict] = []
     with contextlib.suppress(Exception):
-        from suijin.server.platform.lib.workspace import WORKSPACE_DIR
+        from suijin.server.platform.lib.workspace import WORKSPACE_DIR, base_dir
 
-        root = Path(WORKSPACE_DIR).parent / "engagements"
+        root = base_dir() / "engagements"
         for cat in root.glob("*/exploits/catalog.json"):
             with contextlib.suppress(Exception):
                 data = json.loads(cat.read_text())
