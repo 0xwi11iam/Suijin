@@ -94,18 +94,19 @@ export function SwarmPage() {
 
       <FlashBar />
 
-      {/* the top menu: one row of pills, the active page in the accent colour */}
-      <div className="mb-5 flex flex-wrap items-center gap-1.5" data-swarm-pages>
-        {PAGES.map((p) => (
-          <Button key={p.key} type="button" size="sm" variant="ghost"
-            aria-current={page === p.key || undefined}
-            className={cn("h-8 rounded-full border px-4 text-xs",
-              page === p.key ? "border-transparent bg-primary text-primary-foreground hover:bg-primary" : "border-border/60 text-muted-foreground hover:text-foreground")}
-            onClick={() => setPage(p.key)}>
-            {p.label}
-          </Button>
-        ))}
-      </div>
+      {/* the tab-folder nav (operator mockup): tabs fused into the panel below */}
+      <div className="swarm-folder" data-swarm-pages>
+        <div className="swarm-folder-tabs">
+          {PAGES.map((p) => (
+            <button key={p.key} type="button" className="swarm-folder-tab"
+              data-active={page === p.key || undefined}
+              aria-current={page === p.key || undefined}
+              onClick={() => setPage(p.key)}>
+              {p.label}
+            </button>
+          ))}
+        </div>
+        <div className="swarm-folder-body">
 
       {errorEntries.length > 0 && (
         <ErrorNote error="Some sources did not answer">
@@ -129,6 +130,8 @@ export function SwarmPage() {
       {page === "mesh" && <div className="space-y-6"><MeshPanel overview={overview} /><StructuredPanel overview={overview} /><JobsPanel overview={overview} /></div>}
 
       {page === "system" && <div className="space-y-6">{controls}<div className="grid gap-6 xl:grid-cols-2"><CoordinatorPanel overview={overview} /><SystemPanel overview={overview} /></div><FleetPanel overview={overview} /></div>}
+      </div>
+      </div>
 
       <ConfirmDialog open={steerOpen} onOpenChange={setSteerOpen} title="Steer the whole fleet" confirmLabel="Send" pending={pending}
         description="Every agent reads this at its next step and treats it as an operator instruction."

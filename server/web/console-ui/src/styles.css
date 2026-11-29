@@ -189,14 +189,18 @@
   --primary: #5eead4;
   --primary-foreground: #062821;
   --ring: #2dd4bf;
-  --background: #101011;
+  /* tinted, not gray: every surface carries the teal hue (Railway lesson) */
+  --background: #0c1411;
   --workspace-canvas: #000000;
-  --workspace-panel: #19191b;
+  --workspace-panel: rgba(18, 30, 26, 0.72);
   --foreground: #ededee;
-  --card: #19191b;
+  --card: rgba(18, 30, 26, 0.72);
   --card-foreground: #ededee;
-  --popover: #222225;
+  --popover: rgba(22, 36, 31, 0.88);
   --popover-foreground: #ededee;
+  /* glass: the backdrop blur that turns panels into the Railway dropdown */
+  --glass-blur: 14px;
+  --glass-border: rgba(94, 234, 212, 0.10);
   --brand-orange: #fd802e;
   --switch-on: var(--brand-orange);
   --switch-thumb-on: #18181b;
@@ -205,22 +209,22 @@
   --primary-hover: #2dd4bf;
   --primary-border: #2dd4bf;
   --primary-text: #062821;
-  --secondary: #222225;
+  --secondary: rgba(28, 44, 38, 0.85);
   --secondary-foreground: oklch(0.985 0 0);
-  --muted: #222225;
-  --muted-foreground: #a1a1aa;
-  --accent: #2b2b2e;
-  --accent-foreground: oklch(0.985 0 0);
+  --muted: rgba(28, 44, 38, 0.65);
+  --muted-foreground: #9fb5ad;
+  --accent: rgba(94, 234, 212, 0.06);
+  --accent-foreground: #5eead4;
   --destructive: oklch(0.704 0.191 22.216);
-  --border: #ffffff1a;
-  --input: #ffffff26;
-  --ring: #a1a1aa;
+  --border: rgba(94, 234, 212, 0.09);
+  --input: rgba(94, 234, 212, 0.12);
+  --ring: #2dd4bf;
   --chart-1: var(--brand-orange);
   --chart-2: color-mix(in oklab, var(--chart-1) 80%, var(--foreground));
   --chart-3: color-mix(in oklab, var(--chart-1) 65%, var(--foreground));
   --chart-4: color-mix(in oklab, var(--chart-1) 50%, var(--foreground));
   --chart-5: color-mix(in oklab, var(--chart-1) 35%, var(--foreground));
-  --sidebar: #101011;
+  --sidebar: #000000;
   --sidebar-foreground: oklch(0.985 0 0);
   --sidebar-primary: var(--primary);
   --sidebar-primary-foreground: var(--primary-foreground);
@@ -584,4 +588,94 @@ button.json-toggle:hover {
   line-height: 1.6;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+
+/* ═══ THE RAILWAY LAYER (operator 2026-11-29) ═══
+   Glass panels, teal hover lift, hairline borders, colored icons. */
+
+/* glass: every card/panel surface blurs what glows behind it */
+.dark [data-panel], .dark [data-stat], .dark [data-overview-card] {
+  backdrop-filter: blur(var(--glass-blur, 14px));
+  -webkit-backdrop-filter: blur(var(--glass-blur, 14px));
+  border-color: var(--glass-border);
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(94, 234, 212, 0.05);
+}
+
+/* hover: teal breath + lift — rows, cards, buttons */
+.dark [data-panel] { transition: transform 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease; }
+.dark [data-stat] { transition: transform 0.15s ease, border-color 0.15s ease, background-color 0.15s ease; }
+.dark [data-stat]:hover { transform: translateY(-1px); border-color: rgba(94, 234, 212, 0.28); background-color: rgba(94, 234, 212, 0.05); }
+
+.dark button { transition: transform 0.12s ease, border-color 0.12s ease, background-color 0.12s ease, color 0.12s ease; }
+.dark button:hover { transform: translateY(-1px); }
+.dark button:active { transform: translateY(0); }
+
+/* hairline borders on the quiet buttons: 1px teal-tinted, slightly rounder */
+.dark .bg-secondary, .dark [data-slot="button"].bg-secondary {
+  border: 1px solid rgba(94, 234, 212, 0.16);
+  border-radius: calc(var(--radius-control, 8px) + 2px);
+}
+.dark .bg-secondary:hover { border-color: rgba(94, 234, 212, 0.34); background-color: rgba(94, 234, 212, 0.08); }
+
+/* icons carry the teal: muted by default, full on hover of their row/button */
+.dark svg.lucide { color: color-mix(in srgb, #5eead4 55%, var(--muted-foreground)); transition: color 0.12s ease; }
+.dark button:hover > svg.lucide,
+.dark [role="button"]:hover svg.lucide,
+.dark a:hover svg.lucide { color: #5eead4; }
+.dark .text-destructive svg.lucide { color: inherit; }
+
+/* table rows and list rows breathe on hover */
+.dark tbody tr, .dark [data-swarm-row], .dark [data-chat-row] { transition: background-color 0.12s ease; }
+.dark tbody tr:hover, .dark [data-swarm-row]:hover, .dark [data-chat-row]:hover { background-color: rgba(94, 234, 212, 0.045); }
+
+/* ═══ THE TAB-FOLDER NAV (operator mockup 2026-11-29): tabs that fuse into the
+   panel below — rounded tops, the active tab's floor open, 1px cyan hairline
+   around the whole folder ═══ */
+.swarm-folder { position: relative; margin-top: 34px; }
+.swarm-folder-tabs {
+  position: absolute;
+  top: -34px;
+  left: 0;
+  display: flex;
+  gap: 6px;
+  z-index: 1;
+}
+.swarm-folder-tab {
+  height: 34px;
+  padding: 0 18px;
+  display: inline-flex;
+  align-items: center;
+  font-size: 12px;
+  border-radius: 10px 10px 0 0;
+  border: 1px solid var(--glass-border);
+  border-bottom: none;
+  color: var(--muted-foreground);
+  background: rgba(18, 30, 26, 0.45);
+  cursor: pointer;
+  transition: color 0.12s ease, background-color 0.12s ease;
+}
+.swarm-folder-tab:hover { color: var(--foreground); background: rgba(94, 234, 212, 0.06); }
+.swarm-folder-tab[data-active="true"] {
+  color: var(--primary);
+  background: var(--workspace-panel);
+  border-color: var(--glass-border);
+  /* the active tab's floor dissolves into the panel: cover its bottom border */
+  box-shadow: 0 1px 0 0 color-mix(in srgb, var(--workspace-panel) 100%, transparent);
+  position: relative;
+}
+.swarm-folder-tab[data-active="true"]::after {
+  content: "";
+  position: absolute;
+  left: 0; right: 0; bottom: -1px;
+  height: 2px;
+  background: transparent; /* the folder's own top edge shows through here */
+}
+.swarm-folder-body {
+  border: 1px solid var(--glass-border);
+  border-radius: 0 var(--radius-panel) var(--radius-panel) var(--radius-panel);
+  background: var(--workspace-panel);
+  backdrop-filter: blur(var(--glass-blur, 14px));
+  -webkit-backdrop-filter: blur(var(--glass-blur, 14px));
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.35);
+  padding: 18px;
 }

@@ -90,10 +90,17 @@ export function FleetPanel({ overview }: { overview: OpsOverview }) {
   );
 }
 
+const MESH_PAGE_SIZE = 10;
+
 export function MeshPanel({ overview }: { overview: OpsOverview }) {
   const peers = overview.mesh.peers;
-  const chat = overview.mesh.chat.slice(0, 30);
+  const chat = overview.mesh.chat;
   const [saying, setSaying] = useState("");
+  // 10 lines a page, flip through (operator 2026-11-29)
+  const [meshPage, setMeshPage] = useState(0);
+  const meshPages = Math.max(1, Math.ceil(chat.length / MESH_PAGE_SIZE));
+  const safePage = Math.min(meshPage, meshPages - 1);
+  const meshSlice = chat.slice(safePage * MESH_PAGE_SIZE, safePage * MESH_PAGE_SIZE + MESH_PAGE_SIZE);
   const { run, pending } = useRun();
   return (
     <Panel title="Mesh" description="The shared channel: which agents are present, what was said on it, and a way to say something yourself." flush>
@@ -117,7 +124,7 @@ export function MeshPanel({ overview }: { overview: OpsOverview }) {
         <TableHeader><TableRow><Th>When</Th><Th>Who</Th><Th>Message</Th></TableRow></TableHeader>
         <TableBody>
           {!chat.length && <EmptyRow colSpan={3}>Nothing on the mesh yet.</EmptyRow>}
-          {chat.map((line, index) => (
+          {meshSlice.map((line, index) => (
             <TableRow key={`${line.ts}-${index}`} data-mesh-line="">
               <Td className="whitespace-nowrap text-muted-foreground">{line.ts}</Td>
               <Td><Mono className="text-muted-foreground">{line.src}</Mono></Td>
@@ -126,6 +133,15 @@ export function MeshPanel({ overview }: { overview: OpsOverview }) {
           ))}
         </TableBody>
       </Table>
+      {chat.length > MESH_PAGE_SIZE && (
+        <div className="flex items-center justify-between border-t border-border/60 px-4 py-2 text-xs text-muted-foreground">
+          <span>{chat.length} lines · page {safePage + 1} of {meshPages}</span>
+          <div className="flex items-center gap-1.5">
+            <Button type="button" size="sm" variant="secondary" disabled={safePage === 0} onClick={() => setMeshPage((p) => Math.max(0, p - 1))}>Previous</Button>
+            <Button type="button" size="sm" variant="secondary" disabled={safePage >= meshPages - 1} onClick={() => setMeshPage((p) => Math.min(meshPages - 1, p + 1))}>Next</Button>
+          </div>
+        </div>
+      )}
     </Panel>
   );
 }
