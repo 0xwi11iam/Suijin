@@ -727,7 +727,7 @@ def _target_for_meta(meta: dict, session: str = "") -> str:
 
 def _brand_label(target: str) -> str:
     """A domain reads as its brand (operator, 2026-11-29: the folder said
-    'google.com' — it should say Google). google.com → Google,
+    a bare domain — it should read as its brand). domains → brands,
     higgsfield.ai → Higgsfield, www.immutable.com → Immutable. Program
     names the operator typed ('Absolute') pass through untouched; multi-word
     or already-cased labels keep their shape."""
@@ -735,10 +735,20 @@ def _brand_label(target: str) -> str:
     if not raw or " " in raw or any(c.isupper() for c in raw[1:]):
         return raw
     host = raw.lower().removeprefix("http://").removeprefix("https://").removeprefix("www.").split("/")[0]
-    base = host.split(".")[0] if "." in host else host
+    # KNOWN consumer brands read as their name (operator: the folder said a bare
+    # domain where "Google" was meant). Everything else — placeholders, unknown
+    # registrables, subdomains — keeps its host text.
+    _BRANDS = {
+        "google": "Google", "webflow": "Webflow", "higgsfield": "Higgsfield",
+        "absolute": "Absolute", "immutable": "Immutable", "github": "GitHub",
+        "apple": "Apple", "gitlab": "GitLab", "cloudflare": "Cloudflare",
+        "openai": "OpenAI", "anthropic": "Anthropic", "bugcrowd": "Bugcrowd",
+        "hackerone": "HackerOne", "intigriti": "Intigriti",
+    }
+    base = host.split(".")[0] if host.count(".") == 1 else ""
     if not base:
         return raw
-    return base[:1].upper() + base[1:]
+    return _BRANDS.get(base, raw)
 
 
 def _real_target(meta: dict) -> str:

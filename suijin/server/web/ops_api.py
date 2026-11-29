@@ -28,7 +28,7 @@ import tempfile
 import time
 from pathlib import Path
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Body
 from fastapi.responses import JSONResponse
 
 from suijin.server.swarm import lifecycle
@@ -367,6 +367,7 @@ def _engagement_ids() -> list[str]:
         ids.update(f.name for f in root.iterdir() if f.is_dir() and not f.name.startswith("."))
     with contextlib.suppress(Exception):
         from suijin.server.swarm import registry
+
         ids.update(str(row.get("id")) for row in registry.list_swarms() if row.get("id"))
     return sorted(ids, reverse=True)
 
@@ -376,6 +377,7 @@ def _valid_engagement(engagement_id: str) -> Path | None:
         return None
     with contextlib.suppress(Exception):
         from suijin.server.swarm import registry
+
         found = registry.find_folder(engagement_id, legacy_root=_rt() / "engagements")
         if found is not None:
             return found
@@ -705,11 +707,17 @@ def _spawn_agents(swarm: str, mission: str, host: int, boxed: int):
 
         if not box_status._engine_socket():
             return spawned, (
-                {"error": "no container engine is running — boxed agents need OrbStack or Docker. Start it, then try again.", "spawned": spawned},
+                {
+                    "error": "no container engine is running — boxed agents need OrbStack or Docker. Start it, then try again.",
+                    "spawned": spawned,
+                },
                 409,
             )
         if not hyp.image_exists():
-            return spawned, ({"error": "the sandbox image is not built — build it under Boxes first", "spawned": spawned}, 409)
+            return spawned, (
+                {"error": "the sandbox image is not built — build it under Boxes first", "spawned": spawned},
+                409,
+            )
         box_addr = hyp.coordinator_addr_for_boxes(addr[1])
         for _ in range(boxed):
             identity = f"agent-{int(time.time()) % 10000}-{os.urandom(2).hex()}-sbx"
@@ -770,9 +778,15 @@ def ops_swarm_get(swarm_id: str):
     if conn is not None:
         try:
             agents = [
-                {"id": r[0], "status": r[1], "intent": r[2], "heartbeat_age_s": round(max(0.0, time.time() - (r[3] or 0)))}
+                {
+                    "id": r[0],
+                    "status": r[1],
+                    "intent": r[2],
+                    "heartbeat_age_s": round(max(0.0, time.time() - (r[3] or 0))),
+                }
                 for r in conn.execute(
-                    "SELECT id, status, current_intent, last_heartbeat FROM agents WHERE swarm = ? ORDER BY id", (swarm_id,)
+                    "SELECT id, status, current_intent, last_heartbeat FROM agents WHERE swarm = ? ORDER BY id",
+                    (swarm_id,),
                 ).fetchall()
             ]
             intents = [
@@ -826,8 +840,7 @@ def ops_swarm_define(body: dict | None = None):
     # FOR agents; queuing it with nobody to work it left ghosts behind, seen in the
     # journey 2026-11-29). Launch later from the dialog or /swarm/spawn.
     if not start:
-        return {"ok": True, "swarm": definition,
-                "note": "defined — no agents asked for yet, nothing launched"}
+        return {"ok": True, "swarm": definition, "note": "defined — no agents asked for yet, nothing launched"}
     note_parts: list[str] = []
     addr = _bus()
     if not addr:
@@ -874,7 +887,11 @@ def ops_swarm_delete(swarm_id: str):
         finally:
             conn.close()
     removed = registry.delete(swarm_id)
-    return {"ok": True, "folder_removed": removed, "note": "stopped, then removed — definition, folder and roster rows together"}
+    return {
+        "ok": True,
+        "folder_removed": removed,
+        "note": "stopped, then removed — definition, folder and roster rows together",
+    }
 
 
 @router.post("/swarm/stop-all")
@@ -1057,3 +1074,98 @@ def ops_image_build(body: dict | None = None):
     """Build (or rebuild) the sandbox template image in the background."""
     body = body or {}
     return box_status.start_image_build(force=bool(body.get("force")))
+
+
+# ── the Files page: a confined browser + reader over ~/.suijin ──────────────
+_FILES_LIMIT = 512 * 1024  # the reader's cap — bigger files download, not render
+
+
+def _fs_root() -> Path:
+    return _rt()
+
+
+def _fs_safe(raw: str) -> Path | None:
+    """Resolve a path strictly INSIDE ~/.suijin — no traversal, no symlinks out."""
+    if not raw or ".." in raw:
+        return None
+    candidate = Path(raw)
+    path = candidate if candidate.is_absolute() else _fs_root() / candidate
+    with contextlib.suppress(OSError, ValueError):
+        path = path.resolve()
+        root = _fs_root().resolve()
+        if path == root or root in path.parents:
+            return path
+    return None
+
+
+@router.get("/fs")
+def fs_list(path: str = ""):
+    folder = _fs_safe(path)
+    if folder is None:
+        return JSONResponse({"error": "path escapes ~/.suijin"}, status_code=400)
+    if not folder.is_dir():
+        return JSONResponse({"error": "not a folder"}, status_code=404)
+    rows = []
+    with contextlib.suppress(OSError):
+        for entry in sorted(folder.iterdir(), key=lambda f: (f.is_file(), f.name.lower())):
+            if entry.name.startswith("."):
+                continue
+            try:
+                stat = entry.stat()
+            except OSError:
+                continue
+            rows.append(
+                {
+                    "name": entry.name,
+                    "dir": entry.is_dir(),
+                    "size": stat.st_size,
+                    "mtime": int(stat.st_mtime),
+                }
+            )
+    rel = str(folder.relative_to(_fs_root())) if folder != _fs_root() else ""
+    return {"path": rel, "rows": rows[:2000]}
+
+
+@router.get("/fs/file")
+def fs_file(path: str = ""):
+    target = _fs_safe(path)
+    if target is None:
+        return JSONResponse({"error": "path escapes ~/.suijin"}, status_code=400)
+    if not target.is_file():
+        return JSONResponse({"error": "not a file"}, status_code=404)
+    size = target.stat().st_size
+    if size > _FILES_LIMIT:
+        return JSONResponse(
+            {"error": f"{size} bytes — too big to open (cap {int(_FILES_LIMIT / 1024)} KB)"}, status_code=413
+        )
+    with contextlib.suppress(OSError, UnicodeDecodeError):
+        return {"path": str(target.relative_to(_fs_root())), "text": target.read_text(errors="replace")}
+    return JSONResponse({"error": "not readable text"}, status_code=415)
+
+
+@router.post("/fs/mkdir")
+def fs_mkdir(body: dict = Body(default_factory=dict)):
+    folder = _fs_safe(str(body.get("path") or ""))
+    if folder is None:
+        return JSONResponse({"error": "path escapes ~/.suijin"}, status_code=400)
+    with contextlib.suppress(OSError):
+        folder.mkdir(parents=True, exist_ok=True)
+        return {"ok": True}
+    return JSONResponse({"error": "could not create"}, status_code=500)
+
+
+@router.delete("/fs")
+def fs_delete(path: str = ""):
+    import shutil
+
+    target = _fs_safe(path)
+    if target is None or target == _fs_root():
+        return JSONResponse({"error": "path escapes ~/.suijin"}, status_code=400)
+    try:
+        if target.is_dir():
+            shutil.rmtree(target)
+        else:
+            target.unlink()
+        return {"ok": True}
+    except OSError as exc:
+        return JSONResponse({"error": str(exc)}, status_code=500)
