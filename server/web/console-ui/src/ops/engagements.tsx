@@ -2,7 +2,6 @@
  * Every engagement and chat, and what each one holds: its journal, its files, its exploits.
  */
 import { useMemo, useState } from "react";
-import { useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "react-router-dom";
 import { ArrowLeft, Braces, FolderOpen } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
@@ -13,7 +12,9 @@ import { Table, TableBody, TableHeader, TableRow } from "@/components/ui/table";
 import { Markdown } from "@/console/markdown";
 import { JsonView } from "@/console/json-view";
 import { CvssBadge, ExpIdBadge, SeverityBadge } from "@/components/status-badges";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEngagementEvents, useEngagementFile, useEngagements, useEngagement, type EngagementDetail, type EngagementRow } from "./api";
+import { useBackendApi } from "@/api";
 import { EmptyRow, ErrorNote, JsonDialog, Meter, Mono, Panel, RelTime, StateBadge, Stat, Td, Th, Tone, fmtBytes, fmtTime } from "./ui";
 
 export const KIND_TONE: Record<string, Tone> = { engagement: "sky", chat: "violet", legacy: "neutral" };
@@ -243,6 +244,9 @@ function OverviewTab({ detail }: { detail: EngagementDetail }) {
   const agents = Object.entries(detail.events.agents).sort((a, b) => b[1] - a[1]);
   const maxKind = kinds[0]?.[1] ?? 1;
   const [meta, setMeta] = useState(false);
+  // THE MODEL EACH AGENT THINKS WITH (rule: every surface agrees with the composer —
+  // the operator caught a run on the wrong model because no surface said the model)
+  const agentModels = useAgentModels(detail.id);
   return (
     <div className="space-y-5">
       <div className="grid grid-cols-2 gap-2 lg:grid-cols-5">
@@ -270,7 +274,10 @@ function OverviewTab({ detail }: { detail: EngagementDetail }) {
             <TableBody>
               {!agents.length && <EmptyRow colSpan={2}>{detail.kind === "chat" ? "Suijin itself — a chat is a conversation, not a hunt." : "No agent on record."}</EmptyRow>}
               {agents.map(([agent, count]) => (
-                <TableRow key={agent}><Td><Mono>{agent}</Mono></Td><Td className="text-right tabular-nums text-muted-foreground">{count.toLocaleString()}</Td></TableRow>
+                <TableRow key={agent}>
+                  <Td><Mono>{agent}</Mono>{agentModels[agent] && <span className="ml-2 text-[11px] text-muted-foreground">{agentModels[agent]}</span>}</Td>
+                  <Td className="text-right tabular-nums text-muted-foreground">{count.toLocaleString()}</Td>
+                </TableRow>
               ))}
             </TableBody>
           </Table>
@@ -306,6 +313,25 @@ function OverviewTab({ detail }: { detail: EngagementDetail }) {
   );
 }
 
+function useAgentModels(id: string): Record<string, string> {
+  const api = useBackendApi();
+  const models = useQuery({
+    queryKey: ["ops", "agent-models", id],
+    queryFn: async () => {
+      try {
+        const data = (await api.webFetchJson(`/api/console/sessions/${encodeURIComponent(id)}`)) as { snapshot?: { workers?: { id: string; model?: string }[] } };
+        const out: Record<string, string> = {};
+        for (const worker of data.snapshot?.workers ?? []) {
+          if (worker.id && worker.model) out[worker.id] = worker.model;
+        }
+        return out;
+      } catch { return {}; }
+    },
+    refetchInterval: 15000,
+  });
+  return models.data ?? {};
+}
+
 export function EngagementDetailPanel({ id, embedded }: { id: string; embedded?: boolean }) {
   const query = useEngagement(id);
   const events = useEngagementEvents(id, "", 0, "");     // the journal's kinds, kept fresh
@@ -322,38 +348,39 @@ export function EngagementDetailPanel({ id, embedded }: { id: string; embedded?:
   return (
     <>
       {!embedded && <Button asChild variant="ghost" size="sm" className="-ml-2"><Link to="/engagements"><ArrowLeft className="size-4" />All engagements</Link></Button>}
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div className="min-w-0 space-y-2">
-          <div className="flex flex-wrap items-center gap-2">
-            <h1 className="min-w-0 break-words text-2xl font-medium tracking-tight text-foreground">{String(detail.meta.name ?? detail.id)}</h1>
-            <StateBadge tone={KIND_TONE[detail.kind] ?? "neutral"}>{detail.kind}</StateBadge>
-          </div>
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground">
-            <Mono>{detail.id}</Mono>
-            {String(detail.meta.target ?? "") && <Mono>→ {String(detail.meta.target)}</Mono>}
-            {detail.kind !== "chat" && <span>{[String(detail.meta.mode ?? ""), String(detail.meta.permissions ?? "")].filter(Boolean).join(" · ")}</span>}
-            <span>{fmtTime(String(detail.meta.createdAt ?? ""))}</span>
-          </div>
+      <div className="flex items-center justify-between gap-3">
+        <div className="flex min-w-0 items-center gap-2.5">
+          <h1 className="min-w-0 truncate text-lg font-medium tracking-tight text-foreground">{String(detail.meta.name ?? detail.id)}</h1>
+          <StateBadge tone={KIND_TONE[detail.kind] ?? "neutral"}>{detail.kind}</StateBadge>
         </div>
-        {session && <Button asChild variant="accent" size="sm"><Link to={`/chats/${encodeURIComponent(detail.id)}`}><FolderOpen className="size-3.5" />Open chat</Link></Button>}
+        <div className="flex shrink-0 items-center gap-2">
+          {embedded && session && detail.kind === "engagement" && (
+            <div className="flex items-center gap-1.5">
+              {(["pause", "resume"] as const).map((verb) => (
+                <Button key={verb} type="button" size="sm" variant="secondary" disabled={actionPending}
+                  onClick={() => {
+                    setActionPending(true); setActionError(null);
+                    void fetch(`/api/console/sessions/${encodeURIComponent(detail.id)}/${verb}`, {
+                      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({}),
+                    }).then(async (res) => {
+                      if (!res.ok) setActionError(`${verb} failed (${res.status})`);
+                    }).catch((error: unknown) => setActionError(error instanceof Error ? error.message : String(error)))
+                      .finally(() => { setActionPending(false); void queryClient.invalidateQueries({ queryKey: ["ops", "engagement", detail.id] }); });
+                  }}>{verb === "pause" ? "Pause agents" : "Resume"}</Button>
+              ))}
+              <a className="inline-flex h-8 items-center gap-1.5 rounded-md border px-3 text-xs font-medium hover:bg-muted" href={`/watch/${encodeURIComponent(detail.id)}`} target="_blank" rel="noreferrer" title="Live screen recording of this engagement">Watch <span className="text-destructive">&#9679;</span></a>
+              {actionError && <span className="text-xs text-destructive">{actionError}</span>}
+            </div>
+          )}
+          {session && <Button asChild variant="accent" size="sm"><Link to={`/chats/${encodeURIComponent(detail.id)}`}><FolderOpen className="size-3.5" />Open chat</Link></Button>}
+        </div>
       </div>
-      {embedded && session && detail.kind === "engagement" && (
-        <div className="flex flex-wrap items-center gap-2">
-          {(["pause", "resume"] as const).map((verb) => (
-            <Button key={verb} type="button" size="sm" variant="secondary" disabled={actionPending}
-              onClick={() => {
-                setActionPending(true); setActionError(null);
-                void fetch(`/api/console/sessions/${encodeURIComponent(detail.id)}/${verb}`, {
-                  method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({}),
-                }).then(async (res) => {
-                  if (!res.ok) setActionError(`${verb} failed (${res.status})`);
-                }).catch((error: unknown) => setActionError(error instanceof Error ? error.message : String(error)))
-                  .finally(() => { setActionPending(false); void queryClient.invalidateQueries({ queryKey: ["ops", "engagement", detail.id] }); });
-              }}>{verb === "pause" ? "Pause agents" : "Resume"}</Button>
-          ))}
-          {actionError && <span className="text-xs text-destructive">{actionError}</span>}
-        </div>
-      )}
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-muted-foreground">
+        <Mono className="truncate">{detail.id}</Mono>
+        {String(detail.meta.target ?? "") && <span>→ {String(detail.meta.target)}</span>}
+        {detail.kind !== "chat" && <span>{[String(detail.meta.mode ?? ""), String(detail.meta.permissions ?? "")].filter(Boolean).join(" · ")}</span>}
+        <span>{fmtTime(String(detail.meta.createdAt ?? ""))}</span>
+      </div>
       <Tabs defaultValue="overview">
         <TabsList>
           <TabsTrigger value="overview">Overview</TabsTrigger>

@@ -21,6 +21,8 @@ from __future__ import annotations
 import contextlib
 import json
 import os
+import subprocess
+import sys
 import re
 import shutil
 import sqlite3
@@ -1845,7 +1847,9 @@ def sessions_create(body: dict = Body(default={})):
     if kind == "chat":
         full = str(body.get("title") or "").strip()
         title = _short_title(full) or "New chat"
-    # SPAWN GATE (field 2026-11-17: loading the landing page fired three
+
+
+# SPAWN GATE (field 2026-11-17: loading the landing page fired three
     # blank creates and each one spawned a live agent hunt — swarms named
     # "new swarm" wandering off to hunt whatever they found in memory).
     # A session record is cheap; a hunt is EXPENSIVE. Hunts spawn when the
@@ -2270,6 +2274,121 @@ def _chat_start_engagement(session: str, args: dict) -> dict:
     }
 
 
+# ---- watch surface ---------------------------------------------------------
+# The screen the recorder films: the engagement's journal as a live terminal.
+# Plain HTML + fetch, no build step; the recorder screenshots it every 0.5 s.
+
+_WATCH_HTML = """<!doctype html>
+<html><head><meta charset="utf-8"><title>Suijin watch</title>
+<style>
+  html,body{margin:0;background:#0a0a0b;color:#d4d4d8;font:15px/1.45 'SF Mono',ui-monospace,monospace}
+  #term{padding:14px 18px;white-space:pre-wrap;word-break:break-word}
+  .t{color:#52525b;margin-right:10px}
+  .k-user{color:#22d3ee}.k-reason{color:#71717a}.k-tool{color:#a1a1aa}.k-err{color:#f87171}
+  .k-find{color:#4ade80}.k-phase{color:#e4e4e7}
+  #hd{position:fixed;top:0;right:0;padding:6px 12px;background:#18181b;color:#22d3ee;
+  font-size:13px;border-radius:0 0 0 8px}
+</style></head><body>
+<div id="hd">&#9679; REC</div><div id="term"></div>
+<script>
+const id = location.pathname.split("/").pop();
+const term = document.getElementById("term");
+let cursor = 0;
+function esc(s) { return String(s).replace(/[&<>]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;"}[c])); }
+function line(r) {
+  const t = (r.occurredAt ? new Date(r.occurredAt) : new Date()).toLocaleTimeString();
+  let kind = "k-tool", text = "";
+  const ty = r.type || "";
+  if (ty === "user") { kind = "k-user"; text = "USER  " + (r.text || r.message || ""); }
+  else if (ty === "reasoning" || ty === "reasoning-delta") {
+const d = (r.text || r.delta || "").trim();
+if (!d) return;
+kind = "k-reason"; text = "think " + d.slice(-500);
+  }
+  else if (ty === "tool-start") {
+const args = JSON.stringify(r.call && r.call.arguments || {});
+if (args === "{}" && !(r.call && r.call.name)) return;
+kind = "k-tool"; text = "run   " + ((r.call && r.call.name) || "?") + " " + (args === "{}" ? "" : args.slice(0, 400));
+  }
+  else if (ty === "tool-result") {
+const out = String(r.result || "").trim();
+if (!out) return;
+kind = "k-tool"; text = "out   " + out.slice(0, 500);
+  }
+  else if (ty === "assistant-delta" || ty === "assistant") { kind = "k-find"; text = "reply " + (r.text || r.delta || ""); }
+  else if (ty === "error") { kind = "k-err"; text = "error " + (r.message || r.text || ""); }
+  else if (ty === "status" || ty === "phase") { kind = "k-phase"; text = (r.text || r.status || r.phase || ty); }
+  else { text = ty + " " + JSON.stringify(r).slice(0, 200); }
+  const div = document.createElement("div");
+  div.className = kind;
+  div.innerHTML = '<span class="t">' + t + '</span>' + esc(text);
+  term.appendChild(div);
+}
+async function poll() {
+  try {
+const res = await fetch("/api/console/sessions/" + id + "/events?after=" + cursor);
+if (res.ok) {
+  const data = await res.json();
+  for (const r of (data.events || [])) line(r);
+  if (data.cursor) cursor = data.cursor;
+  window.scrollTo(0, document.body.scrollHeight);
+}
+  } catch (e) { /* transient */ }
+}
+poll();
+setInterval(poll, 1000);
+</script></body></html>"""
+
+
+@router.get("/watch/{session_id}")
+def watch_page(session_id: str):
+    """The recorded surface for the engagement screen recorder."""
+    from fastapi.responses import HTMLResponse
+
+    return HTMLResponse(_WATCH_HTML)
+
+
+_REPO_ROOT = Path(__file__).resolve().parents[3]  # …/suijin/server/web/console_api.py → repo root
+
+
+def _recording_dir(session_id: str) -> Path:
+    """Where this engagement's screen recording lives — inside the folder the
+    hunt actually creates (the registry's swarm folder, else the legacy dir)."""
+    try:
+        for path in registry.all_swarms():
+            if path.parent.name == session_id or path.stem == session_id:
+                return path / "recording"
+    except Exception:
+        pass
+    try:
+        return _eng_dir(session_id) / "recording"
+    except Exception:
+        return registry.targets_root() / "general" / "swarms" / session_id / "recording"
+
+
+def _spawn_recorder(session_id: str) -> None:
+    """Start the screen recorder for a live engagement (a frame every 0.5 s → webm)."""
+    out = _recording_dir(session_id)
+    out.mkdir(parents=True, exist_ok=True)
+    (out / "recorder.log").open("w").close()
+    env = dict(os.environ)
+    env.setdefault("PYTHONPATH", str(_REPO_ROOT))
+    subprocess.Popen(
+        [sys.executable, "-u", str(_REPO_ROOT / "suijin" / "server" / "web" / "watch_recorder.py"),
+         session_id, str(out)],
+        stdout=open(out / "recorder.log", "w"), stderr=subprocess.STDOUT,
+        env=env, start_new_session=True)
+
+
+def _kill_recorder(session_id: str) -> None:
+    out = _recording_dir(session_id)
+    pids = out / "recorder.pid"
+    try:
+        os.kill(int(pids.read_text().strip()), 15)
+    except Exception:
+        subprocess.run(["pkill", "-f", f"watch_recorder.py {session_id}"], check=False)
+
+
 def _qualified_model(model: str) -> str:
     """A bare model id must travel as provider:model — bare, the tier routing table
     answers for it and the run lands on whatever 'worker' says (the walk caught the
@@ -2481,6 +2600,7 @@ def session_message(session_id: str, body: dict = Body(default={})):
                 # ONE AGENT — see the spawn-gate comment in sessions_create
                 stored = _qualified_model(str(_session_engagement_meta(session_id).get("model") or ""))
                 run_swarm_hunt(_mission_with_settings(session_id), host_n=1, boxed_n=0, swarm=session_id, model=stored)
+                _spawn_recorder(session_id)
         _record_mission(session_id, mission)  # first, before any agent writes
         threading.Thread(target=_lazy_hunt, daemon=True, name=f"lazyspawn-{session_id}").start()
         _emit(session_id, {"type": "notice", "text": f"Engagement started: {_short_title(mission) or mission}"})
@@ -2730,7 +2850,8 @@ def session_close(session_id: str):
     # Hide the history record too: without engagement.json the recent-target
     # scanner cannot resurrect the deleted chat as a folder.
     with contextlib.suppress(Exception):
-        (_eng_dir(session_id) / "engagement.json").unlink(missing_ok=True)
+        _kill_recorder(session_id)
+    (_eng_dir(session_id) / "engagement.json").unlink(missing_ok=True)
     # …and take the folder with it when nothing of value references the chat.
     with contextlib.suppress(Exception):
         _prune_engagement(session_id)
