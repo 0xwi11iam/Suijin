@@ -2,6 +2,8 @@ import { useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { OctagonX, Pause, Play, Send } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Disclosure } from "@/components/ui/disclosure";
+import { ChevronDown } from "lucide-react";
 import { Textarea } from "@/components/ui/textarea";
 import { PageContent, PageHeader } from "@/components/page-header";
 import { ErrorState, LoadingState } from "@/components/state-panel";
@@ -66,20 +68,27 @@ export function SwarmPage() {
         <Stat label="Warm pile" tone={(overview.boxes.pool?.size ?? 0) ? "sky" : "neutral"} value={overview.boxes.pool?.size ?? 0} hint={`target ${overview.boxes.pool?.target ?? 0}`} />
       </div>
 
-      <AgentsPanel overview={overview} />
-      <QueuePanel overview={overview} />
-      <SpawnPanel overview={overview} />
-      <BoxesPanel overview={overview} />
-      <div className="grid gap-6 xl:grid-cols-2">
-        <CoordinatorPanel overview={overview} />
-        <FleetPanel overview={overview} />
-      </div>
-      <MeshPanel overview={overview} />
-      <StructuredPanel overview={overview} />
-      <div className="grid gap-6 xl:grid-cols-2">
-        <SystemPanel overview={overview} />
-        <JobsPanel overview={overview} />
-      </div>
+      {/* MACHINE RUNTIME — the eight terminal panels, folded (operator, 2026-11-29:
+          the Swarm page is the swarms registry; the machinery is one quiet disclosure) */}
+      <Disclosure className="mb-2" triggerClassName="flex h-9 w-full items-center gap-2 rounded-[var(--radius-control)] border border-border/60 px-3 text-xs text-muted-foreground hover:bg-muted/50"
+        summary={<><ChevronDown className="size-3.5 transition-transform group-aria-expanded:rotate-180" />Machine runtime — agents, queue, spawn, boxes, coordinator, fleet, mesh, teams, system, jobs</>}>
+        <div className="mt-4 space-y-6">
+          <AgentsPanel overview={overview} />
+          <QueuePanel overview={overview} />
+          <SpawnPanel overview={overview} />
+          <BoxesPanel overview={overview} />
+          <div className="grid gap-6 xl:grid-cols-2">
+            <CoordinatorPanel overview={overview} />
+            <FleetPanel overview={overview} />
+          </div>
+          <MeshPanel overview={overview} />
+          <StructuredPanel overview={overview} />
+          <div className="grid gap-6 xl:grid-cols-2">
+            <SystemPanel overview={overview} />
+            <JobsPanel overview={overview} />
+          </div>
+        </div>
+      </Disclosure>
 
       <ConfirmDialog open={steerOpen} onOpenChange={setSteerOpen} title="Steer the whole fleet" confirmLabel="Send" pending={pending}
         description="Every agent reads this at its next step and treats it as an operator instruction."

@@ -714,15 +714,31 @@ def _target_for_meta(meta: dict, session: str = "") -> str:
     # mission text when no explicit target was stored.
     explicit = str(meta.get("target") or meta.get("scope") or "").strip()
     if explicit:
-        return explicit
+        return _brand_label(explicit)
     target = (
-        _target_from_text(meta.get("description") or "")
-        or _target_from_text(meta.get("name") or "")
+        _brand_label(_target_from_text(meta.get("description") or ""))
+        or _brand_label(_target_from_text(meta.get("name") or ""))
     )
     if not target:
         slug = re.sub(r"^\d{8}_\d{6}_", "", session)
         target = slug.replace("__", "-").replace("_", "-").strip("-") or session
     return target
+
+
+def _brand_label(target: str) -> str:
+    """A domain reads as its brand (operator, 2026-11-29: the folder said
+    'google.com' — it should say Google). google.com → Google,
+    higgsfield.ai → Higgsfield, www.immutable.com → Immutable. Program
+    names the operator typed ('Absolute') pass through untouched; multi-word
+    or already-cased labels keep their shape."""
+    raw = str(target or "").strip()
+    if not raw or " " in raw or any(c.isupper() for c in raw[1:]):
+        return raw
+    host = raw.lower().removeprefix("http://").removeprefix("https://").removeprefix("www.").split("/")[0]
+    base = host.split(".")[0] if "." in host else host
+    if not base:
+        return raw
+    return base[:1].upper() + base[1:]
 
 
 def _real_target(meta: dict) -> str:
