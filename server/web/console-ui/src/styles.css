@@ -186,39 +186,39 @@
 .console-sidebar-surface {
   color-scheme: dark;
   /* the Suijin accent: light teal on every interactive element (operator 2026-11-29) */
-  --primary: #5eead4;
-  --primary-foreground: #062821;
-  --ring: #2dd4bf;
+  --primary: #22d3ee;
+  --primary-foreground: #06202b;
+  --ring: #0ea5e9;
   /* tinted, not gray: every surface carries the teal hue (Railway lesson) */
-  --background: #0c1411;
+  --background: #101215;
   --workspace-canvas: #000000;
-  --workspace-panel: rgba(18, 30, 26, 0.72);
+  --workspace-panel: rgba(17, 24, 28, 0.86);
   --foreground: #ededee;
-  --card: rgba(18, 30, 26, 0.72);
+  --card: rgba(17, 24, 28, 0.86);
   --card-foreground: #ededee;
-  --popover: rgba(22, 36, 31, 0.88);
+  --popover: rgba(20, 28, 33, 0.92);
   --popover-foreground: #ededee;
   /* glass: the backdrop blur that turns panels into the Railway dropdown */
   --glass-blur: 14px;
-  --glass-border: rgba(94, 234, 212, 0.10);
+  --glass-border: rgba(34, 211, 238, 0.05);
   --brand-orange: #fd802e;
   --switch-on: var(--brand-orange);
   --switch-thumb-on: #18181b;
-  --primary: #5eead4;
-  --primary-foreground: #062821;
-  --primary-hover: #2dd4bf;
-  --primary-border: #2dd4bf;
-  --primary-text: #062821;
-  --secondary: rgba(28, 44, 38, 0.85);
+  --primary: #22d3ee;
+  --primary-foreground: #06202b;
+  --primary-hover: #0ea5e9;
+  --primary-border: #0ea5e9;
+  --primary-text: #06202b;
+  --secondary: rgba(22, 30, 35, 0.90);
   --secondary-foreground: oklch(0.985 0 0);
-  --muted: rgba(28, 44, 38, 0.65);
-  --muted-foreground: #9fb5ad;
-  --accent: rgba(94, 234, 212, 0.06);
-  --accent-foreground: #5eead4;
+  --muted: rgba(24, 30, 34, 0.70);
+  --muted-foreground: #9db4c0;
+  --accent: rgba(34, 211, 238, 0.02);
+  --accent-foreground: #22d3ee;
   --destructive: oklch(0.704 0.191 22.216);
-  --border: rgba(94, 234, 212, 0.09);
-  --input: rgba(94, 234, 212, 0.12);
-  --ring: #2dd4bf;
+  --border: rgba(34, 211, 238, 0.045);
+  --input: rgba(34, 211, 238, 0.07);
+  --ring: #0ea5e9;
   --chart-1: var(--brand-orange);
   --chart-2: color-mix(in oklab, var(--chart-1) 80%, var(--foreground));
   --chart-3: color-mix(in oklab, var(--chart-1) 65%, var(--foreground));
@@ -598,35 +598,41 @@ button.json-toggle:hover {
   backdrop-filter: blur(var(--glass-blur, 14px));
   -webkit-backdrop-filter: blur(var(--glass-blur, 14px));
   border-color: var(--glass-border);
-  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(94, 234, 212, 0.05);
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(34, 211, 238, 0.022);
 }
 
 /* hover: teal breath + lift — rows, cards, buttons */
-.dark [data-panel] { transition: transform 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease; }
-.dark [data-stat] { transition: transform 0.15s ease, border-color 0.15s ease, background-color 0.15s ease; }
-.dark [data-stat]:hover { transform: translateY(-1px); border-color: rgba(94, 234, 212, 0.28); background-color: rgba(94, 234, 212, 0.05); }
+.dark [data-panel] { transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.25s ease, box-shadow 0.25s ease, background-color 0.25s ease; }
+.dark [data-stat] { transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.25s ease, background-color 0.25s ease; }
+.dark [data-stat]:hover { transform: translateY(-1px); border-color: rgba(34, 211, 238, 0.16); background-color: rgba(34, 211, 238, 0.022); }
 
-.dark button { transition: transform 0.12s ease, border-color 0.12s ease, background-color 0.12s ease, color 0.12s ease; }
+.dark button { transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.25s ease, background-color 0.25s ease, color 0.25s ease; }
 .dark button:hover { transform: translateY(-1px); }
 .dark button:active { transform: translateY(0); }
 
 /* hairline borders on the quiet buttons: 1px teal-tinted, slightly rounder */
 .dark .bg-secondary, .dark [data-slot="button"].bg-secondary {
-  border: 1px solid rgba(94, 234, 212, 0.16);
+  border: 1px solid rgba(34, 211, 238, 0.09);
   border-radius: calc(var(--radius-control, 8px) + 2px);
 }
-.dark .bg-secondary:hover { border-color: rgba(94, 234, 212, 0.34); background-color: rgba(94, 234, 212, 0.08); }
+.dark .bg-secondary:hover { border-color: rgba(34, 211, 238, 0.18); background-color: rgba(34, 211, 238, 0.06); }
 
-/* icons carry the teal: muted by default, full on hover of their row/button */
-.dark svg.lucide { color: color-mix(in srgb, #5eead4 55%, var(--muted-foreground)); transition: color 0.12s ease; }
+/* every icon in the app carries the cyan: muted by default, full on hover of its
+   control; a few stay neutral where colour would lie (destructive rows stay red,
+   aria-current surfaces use the accent itself) */
+.dark svg.lucide { color: color-mix(in srgb, #22d3ee 45%, var(--muted-foreground)); transition: color 0.25s ease; }
+.dark [aria-current="page"] svg.lucide,
+.dark [data-active="true"] svg.lucide { color: var(--accent-foreground); }
+.dark .text-destructive svg.lucide,
+.dark button.text-destructive svg.lucide { color: inherit; }
 .dark button:hover > svg.lucide,
 .dark [role="button"]:hover svg.lucide,
-.dark a:hover svg.lucide { color: #5eead4; }
+.dark a:hover svg.lucide { color: #22d3ee; }
 .dark .text-destructive svg.lucide { color: inherit; }
 
 /* table rows and list rows breathe on hover */
-.dark tbody tr, .dark [data-swarm-row], .dark [data-chat-row] { transition: background-color 0.12s ease; }
-.dark tbody tr:hover, .dark [data-swarm-row]:hover, .dark [data-chat-row]:hover { background-color: rgba(94, 234, 212, 0.045); }
+.dark tbody tr, .dark [data-swarm-row], .dark [data-chat-row] { transition: background-color 0.25s ease; }
+.dark tbody tr:hover, .dark [data-swarm-row]:hover, .dark [data-chat-row]:hover { background-color: rgba(34, 211, 238, 0.02); }
 
 /* ═══ THE TAB-FOLDER NAV (operator mockup 2026-11-29): tabs that fuse into the
    panel below — rounded tops, the active tab's floor open, 1px cyan hairline
@@ -654,7 +660,7 @@ button.json-toggle:hover {
   cursor: pointer;
   transition: color 0.12s ease, background-color 0.12s ease;
 }
-.swarm-folder-tab:hover { color: var(--foreground); background: rgba(94, 234, 212, 0.06); }
+.swarm-folder-tab:hover { color: var(--foreground); background: rgba(34, 211, 238, 0.025); }
 .swarm-folder-tab[data-active="true"] {
   color: var(--primary);
   background: var(--workspace-panel);
@@ -679,3 +685,18 @@ button.json-toggle:hover {
   box-shadow: 0 8px 28px rgba(0, 0, 0, 0.35);
   padding: 18px;
 }
+
+/* SEPARATELY COLORED ICONS (operator 2026-11-29): each rail destination its own hue;
+   the icon is the color signal, the text stays neutral. Skills get the same on their
+   category icons. */
+.dark [data-rail-icon="Findings"] { color: #f87171; }
+.dark [data-rail-icon="Engagements"] { color: #60a5fa; }
+.dark [data-rail-icon="Swarm"] { color: #22d3ee; }
+.dark [data-rail-icon="Data"] { color: #fbbf24; }
+.dark [data-rail-icon="Files"] { color: #fb923c; }
+.dark [data-rail-icon="Skills"] { color: #a78bfa; }
+.dark [data-rail-icon="Plugins"] { color: #f472b6; }
+.dark [data-rail-icon="Memory"] { color: #34d399; }
+.dark [data-rail-icon="Settings"] { color: #94a3b8; }
+/* the icon's own hover comes from the row rule; keep destructive red on destructive rows */
+.dark .text-destructive [data-rail-icon] { color: inherit; }

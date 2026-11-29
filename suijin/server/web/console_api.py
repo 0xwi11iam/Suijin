@@ -4364,16 +4364,49 @@ def memory_graph():
         add_edge(bid, key)
 
     # internal targets' own urls already route via endpoint pass ✓
-    # ── HONEST BRANCH COUNTS (operator 2026-11-29): relabel every branch with what is
-    # really inside it — direct children in the assembled tree — so no branch reads 0
-    # (or bare) while holding content. Counts come from edges, not from the pass order.
-    for nid, node in list(nodes_out.items()):
-        if node["kind"].startswith("branch:") or node["kind"] == "branch":
-            n = len(directed_children.get(nid, ()))
+    # ── HONEST COUNTS v2 (operator screenshot 2026-11-29: "it says 9 but there's
+    # actually 20 or 30 in there"): ONE meaning for every number on the map —
+    # how much content sits underneath, counted deep. Branches no longer count
+    # direct children (a branch holding 9 targets reads 9 while carrying 52
+    # entries); hubs, targets and branches all show the deep content weight.
+    # Leaves weigh 1; endpoint nodes weigh their own entry count.
+    DEEP: dict[str, int] = {}
+
+    def deep_weight(nid: str) -> int:
+        if nid in DEEP:
+            return DEEP[nid]
+        kids = directed_children.get(nid, set())
+        if not kids:
+            node = nodes_out.get(nid)
+            # a leaf that carries entries counts as its entries; a bare leaf is 1
+            weight = int(node.get("entryCount") or 1) if node else 1
+            DEEP[nid] = weight
+            return weight
+        total = 0
+        for kid in kids:
+            total += deep_weight(kid)
+        DEEP[nid] = total
+        return total
+
+    for nid, node in nodes_out.items():
+        kind = node["kind"]
+        if kind.startswith("branch:") or kind == "branch":
+            n = deep_weight(nid)
             base_label = node["label"].split(" · ")[0]
-            if n > 0:
-                node["label"] = f"{base_label} · {n}"[:64]
-                node["entryCount"] = n
+            node["label"] = (f"{base_label} · {n}" if n > 0 else base_label)[:64]
+            node["entryCount"] = n
+        elif kind in ("external_targets", "internal_targets", "unsorted") or nid in ("__ext__", "__int__", "__unsorted__"):
+            n = deep_weight(nid)
+            base_label = node["label"].split(" · ")[0]
+            node["label"] = (f"{base_label} · {n}" if n > 0 else base_label)[:64]
+            node["entryCount"] = n
+    # targets too: their label was pass-order totals; trust the same deep count
+    for nid, node in nodes_out.items():
+        if node["kind"].startswith("target"):
+            n = deep_weight(nid)
+            base_label = node["label"].split(" · ")[0]
+            node["label"] = (f"{base_label} · {n}" if n > 0 else base_label)[:64]
+            node["entryCount"] = n
 
     # ── cross-links: evidence mentioning another known node or target ──
     id_list = sorted(nodes.keys())

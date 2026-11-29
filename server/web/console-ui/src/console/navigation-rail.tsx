@@ -93,7 +93,9 @@ export function ConsoleNavigationRail({ settingsHref, onHistorySlot }: { setting
       <div aria-label="Workspace destinations" className="relative isolate mt-2 w-60 shrink-0 space-y-0.5">
         <SelectionHighlight activeKey={currentPath} revision={String(expanded)} />
         {destinations.map(({to,label,icon:Icon})=><Tooltip key={to} content={label === "Findings" ? `${label} (${findingCount})` : label} side="right"><NavLink to={to} aria-label={label === "Findings" ? `${label} (${findingCount})` : label} data-ui-selected={currentPath === to || currentPath.startsWith(`${to}/`) || undefined} className={cn(control,"relative z-10",(currentPath === to || currentPath.startsWith(`${to}/`)) && "text-foreground")}>
-          <Icon aria-hidden="true" className="size-4 shrink-0" /><span aria-hidden={compact} className="console-navigation-label min-w-0 flex-1 truncate text-sm">{label}</span>
+          {/* every destination its own icon colour (operator 2026-11-29: "icons need to have
+              separately colored icons") — the map lives in CSS on data-rail-color */}
+          <Icon aria-hidden="true" className="size-4 shrink-0" data-rail-icon={label} /><span aria-hidden={compact} className="console-navigation-label min-w-0 flex-1 truncate text-sm">{label}</span>
           {label === "Findings" && findingCount > 0 && <span aria-hidden="true" className="console-navigation-label ml-auto text-[10px] tabular-nums text-muted-foreground">{findingCount > 99 ? "99+" : findingCount}</span>}
         </NavLink></Tooltip>)}
       </div>
