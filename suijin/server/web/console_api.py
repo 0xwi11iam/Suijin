@@ -4282,9 +4282,14 @@ def memory_graph():
         nodes_out[nid] = {"id": nid, "label": label[:64], "kind": kind, "color": color,
                           "size": size, "entryCount": len(entries or []), "entries": entries or []}
 
+    directed_children: dict[str, set[str]] = {}
+
     def add_edge(s: str, t: str, ekind: str = "tree") -> None:
         if s != t and s in nodes_out and t in nodes_out:
             edge_set.add((s, t, ekind) if s < t else (t, s, ekind))
+            # tree edges keep their direction: the honest branch counts read this
+            if ekind == "tree":
+                directed_children.setdefault(s, set()).add(t)
 
     add_node("__root__", "MEMORY", "hub", "#64748b", 46)
     add_node("__ext__", "External targets", "branch", "#14b8a6", 34)
@@ -4359,6 +4364,17 @@ def memory_graph():
         add_edge(bid, key)
 
     # internal targets' own urls already route via endpoint pass ✓
+    # ── HONEST BRANCH COUNTS (operator 2026-11-29): relabel every branch with what is
+    # really inside it — direct children in the assembled tree — so no branch reads 0
+    # (or bare) while holding content. Counts come from edges, not from the pass order.
+    for nid, node in list(nodes_out.items()):
+        if node["kind"].startswith("branch:") or node["kind"] == "branch":
+            n = len(directed_children.get(nid, ()))
+            base_label = node["label"].split(" · ")[0]
+            if n > 0:
+                node["label"] = f"{base_label} · {n}"[:64]
+                node["entryCount"] = n
+
     # ── cross-links: evidence mentioning another known node or target ──
     id_list = sorted(nodes.keys())
     cross = 0

@@ -200,11 +200,11 @@
   --brand-orange: #fd802e;
   --switch-on: var(--brand-orange);
   --switch-thumb-on: #18181b;
-  --primary: #ffffff;
-  --primary-foreground: #18181b;
-  --primary-hover: #e4e4e7;
-  --primary-border: #ffffff;
-  --primary-text: #ededee;
+  --primary: #5eead4;
+  --primary-foreground: #062821;
+  --primary-hover: #2dd4bf;
+  --primary-border: #2dd4bf;
+  --primary-text: #062821;
   --secondary: #222225;
   --secondary-foreground: oklch(0.985 0 0);
   --muted: #222225;

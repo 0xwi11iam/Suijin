@@ -117,8 +117,8 @@ function ConsolePageContent({embeddedSessionId,embeddedBackendId,onOpenDockChat,
   const [heroFiles, setHeroFiles] = useState<File[]>([]);
   // The landing frame hands over a whole submission. `submit` reads the hero settings from this
   // ref rather than its render closure, so a session is never created with the previous selection.
-  const heroSettings = useRef({ permissions: heroPermissions, mode: heroMode, kind: heroKind, files: heroFiles });
-  heroSettings.current = { permissions: heroPermissions, mode: heroMode, kind: heroKind, files: heroFiles };
+  const heroSettings = useRef({ permissions: heroPermissions, mode: heroMode, kind: heroKind, files: heroFiles, model: undefined as string | undefined });
+  heroSettings.current = { permissions: heroPermissions, mode: heroMode, kind: heroKind, files: heroFiles, model: undefined };
   // The landing waits to hear whether its submission became a session; it keeps the text if not.
   const heroBridge = useRef<HeroBridge | null>(null);
   const startFromHero = (submission: HeroSubmitMessage) => {
@@ -625,7 +625,7 @@ function ConsolePageContent({embeddedSessionId,embeddedBackendId,onOpenDockChat,
 
         {snapshot?.focusedFinding && <Disclosure key={snapshot.focusedFinding.id} className="shrink-0 bg-muted/10 px-4 py-3 text-xs" defaultOpen={search.get("intent") === "impact"} summary={<>{snapshot.focusedFinding.title} · {snapshot.focusedFinding.severity}</>} triggerClassName="cursor-pointer font-medium"><div className="max-h-64 space-y-3 overflow-auto pt-3"><p className="whitespace-pre-wrap">{snapshot.focusedFinding.description}</p><div><div className="font-medium">Impact</div>{snapshot.focusedFinding.impactAssessment ? <JsonView value={snapshot.focusedFinding.impactAssessment} className="mt-2" /> : <p className="mt-1 text-muted-foreground">Not assessed yet.</p>}</div><Button size="sm" variant="outline" asChild><Link to={`/fix${controlsQuery}&finding=${encodeURIComponent(snapshot.focusedFinding.id)}`}>Prepare a fix</Link></Button></div></Disclosure>}
 
-        {recoveringSession || workspace.loading ? <ConversationSkeleton /> : snapshot && snapshot.session.kind === "engagement" ? <EngagementWorkspaceHeader session={snapshot} transcript={conversation} details={<EngagementDetailPanel id={snapshot.session.id} embedded />} onPause={() => void workspace.perform(() => controlConsoleSession(snapshot.session.id, "pause"))} onResume={() => void workspace.perform(() => controlConsoleSession(snapshot.session.id, "resume"))} onStop={() => void workspace.perform(() => controlConsoleSession(snapshot.session.id, "stop"))} onDelete={() => setConfirm({ kind: "delete", id: snapshot.session.id, title: snapshot.title })} />  : <div className="console-enter flex min-h-0 flex-1 flex-col"><HeroFrame permissions={heroPermissions} mode={heroMode} kind={heroKind} busy={workspace.busy} readOnly={readOnlyTeam} onSubmit={startFromHero} onHistory={() => setRailOpen(true)} onNavigate={(to) => void navigate(to)} onSelect={(selection) => { setHeroPermissions(selection.permissions); setHeroMode(selection.mode); setHeroKind(selection.kind); }} bridge={heroBridge} /></div>}
+        {recoveringSession || workspace.loading ? <ConversationSkeleton /> : snapshot && snapshot.session.kind === "engagement" ? <EngagementWorkspaceHeader session={snapshot} transcript={conversation} details={<EngagementDetailPanel id={snapshot.session.id} embedded />} onPause={() => void workspace.perform(() => controlConsoleSession(snapshot.session.id, "pause"))} onResume={() => void workspace.perform(() => controlConsoleSession(snapshot.session.id, "resume"))} onStop={() => void workspace.perform(() => controlConsoleSession(snapshot.session.id, "cancel"))} onDelete={() => setConfirm({ kind: "delete", id: snapshot.session.id, title: snapshot.title })} />  : <div className="console-enter flex min-h-0 flex-1 flex-col"><HeroFrame permissions={heroPermissions} mode={heroMode} kind={heroKind} busy={workspace.busy} readOnly={readOnlyTeam} onSubmit={startFromHero} onHistory={() => setRailOpen(true)} onNavigate={(to) => void navigate(to)} onSelect={(selection) => { setHeroPermissions(selection.permissions); setHeroMode(selection.mode); setHeroKind(selection.kind); }} bridge={heroBridge} /></div>}
       </section>;
 
   
@@ -633,7 +633,7 @@ function ConsolePageContent({embeddedSessionId,embeddedBackendId,onOpenDockChat,
  * transcript as a chat — reasoning rows, tool rows, a composer that steers — under one slim
  * strip. The stats dashboard hides behind the Details toggle; Pause/Resume live on the strip. */
 function EngagementWorkspaceHeader({ session, transcript, details, onPause, onResume, onStop, onDelete }: {
-  session: { id: string; title: string; targetLabel?: string; target?: string; status: string; paused?: boolean };
+  session: { id: string; title: string; targetLabel?: string; target?: string; status: string; paused?: boolean; kind?: string };
   transcript: React.ReactNode;
   details: React.ReactNode;
   onPause: () => void;
