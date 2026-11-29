@@ -4093,6 +4093,11 @@ def memory_graph():
     VULN_CATS = {"bypass", "vulnerability", "vulnerabilities", "finding", "findings",
                  "exploit", "misconfig", "misconfiguration", "leak", "leaks", "weakness", "abuse"}
     ENDPOINT_HINT = re.compile(r"/|:\d|\.", re.I)
+    _NEGATIVE_VERDICT_RX = re.compile(
+        r"not exploitable|validated and (filtered|rejected|dropped)|properly (validated|escaped|filtered)"
+        r"|correct(ly)? (xml )?escap|signature is cryptographically bound|no dangling"
+        r"|allowlist is host-parsed|context-bound|half-decommissioned|resolves? cleanly"
+        r"|(is|are) (not|never) ( exploitable|vulnerable|abusable)", re.I)
 
     # Categories are the agent's own free text (write_note category=…) — "csrf"
     # never made the vuln set, so confirmed findings filed under Info/Endpoints
@@ -4106,15 +4111,29 @@ def memory_graph():
         re.I,
     )
 
+    # HONEST SORT v3 (operator screenshot 2026-11-29: "loads of things that aren't
+    # even vulnerabilities and things that say not exploitable"). The agent ALREADY
+    # sorts at ingest — record_finding's finding_type IS the AI's judgement:
+    #   demonstrated → verified_cve / bypass / verified (claim-time verified, POC ran)
+    #   observed     → behavior / blocks / rate_limit / waf / false_positive
+    # The graph now TRUSTS that sort. Text-pattern guessing is gone: a rule that
+    # says "open redirect … NOT exploitable" was swept into vulns by the old regex
+    # because the words matched — that was the bug.
     def _entry_is_vuln(entry: dict) -> bool:
         cat = str(entry.get("category") or "").lower()
-        if cat in VULN_CATS:
+        if cat in {"verified_cve", "bypass", "verified", "exploit"}:
             return True
+        if cat in {"behavior", "blocks", "rate_limit", "waf", "false_positive", "info"}:
+            return False
+        # unknown category — judge by markers only, and NEVER by vulnerable WORDS:
+        # a negative verdict ("validated", "not exploitable") settles it as info.
         if str(entry.get("severity") or "").lower() in {"critical", "high", "medium", "low"}:
             return True
         text = f"{entry.get('rule', '')} {entry.get('evidence', '')}"
         if re.search(r"\bEXP-\d+", text) or "catalog_exploit" in text:
             return True
+        if _NEGATIVE_VERDICT_RX.search(text):
+            return False
         return bool(_VULN_RULE_RX.search(text))
 
     def _norm(s: str) -> str:
