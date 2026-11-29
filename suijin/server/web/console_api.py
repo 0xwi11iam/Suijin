@@ -4065,6 +4065,29 @@ def memory_graph():
                  "exploit", "misconfig", "misconfiguration", "leak", "leaks", "weakness", "abuse"}
     ENDPOINT_HINT = re.compile(r"/|:\d|\.", re.I)
 
+    # Categories are the agent's own free text (write_note category=…) — "csrf"
+    # never made the vuln set, so confirmed findings filed under Info/Endpoints
+    # while Vulnerabilities read 0 (operator screenshot 2026-11-29). A finding is
+    # a finding by shape too: severity, an EXP id, a POC verdict, or vuln wording.
+    _VULN_RULE_RX = re.compile(
+        r"\b(csrf|xss|ssrf|idor|sqli|sql injection|rce|lfi|rfi|xxe|open redirect|"
+        r"privilege escalation|auth bypass|access control|takeover|exposed|"
+        r"unauthenticated|missing authorization|decorative|presence-only|"
+        r"completely absent|poc verified|exploit)\b",
+        re.I,
+    )
+
+    def _entry_is_vuln(entry: dict) -> bool:
+        cat = str(entry.get("category") or "").lower()
+        if cat in VULN_CATS:
+            return True
+        if str(entry.get("severity") or "").lower() in {"critical", "high", "medium", "low"}:
+            return True
+        text = f"{entry.get('rule', '')} {entry.get('evidence', '')}"
+        if re.search(r"\bEXP-\d+", text) or "catalog_exploit" in text:
+            return True
+        return bool(_VULN_RULE_RX.search(text))
+
     def _norm(s: str) -> str:
         return re.sub(r"[^a-z0-9.:/_\-* ]+", "", s.lower()).strip()
 
@@ -4214,7 +4237,7 @@ def memory_graph():
             continue
         is_endpoint = meta["kind"] in ("url",) or (meta["kind"] == "external" and key.lower() != t)
         for entry in meta["entries"]:
-            branch = "vulns" if entry["category"].lower() in VULN_CATS else "info"
+            branch = "vulns" if _entry_is_vuln(entry) else "info"
             add_leaf(t, branch, entry, ref=key)
         _ = is_endpoint  # endpoints render as real nodes below
 
