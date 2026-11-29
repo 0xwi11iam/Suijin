@@ -2840,11 +2840,19 @@ def session_close(session_id: str):
     _publish("/cmd/stop", {"swarm": session_id})
     with contextlib.suppress(Exception):
         db = sqlite3.connect(str(_swarm_db()), timeout=5)
+        # Kill the agents by pid BEFORE touching rows — a heartbeat re-inserts a deleted row.
+        # The pid column is optional in old stores; its absence must not skip the purge.
+        with contextlib.suppress(sqlite3.Error):
+            for row in db.execute("SELECT id, pid FROM agents WHERE swarm = ?", (session_id,)).fetchall():
+                with contextlib.suppress(Exception):
+                    os.kill(int(row[1]), 15)
         db.execute("UPDATE agents SET status = 'stopped' WHERE swarm = ?", (session_id,))
         # An intent the session owned can sit under another swarm name (anything filed before the
         # session's swarm existed); the engagement tag is what makes it this session's work.
         db.execute("DELETE FROM intents WHERE swarm = ? OR engagement = ?", (session_id, session_id))
-        db.execute("DELETE FROM agents WHERE swarm = ? AND status = 'stopped'", (session_id,))
+        # ALL of the swarm's agent rows go — a stopped-only filter let a live row resurrect the
+        # session in the scanner (ghost listings, 2026-11-29).
+        db.execute("DELETE FROM agents WHERE swarm = ?", (session_id,))
         db.commit()
         db.close()
     # Hide the history record too: without engagement.json the recent-target

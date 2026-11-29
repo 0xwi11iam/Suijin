@@ -89,7 +89,7 @@ function ModelSelect({ definition, value, disabled, onChange }: { definition: Se
   return <div className="space-y-1" ref={boxRef}>
     <div className="flex gap-1.5">
       <Input value={value} onChange={e => onChange(e.target.value)} disabled={disabled}
-        placeholder="provider:model — pick from the list or type it" className="w-full" autoComplete="off" />
+        title={value} placeholder="provider:model — pick from the list or type it" className="w-full" autoComplete="off" />
       <Button type="button" variant="outline" size="icon" aria-label="Show models" aria-expanded={open}
         disabled={disabled || options.length === 0} onClick={toggle} className="shrink-0">
         <ChevronDown aria-hidden="true" className="size-4" />

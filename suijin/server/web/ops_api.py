@@ -472,10 +472,25 @@ def engagement_detail(engagement_id: str) -> dict | JSONResponse:
         finally:
             conn.close()
     state = folder / "state"
+    # paused/status for the workspace header (2026-11-29 beta: the pause buttons
+    # showed both states at once because the page had nothing to read)
+    paused = False
+    status = ""
+    with contextlib.suppress(Exception):
+        conn2 = _db()
+        if conn2 is not None:
+            row = conn2.execute(
+                "SELECT status FROM agents WHERE swarm = ? ORDER BY rowid DESC LIMIT 1", (engagement_id,)
+            ).fetchone()
+            status = str(row[0]) if row else ""
+            conn2.close()
+    paused = status == "paused"
     return {
         "id": engagement_id,
         "meta": redact(meta),
         "kind": str(meta.get("kind") or ("legacy" if not meta else "engagement")),
+        "paused": paused,
+        "status": status or ("working" if agents else ""),
         "events": {
             "lines": lines,
             "kinds": dict(sorted(kinds.items(), key=lambda kv: -kv[1])),

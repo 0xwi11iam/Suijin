@@ -149,6 +149,8 @@ export interface EngagementDetail {
   id: string;
   meta: Record<string, unknown>;
   kind: string;
+  paused?: boolean;
+  status?: string;
   events: { lines: number; kinds: Record<string, number>; agents: Record<string, number> };
   inbox: FileRow[];
   reports: FileRow[];

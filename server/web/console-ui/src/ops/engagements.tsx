@@ -352,11 +352,14 @@ export function EngagementDetailPanel({ id, embedded }: { id: string; embedded?:
         <div className="flex min-w-0 items-center gap-2.5">
           <h1 className="min-w-0 truncate text-lg font-medium tracking-tight text-foreground">{String(detail.meta.name ?? detail.id)}</h1>
           <StateBadge tone={KIND_TONE[detail.kind] ?? "neutral"}>{detail.kind}</StateBadge>
+          {detail.paused && <StateBadge tone="amber">paused</StateBadge>}
         </div>
         <div className="flex shrink-0 items-center gap-2">
           {embedded && session && detail.kind === "engagement" && (
             <div className="flex items-center gap-1.5">
-              {(["pause", "resume"] as const).map((verb) => (
+              {/* 2026-11-29 beta: both buttons always showed, and nothing told you the pause
+                  landed. Show the one the state calls for, with the state said out loud. */}
+              {(detail.paused ? ["resume"] as const : ["pause"] as const).map((verb) => (
                 <Button key={verb} type="button" size="sm" variant="secondary" disabled={actionPending}
                   onClick={() => {
                     setActionPending(true); setActionError(null);

@@ -489,7 +489,17 @@ export function SuijinHome() {
   const modelLabel = (modelKey && catalog.labels.get(modelKey)) || current?.model || "";
   const effort = runtime?.effort && runtime.effort !== "off" ? runtime.effort : "";
   const PermissionsIcon = (PERMISSIONS.find((option) => option.id === permissions) ?? PERMISSIONS[0]).icon;
-  const chooseSuggestion = (prompt: string) => {
+  const chooseSuggestion = (prompt: string, send = false) => {
+    // A complete prompt asks for itself (2026-11-29 beta: the chat chips only
+    // prefilled, which read as broken). Prompts that need a target stay drafts.
+    if (send) {
+      // send directly: submit() closes over `draft`, which the state update
+      // above has not propagated yet (the chip sent an empty composer).
+      const message: HeroSubmitMessage = { type: "suijin:hero:submit", text: prompt.slice(0, HERO_MAX_TEXT), permissions, mode, kind, files: [] };
+      window.parent.postMessage(message, window.location.origin);
+      setSubmitting(message);
+      return;
+    }
     setDraft(prompt);
     requestAnimationFrame(() => {
       const node = textarea.current;
@@ -763,7 +773,7 @@ export function SuijinHome() {
                       data-suijin-home-suggestion={suggestion.label}
                       disabled={closed}
                       className="max-w-full bg-[var(--card)] !px-2.5" /* suijin: solid surface — the animated backdrop runs behind the row */
-                      onClick={() => chooseSuggestion(suggestion.prompt)}
+                      onClick={() => chooseSuggestion(suggestion.prompt, !isEngagement)}
                     >
                       <Icon aria-hidden="true" strokeWidth={1} className="shrink-0 text-icon-muted" />
                       <span className="truncate">{suggestion.label}</span>

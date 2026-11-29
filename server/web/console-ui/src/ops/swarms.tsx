@@ -206,7 +206,7 @@ export function SwarmsPanel({ initialSwarm }: { initialSwarm?: string }) {
   const [openId, setOpenId] = useState<string | undefined>(initialSwarm);
   return (
     <Panel
-      title={<span className="flex items-center gap-2"><Layers className="size-4" />Swarms ({swarms.filter((entry: any) => entry.status !== "legacy").length})</span>}
+      title={<span className="flex items-center gap-2"><Layers className="size-4" />Swarms ({swarms.filter((entry: any) => entry.status !== "legacy").length}){swarms.filter((entry: any) => entry.status === "legacy").length > 0 && <span className="text-muted-foreground"> · archive ({swarms.filter((entry: any) => entry.status === "legacy").length})</span>}</span>}
       description="One folder per swarm under the target — definition, journal, inbox, exploits and findings live together. Legacy engagement folders stay in the archive."
       actions={<Button type="button" size="sm" variant="secondary" onClick={() => setDefineOpen(true)}><FolderPlus className="size-3.5" />Define a swarm</Button>}
       flush
@@ -227,8 +227,8 @@ export function SwarmsPanel({ initialSwarm }: { initialSwarm?: string }) {
           {swarms.map(swarm => (
             <tr key={swarm.id} className={`border-t border-border/60 hover:bg-muted/30 ${swarm.status === "legacy" ? "opacity-60" : ""}`}>
               <Td><StateBadge tone={swarmTone(swarm.status)} pulse={swarm.status === "running"}>{swarm.status}</StateBadge></Td>
-              <Td><button type="button" className="max-w-full truncate text-left font-medium text-foreground hover:underline" onClick={() => setOpenId(swarm.id)} title={swarm.title}>{swarm.title || swarm.id}</button></Td>
-              <Td><Mono className="truncate">{swarm.target_label ?? swarm.target}</Mono></Td>
+              <Td className="max-w-0"><button type="button" className="block w-full truncate text-left font-medium text-foreground hover:underline" onClick={() => setOpenId(swarm.id)} title={swarm.title || swarm.id}>{swarm.status === "legacy" ? <span className="text-muted-foreground font-normal">archived — <span className="font-mono">{swarm.id}</span></span> : (swarm.title || swarm.id)}</button></Td>
+              <Td className="max-w-0"><Mono className="block truncate">{swarm.target_label ?? swarm.target}</Mono></Td>
               <Td className="text-right tabular-nums">{swarm.lanes?.length ?? 0}</Td>
               <Td className="text-right tabular-nums">{swarm.agents ? `${swarm.agents.host}+${swarm.agents.boxed}b` : "—"}</Td>
               <Td className="text-right"><RelTime epoch={swarm.created ? Math.floor(Date.parse(swarm.created) / 1000) : undefined} /></Td>
