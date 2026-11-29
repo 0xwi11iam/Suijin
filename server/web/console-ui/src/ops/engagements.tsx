@@ -62,6 +62,8 @@ function what(record: Record<string, unknown>): string {
   const kind = String(record.kind ?? "");
   if (kind === "tool.call") {
     const args = record.args;
+    const cmd = typeof args === "object" && args ? String((args as Record<string, unknown>).cmd ?? (args as Record<string, unknown>).command ?? "") : "";
+    if (cmd) return `${String(record.name ?? "tool")} → ${cmd.slice(0, 96)}`;
     return `${String(record.name ?? "tool")} ${typeof args === "object" && args ? JSON.stringify(args).slice(0, 110) : ""}`;
   }
   if (kind === "tool.result") return `${record.ok === false ? "failed" : "returned"} ${String(record.output ?? "").slice(0, 110)}`;
@@ -107,7 +109,21 @@ function EventsTab({ id, kinds }: { id: string; kinds: { kind: string; rows: num
                 <Td className="whitespace-nowrap text-muted-foreground">{fmtTime(String(record.ts ?? ""))}</Td>
                 <Td><StateBadge tone={EVENT_TONE[String(record.kind)] ?? "neutral"}>{String(record.kind ?? "?")}</StateBadge></Td>
                 <Td><Mono className="text-muted-foreground">{String(record.agent ?? "")}</Mono></Td>
-                <Td className="max-w-[36rem]"><div className="truncate font-mono text-[12px]" title={what(record)}>{what(record)}</div></Td>
+                <Td className="max-w-[36rem]">
+                  <div className="truncate font-mono text-[12px]" title={what(record)}>
+                    {String(record.kind) === "tool.call" && /→/.test(what(record))
+                      ? (() => {
+                          const text = what(record);
+                          const at = text.indexOf("→");
+                          return (<>
+                            <span className="text-emerald-500">{text.slice(0, at)}</span>
+                            <span className="text-emerald-500/90"> → </span>
+                            <span className="text-muted-foreground">{text.slice(at + 2)}</span>
+                          </>);
+                        })()
+                      : what(record)}
+                  </div>
+                </Td>
               </TableRow>
             ))}
           </TableBody>
