@@ -1,4 +1,4 @@
-import { BookOpen, Crosshair, Database, Library, MessageSquare, Network, Plug, Settings, ShieldCheck, Workflow } from "lucide-react";
+import { BookOpen, Crosshair, Database, FolderOpen, Library, MessageSquare, Network, Plug, Settings, ShieldCheck, Workflow } from "lucide-react";
 
 /** One destination inventory for desktop and touch navigation. */
 export const WORKSPACE_DESTINATIONS = [
@@ -7,6 +7,7 @@ export const WORKSPACE_DESTINATIONS = [
   { to: "/engagements", label: "Engagements", icon: Crosshair },
   { to: "/swarm", label: "Swarm", icon: Network },
   { to: "/data", label: "Data", icon: Database },
+  { to: "/files", label: "Files", icon: FolderOpen },
   { to: "/plugins/skills", label: "Skills", icon: Library },
   { to: "/plugins", label: "Plugins", icon: Plug },
   { to: "/memory", label: "Memory", icon: BookOpen },

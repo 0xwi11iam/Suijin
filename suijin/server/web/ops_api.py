@@ -1085,8 +1085,12 @@ def _fs_root() -> Path:
 
 
 def _fs_safe(raw: str) -> Path | None:
-    """Resolve a path strictly INSIDE ~/.suijin — no traversal, no symlinks out."""
-    if not raw or ".." in raw:
+    """Resolve a path strictly INSIDE ~/.suijin — no traversal, no symlinks out.
+    Empty means the root itself."""
+    raw = str(raw or "").strip()
+    if not raw:
+        return _fs_root()
+    if ".." in raw:
         return None
     candidate = Path(raw)
     path = candidate if candidate.is_absolute() else _fs_root() / candidate

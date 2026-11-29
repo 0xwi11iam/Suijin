@@ -16,6 +16,7 @@ import { ConsolePage } from "@/pages/console-page";
 import { SavedConversationPage } from "@/pages/saved-conversation-page";
 import { EngagementsPage } from "@/pages/engagements-page";
 import { SwarmPage } from "@/pages/swarm-page";
+import { FilesPage } from "@/pages/files-page";
 import { DataPage } from "@/pages/data-page";
 import { WorkflowsPage } from "@/pages/workflows-page";
 import { FindingsApiAccessPage } from "@/pages/findings-api-access-page";
@@ -115,6 +116,7 @@ export function OperationsApp() {
           <Route path="/scope/:id" element={<Navigate to="/engagements" replace />} />
           <Route path="/swarm" element={<SwarmPage />} />
           <Route path="/data" element={<DataPage />} />
+          <Route path="/files" element={<FilesPage />} />
           <Route path="/dashboard" element={operations(dashboard ? <OverviewPage data={dashboard} /> : <EmptyState title="Nothing here yet" action={startChat} />)} />
           <Route path="/operations" element={compatibilityPage} />
           <Route path="/threads" element={compatibilityPage} />
