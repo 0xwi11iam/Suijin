@@ -59,7 +59,7 @@ export function DefineSwarmDialog({ open, onOpenChange }: { open: boolean; onOpe
         <DialogHeader>
           <DialogTitle>Define a swarm</DialogTitle>
           <DialogDescription>
-            One folder per swarm under <Mono>Targets/&lt;target&gt;/swarms/</Mono> — the definition is the truth: mission, lanes, agents, brain, engine.
+            The folder <em>is</em> the swarm — named after this, populated with its agents the moment you define. Blank target lands it in General.
           </DialogDescription>
         </DialogHeader>
         <div className="space-y-3">
@@ -91,7 +91,7 @@ export function DefineSwarmDialog({ open, onOpenChange }: { open: boolean; onOpe
               </select></label>
           </div>
           <div className="grid grid-cols-2 items-end gap-3">
-            <label className="block space-y-1"><span className="text-xs text-muted-foreground">Brain — follows Settings m1/m2/m3</span>
+            <label className="block space-y-1"><span className="text-xs text-muted-foreground">Brain tier</span>
               <select className={selectClass} value={brain} onChange={e => setBrain(e.target.value as typeof brain)}>
                 <option value="m1">m1 — leader</option>
                 <option value="m2">m2 — supervisor</option>
@@ -99,7 +99,7 @@ export function DefineSwarmDialog({ open, onOpenChange }: { open: boolean; onOpe
               </select></label>
             <label className="flex items-center gap-2 pb-2 text-xs text-muted-foreground">
               <input type="checkbox" checked={headless} onChange={e => setHeadless(e.target.checked)} className="size-3.5" />
-              Headless — clicking working agents shows nothing
+              Headless swarm
             </label>
           </div>
           <p className="text-xs text-muted-foreground">Launching starts the coordinator if needed, queues the lanes, then spawns the agents — capacity is checked and refused honestly.</p>
@@ -147,7 +147,7 @@ export function SwarmDetailDialog({ swarmId, onClose }: { swarmId: string | unde
         {query.error && <ErrorNote error="the swarm did not answer" />}
         <div className="max-h-[60vh] space-y-4 overflow-y-auto pr-1">
           <section data-swarm-agents="" className="space-y-1.5">
-            <h3 className="text-xs font-medium text-muted-foreground">Agents ({agents.length}) — a headless swarm: you steer, you do not chat</h3>
+            <h3 className="text-xs font-medium text-muted-foreground">{swarm?.headless ? "Agents — headless swarm: you steer, you do not chat" : `Agents (${agents.length})`}</h3>
             {agents.length === 0 && <p className="text-xs text-muted-foreground">No agents on record for this swarm.</p>}
             {agents.map(agent => (
               <div key={agent.id} className="flex items-center justify-between gap-3 rounded-lg border border-border/60 px-3 py-1.5 text-xs">

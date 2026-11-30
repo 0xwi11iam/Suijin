@@ -642,6 +642,8 @@ button.json-toggle:hover {
   margin-bottom: -1px; /* the tabs' feet sit ON the body's top border */
   position: relative;
   z-index: 1;
+  overflow-x: auto;      /* five tabs on a narrow window scroll, never squash */
+  scrollbar-width: none;
 }
 .swarm-folder-tab {
   height: 42px;
@@ -672,6 +674,13 @@ button.json-toggle:hover {
   box-shadow: 0 8px 28px rgba(0, 0, 0, 0.35);
   padding: 22px;
 }
+
+
+/* THE SAY: short speech between the thinking and the tool block — same measure as the
+   answer text, slightly tighter so it reads as a beat, not a paragraph (2026-11-30) */
+[data-say-line] { margin: 0.1rem 0 0.4rem; }
+[data-say-line] > :first-child { margin-top: 0; }
+[data-say-line] > :last-child { margin-bottom: 0; }
 
 
 /* SEPARATELY COLORED ICONS (operator 2026-11-29, re-tuned 2026-11-30 "more
