@@ -590,17 +590,6 @@ button.json-toggle:hover {
   overflow-wrap: anywhere;
 }
 
-/* ── GLASS OVER THE ASCII (operator 2026-11-30: "glassy translucent on all
-   the cards") — the ascii backdrop sits behind the workspace; panels are
-   frosted so the figure glows through them while text stays readable. */
-.dark [data-panel], .dark [data-stat], .dark [data-overview-card] {
-  background: rgba(19, 20, 22, 0.88);
-  -webkit-backdrop-filter: blur(5px) saturate(1.03);
-  backdrop-filter: blur(5px) saturate(1.03);
-}
-.dark [data-panel]:hover, .dark [data-stat]:hover { background: rgba(21, 22, 25, 0.92); }
-.dark .bg-card { background: rgba(19, 20, 22, 0.88); }
-
 /* ═══ THE ACCENT LAYER (operator 2026-11-29, second round) ═══
    Monochrome black surfaces. Colour comes ONLY from icons and from the
    1px cyan hairline on the things that matter: panels, stats, buttons,
