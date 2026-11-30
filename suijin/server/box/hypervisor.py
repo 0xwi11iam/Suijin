@@ -294,9 +294,9 @@ def build_image(force: bool = False, on_log=print) -> str:
 
 
 def _mac_home_suijin() -> Path:
-    from suijin.server.platform.lib.workspace import WORKSPACE_DIR
+    from suijin.server.platform.lib.workspace import WORKSPACE_DIR, base_dir
 
-    return Path(WORKSPACE_DIR).parent  # ~/.suijin
+    return base_dir()  # ~/.suijin
 
 
 def sandbox_spec(name: str, coordinator: str, identity: str, engagement: str = "default", mission: str = "") -> dict:

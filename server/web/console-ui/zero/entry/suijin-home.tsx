@@ -753,7 +753,7 @@ export function SuijinHome() {
                       className="h-8 gap-1.5 px-3 text-[13px] font-[450]"
                     >
                       {submitting ? <LoadingDots className="scale-75" /> : <span>{sendLabel}</span>}
-                      <ArrowUp className="size-3.5" strokeWidth={1.5} />
+                      <ArrowUp className="size-3.5 text-white" strokeWidth={2} />
                     </Button>
                   </Tooltip>
                 </div>

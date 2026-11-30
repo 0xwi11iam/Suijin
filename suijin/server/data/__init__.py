@@ -29,9 +29,9 @@ HB_DEAD_S = 30
 
 def _ws_root() -> Path:
     with contextlib.suppress(Exception):
-        from suijin.server.platform.lib.workspace import WORKSPACE_DIR
+        from suijin.server.platform.lib.workspace import WORKSPACE_DIR, base_dir
 
-        return Path(WORKSPACE_DIR).parent
+        return base_dir()
     return Path.home() / ".suijin"
 
 
