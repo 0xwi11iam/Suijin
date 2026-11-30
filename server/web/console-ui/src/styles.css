@@ -629,41 +629,49 @@ button.json-toggle:hover {
 .dark tbody tr, .dark [data-swarm-row], .dark [data-chat-row] { transition: background-color 0.2s ease; }
 .dark tbody tr:hover, .dark [data-swarm-row]:hover, .dark [data-chat-row]:hover { background-color: rgba(255, 255, 255, 0.03); }
 
-/* ═══ THE SWARM TABS (operator annotations: bigger, more spacing; pill mockup:
-   black fill, cyan border, fully rounded) ═══ */
+/* ═══ THE SWARM TABS — binder/dictionary style (operator mockup 2026-11-30):
+   the tabs are PART of the page. The active tab fuses into the sheet — same
+   fill, its bottom border gone, sitting one pixel over the body's own border —
+   while the closed tabs stand slightly shorter and dimmer behind it. One
+   continuous black binder, no floating pills, no gap. */
 .swarm-folder { position: relative; margin-top: 0; }
 .swarm-folder-tabs {
   display: flex;
-  gap: 10px;
-  margin-bottom: 26px;
+  gap: 4px;
+  margin-bottom: -1px; /* the tabs' feet sit ON the body's top border */
+  position: relative;
+  z-index: 1;
 }
 .swarm-folder-tab {
   height: 42px;
-  padding: 0 26px;
+  padding: 0 28px;
   display: inline-flex;
   align-items: center;
   font-size: 14px;
-  border-radius: 999px;
+  border-radius: 12px 12px 0 0;          /* dictionary thumb-tab crown */
   border: 1px solid rgba(255, 255, 255, 0.10);
+  border-bottom: none;
   color: var(--muted-foreground);
-  background: #0a0a0b;
+  background: #0b0b0c;                    /* closed: darker, standing behind */
   cursor: pointer;
-  transition: border-color 0.25s ease, color 0.25s ease, background-color 0.25s ease;
+  transform: translateY(4px);             /* closed tabs ride lower, like a binder */
+  transition: color 0.2s ease, background-color 0.2s ease, transform 0.2s ease;
 }
-.swarm-folder-tab:hover { color: var(--foreground); border-color: var(--cyan-hairline-strong); }
+.swarm-folder-tab:hover { color: var(--foreground); background: #101012; }
 .swarm-folder-tab[data-active="true"] {
-  color: #22d3ee;
-  border-color: #22d3ee;
-  background: #0a0a0b;
-  box-shadow: 0 0 0 1px rgba(34, 211, 238, 0.12), 0 4px 18px rgba(34, 211, 238, 0.10);
+  color: var(--foreground);
+  background: #131416;                    /* THE SHEET'S OWN FILL — the fusion */
+  border-color: var(--cyan-hairline);
+  transform: translateY(0);               /* the open page pulls forward */
 }
 .swarm-folder-body {
   border: 1px solid var(--cyan-hairline);
-  border-radius: var(--radius-panel, 14px);
+  border-radius: 0 14px 14px 14px;        /* sharp top-left: the sheet begins under its first tab */
   background: #131416;
   box-shadow: 0 8px 28px rgba(0, 0, 0, 0.35);
   padding: 22px;
 }
+
 
 /* SEPARATELY COLORED ICONS (operator 2026-11-29): each rail destination its own hue;
    the icon is the color signal, the text stays neutral. Skills get the same on their
