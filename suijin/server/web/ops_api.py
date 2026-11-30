@@ -785,6 +785,15 @@ def ops_swarms_list():
     rows = []
     for row in registry.list_swarms():
         row["target_label"] = _brand_label(str(row.get("target") or ""))
+        # SWARMS ARE FOLDERS: the folder's population rides the row — the sidebar
+        # lists each agent id inside its swarm folder (2026-11-30).
+        with contextlib.suppress(Exception):
+            folder = registry.find_folder(str(row.get("id") or ""))
+            agents_dir = folder / "agents" if folder else None
+            row["agentsInFolder"] = sorted(
+                d.name for d in agents_dir.iterdir() if d.is_dir()
+            ) if agents_dir and agents_dir.exists() else []
+            row["leaderChat"] = f"leader-{row.get('id')}"
         rows.append(row)
     return {"swarms": rows}
 
@@ -826,6 +835,10 @@ def ops_swarm_get(swarm_id: str):
     return {"swarm": data, "agents": agents, "open_intents": intents}
 
 
+def _now_iso() -> str:
+    return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+
+
 @router.post("/swarms")
 def ops_swarm_define(body: dict | None = None):
     """Define a swarm and (at once, when start is set) launch it: the coordinator comes up,
@@ -834,8 +847,11 @@ def ops_swarm_define(body: dict | None = None):
     body = body or {}
     target = str(body.get("target") or "").strip()
     title = str(body.get("title") or "").strip()
-    if not target or not title:
-        return JSONResponse({"error": "target and title are required"}, status_code=400)
+    if not title:
+        return JSONResponse({"error": "title is required"}, status_code=400)
+    # SWARMS ARE FOLDERS (operator 2026-11-30): an unnamed target lands the
+    # swarm folder under Targets/general — visible immediately.
+    target = target or "general"
     lanes = [str(x).strip() for x in (body.get("lanes") or []) if str(x).strip()][:16]
     try:
         host = max(0, min(8, int(body.get("host") or 0)))
@@ -855,8 +871,24 @@ def ops_swarm_define(body: dict | None = None):
         permissions=str(body.get("permissions") or ""),
         mode=str(body.get("mode") or ""),
         chat=str(body.get("chat") or ""),
+        headless=bool(body.get("headless")),
     )
     swarm = definition["id"]
+    # THE LEADER (operator 2026-11-30): a chat session bound to the swarm, created at
+    # define-second — the sidebar's leader-agent row opens it.
+    with contextlib.suppress(Exception):
+        from suijin.server.web import console_api as _console
+
+        _leader_dir = _console._eng_dir(f"leader-{swarm}")
+        _leader_dir.mkdir(parents=True, exist_ok=True)
+        (_leader_dir / "engagement.json").write_text(json.dumps({
+            "name": f"Leader — {title}", "description": f"Leader of the swarm {title}. Direct the workers, verify findings, steer the lanes.",
+            "target": "", "permissions": str(body.get("permissions") or ""), "mode": str(body.get("mode") or ""),
+            "kind": "chat", "createdAt": _now_iso(), "revision": 1, "structured": False,
+            "swarm": swarm,
+        }))
+        (_leader_dir / "events.jsonl").touch()
+    definition["leaderChat"] = f"leader-{swarm}"
     start = bool(body.get("start")) and bool(host or boxed)
     # start=false, or no agents asked: define ONLY — the definition records what was
     # asked, nothing spawns, no coordinator wakes, no lane queues (the lane is work

@@ -95,8 +95,10 @@ export function Conversation({ detailsControl, emptyState, composerPlaceholder, 
     const observer = new ResizeObserver(() => {
       const viewport = scroller.current;
       if (!viewport) return;
-      if (nearBottom.current) viewport.scrollTop = viewport.scrollHeight;
-      else setShowJump(true);
+      /* AUTO-SCROLL IS FOR THE THINKING ONLY (operator 2026-11-30): the transcript
+         never moves on its own — the reasoning box follows inside itself, the page
+         stays where the reader put it. Only the jump-down chip communicates growth. */
+      setShowJump(viewport.scrollHeight - viewport.scrollTop - viewport.clientHeight > 8);
       updateVisibleTurn();
       setMoreBelow(viewport.scrollHeight - viewport.scrollTop - viewport.clientHeight > 8);
     });

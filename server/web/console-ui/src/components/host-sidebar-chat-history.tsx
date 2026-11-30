@@ -1,8 +1,8 @@
 import { ActivityMark, ChatHistorySkeleton } from "@/console/loading-state";
 import { useSwarms, type OpsSwarm } from "@/ops/api";
-import { Layers } from "lucide-react";
+import { Layers, Bot } from "lucide-react";
 import { SelectionHighlight } from "../ui/components/selection-highlight";
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject, Fragment } from "react";
 import { useNavigate } from "react-router-dom";
 import { Link } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -204,11 +204,24 @@ const HostChatGroup = memo(function HostChatGroup({ host, navigationVersion, onS
   };
   const remove = async () => {
     if (!deletion || readOnly || busy) return;
-    setBusy(true); setError("");
+    setDeletion(null);
+    // SNAPPY (operator 2026-11-30): the row leaves the list the moment you confirm —
+    // the query data is patched locally and the request runs behind it. The old flow
+    // awaited the whole stop-and-unlink before the row moved; that read as lag.
+    cache.setQueryData(key, (previous: { sessions?: Array<{ id: string }>; saved?: Array<{ id: string }> } | undefined) => {
+      if (!previous) return previous;
+      return {
+        ...previous,
+        sessions: (previous.sessions ?? []).filter(session => session.id !== deletion.id),
+        saved: (previous.saved ?? []).filter(session => session.id !== deletion.id),
+      };
+    });
+    setError("");
+    setBusy(true);
     // DELETE THROUGH THE MOUNTED API — the per-host policy instance can
     // fail capability checks and silently swallow the delete (field bug
     // 2026-11-15: trash did nothing). currentApi is the mounted backend.
-    try { if (deletion.saved) await currentApi.deleteSavedConsoleSession(deletion.id); else await currentApi.deleteConsoleSession(deletion.id); setDeletion(null); await cache.invalidateQueries({ queryKey: key }); }
+    try { if (deletion.saved) await currentApi.deleteSavedConsoleSession(deletion.id); else await currentApi.deleteConsoleSession(deletion.id); await cache.invalidateQueries({ queryKey: key }); }
     catch { setError("Couldn’t delete this chat. Try again."); }
     finally { setBusy(false); }
   };
@@ -228,14 +241,20 @@ const HostChatGroup = memo(function HostChatGroup({ host, navigationVersion, onS
         return <Disclosure key={folder.key} open={open} onOpenChange={value => setFolderState(current => ({ ...current, [folder.key]: value }))} className="mb-0.5" triggerClassName="group flex h-7 w-full items-center gap-1.5 rounded-[var(--radius-control)] px-2 text-xs text-muted-foreground hover:bg-muted/50" summary={<>{folder.chat ? <MessageSquare className="size-3.5 shrink-0" /> : <Folder className="size-3.5 shrink-0" />}<span className="min-w-0 flex-1 truncate text-left font-medium text-foreground/80">{folder.label}</span><span className="shrink-0 rounded-full bg-muted px-1.5 py-0.5 font-mono text-[10px] tabular-nums">{folder.rows.length}</span><ChevronDown className="size-3 shrink-0 transition-transform group-aria-expanded:rotate-180" /></>}>
           <div className="mb-1 flex flex-col gap-0.5 pl-2">
             {folder.rows.map(row => renderRow(row))}
-            {!folder.chat && swarmRows.filter(swarm => swarm.target === folder.label.toLowerCase()).map(swarm => (
-              <Link key={swarm.id} to={`/swarm?swarm=${encodeURIComponent(swarm.id)}`} className="group flex h-7 items-center gap-1.5 rounded-[var(--radius-control)] px-2 pl-5 text-xs text-muted-foreground hover:bg-muted/50">
+            {!folder.chat && swarmRows.filter(swarm => swarm.target === folder.label.toLowerCase()).map(swarm => <Fragment key={swarm.id}>
+              <Link to={`/swarm?swarm=${encodeURIComponent(swarm.id)}`} className="group flex h-7 items-center gap-1.5 rounded-[var(--radius-control)] px-2 pl-5 text-xs text-muted-foreground hover:bg-muted/50">
                 <Layers className="size-3 shrink-0" />
                 <span className="min-w-0 flex-1 truncate">{swarm.title || swarm.id}</span>
                 {swarm.status === "running" && <span aria-label="running" className="size-1.5 shrink-0 rounded-full bg-emerald-500 animate-pulse" />}
                 <span className="shrink-0 rounded-full bg-muted px-1.5 py-0.5 font-mono text-[10px]">{swarm.status}</span>
               </Link>
-            ))}
+              {(swarm.agentsInFolder || []).map(agentId => (
+                <Link key={agentId} to={agentId === "leader-agent" ? `/chats/leader-${swarm.id}` : `/swarm?swarm=${encodeURIComponent(swarm.id)}`} className="flex h-6 items-center gap-1.5 rounded-[var(--radius-control)] px-2 pl-8 text-[11px] text-muted-foreground/80 hover:text-foreground">
+                  <Bot className="size-3 shrink-0" />
+                  <span className="min-w-0 flex-1 truncate font-mono">{agentId === "leader-agent" ? "leader-agent" : agentId}</span>
+                </Link>
+              ))}
+            </Fragment>)}
           </div>
         </Disclosure>;
       })}

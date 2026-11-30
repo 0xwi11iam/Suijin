@@ -231,17 +231,21 @@ def test_a_message_into_a_chat_runs_a_conversation_turn(isolated_console, monkey
         "assistant.reasoning",
         "assistant.message",
     ]
+    # 2026-11-30: the tool step's reply is a SAY now — one short spoken line between
+    # the thinking and the tool block (the say-before-JSON dialect).
     assert _ring_types(slug) == [
         "user",
         "reasoning-delta",
-        "assistant-delta",
+        "say",
         "tool-start",
         "tool-result",
         "reasoning-delta",
         "assistant-delta",
     ]
     # the poller reads the same records back from disk and must not ring them a second time
-    assert _ring_types(slug).count("assistant-delta") == 2
+    # the tool step's reply is a say now — only the FINAL reply is an assistant-delta
+    assert _ring_types(slug).count("assistant-delta") == 1
+    assert _ring_types(slug).count("say") == 1
 
 
 def test_the_snapshot_rebuilds_the_conversation_including_the_reasoning(isolated_console, monkeypatch):

@@ -13,6 +13,7 @@ suijin swarm stop                    → stop everything
 from __future__ import annotations
 
 import contextlib
+import json
 import hashlib
 import os
 import signal
@@ -309,6 +310,16 @@ def _spawn_agent(
     mission = the engagement title: worked when the queue runs dry
     (title-following — agents just follow the title, no intents needed)."""
     identity = f"agent-{int(time.time()) % 10000}-{os.urandom(2).hex()}"
+    # SWARMS ARE FOLDERS (operator 2026-11-30): a registry swarm's agent TAKES the
+    # name of its pre-created folder — agent-0001-host, agent-0002-box — first
+    # pending wins. Engagement sessions keep generated identities.
+    with contextlib.suppress(Exception):
+        from suijin.server.swarm import registry as _registry
+
+        if _registry.load(swarm or ""):
+            claimed = _registry.claim_agent_folder(swarm, "host")
+            if claimed:
+                identity = claimed
     log_file = Path(tempfile.gettempdir()) / f"suijin-agent-{identity}.log"
     pid_file = Path(tempfile.gettempdir()) / f"suijin-agent-{identity}.pid"
     argv = [
@@ -336,7 +347,21 @@ def _spawn_agent(
     sandbox = swarm or "_default"
     from suijin.server.platform.lib.workspace import engagements_root as _eng_root
 
-    agent_home = _eng_root() / sandbox / "home"
+    # SWARMS ARE FOLDERS (operator 2026-11-30: "immediately it will show a folder …
+    # with agent-9832-3293 inside and the first thing is the leader homes itself"):
+    # a REGISTRY swarm's agents live INSIDE the swarm folder — agents/<identity>/ —
+    # so the folder shows its population at a glance. Engagement sessions keep the
+    # engagements/<id>/home layout (their folder IS the workspace).
+    registry_dir = None
+    with contextlib.suppress(Exception):
+        from suijin.server.swarm import registry as _registry
+
+        _swarm_def = _registry.load(sandbox)
+        registry_dir = _registry.swarm_dir(str(_swarm_def.get("target") or "general"), sandbox) if _swarm_def else None
+    if registry_dir is not None:
+        agent_home = registry_dir / "agents" / identity / "home"
+    else:
+        agent_home = _eng_root() / sandbox / "home"
     agent_home.mkdir(parents=True, exist_ok=True)
     (agent_home / "tmp").mkdir(parents=True, exist_ok=True)
     env = dict(os.environ)
@@ -410,6 +435,9 @@ def _spawn_agent(
     # swarm work"): the kind rides the announce and decides what this agent
     # may claim (coordinator.claim_next_intent).
     env["SUIJIN_AGENT_KIND"] = agent_kind
+    # the swarm folder's id — the leader names the folder through it (2026-11-30)
+    if registry_dir is not None:
+        env["SUIJIN_SWARM_ID"] = sandbox
 
     proc = subprocess.Popen(
         argv,
@@ -426,6 +454,14 @@ def _spawn_agent(
         from suijin.server.swarm.structured import _track_hunt_pid
 
         _track_hunt_pid(proc.pid)
+    # the folder shows its population: one status file per agent, inside the swarm
+    with contextlib.suppress(Exception):
+        (agent_home.parent / "status.json").write_text(json.dumps({
+            "identity": identity, "pid": proc.pid, "kind": agent_kind,
+            "model": model, "tier": str(model).lower() if str(model).lower() in {"m1", "m2", "m3"} else "",
+            "mode": mode, "permissions": permissions,
+            "started": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+        }, indent=2))
     return identity, proc.pid
 
 

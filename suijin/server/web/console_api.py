@@ -172,7 +172,8 @@ _seqs: dict[str, int] = {}
 _rings: dict[str, deque] = {}
 _ring_lock = threading.Lock()
 MAX_RING = 600
-TOOL_OUTPUT_CAP = 16000  # chars of one tool result sent to the page (2000 cut most JSON mid-object)
+TOOL_OUTPUT_CAP = 120_000  # NO TRUNCATION IN THE UI (operator 2026-11-30): the box scrolls,
+# the data is whole. 16k still cut long dumps mid-object.
 _event_offsets: dict[str, int] = {}  # session → byte offset into events.jsonl
 
 # ── chat mode: the operator's conversation with Suijin (never spawns a hunt) ─
@@ -772,6 +773,15 @@ def _session_kind(meta: dict) -> str:
     return "chat" if str((meta or {}).get("kind") or "").strip().lower() == "chat" else "engagement"
 
 
+def _eng_meta_created(session: str) -> str:
+    """The engagement folder's own createdAt, read once per call."""
+    with contextlib.suppress(Exception):
+        meta = _session_engagement_meta(session)
+        if meta.get("createdAt"):
+            return str(meta["createdAt"])
+    return ""
+
+
 def _desk_session(session: str) -> dict:
     """DesktopConsoleSession shape."""
     agents = _live_agents(session)
@@ -825,7 +835,11 @@ def _desk_session(session: str) -> dict:
         "paused": paused,
         "permissions": meta.get("permissions") or "exploitation",
         "mode": meta.get("mode") or "vdp",
-        "createdAt": _now_iso(), "updatedAt": _now_iso(),
+        # THE REAL CREATION MOMENT (2026-11-30: hardcoded _now_iso() made every
+        # snapshot "born this second" — and the fresh-engagement "Starting" gate
+        # impossible). The engagement folder's own timestamp is the truth.
+        "createdAt": str(meta.get("createdAt") or _eng_meta_created(session) or _now_iso()),
+        "updatedAt": _now_iso(),
         "title": title, "messageCount": _session_seq(session),
     }
 
@@ -1073,6 +1087,13 @@ def _shape_events(session: str, records: list[dict]) -> list[dict]:
             # An agent's thought. The record stays assistant.message (the terminal UIs read it
             # from there); here it is reasoning, shown as such — not as the agent's answer.
             shaped.append({"type": "reasoning-delta", "text": str(r.get("content") or "")})
+        elif kind == "assistant.message" and phase == "say":
+            # THE SAY (operator 2026-11-30): one short spoken sentence between the thinking
+            # and the tool block. Rendered as normal speech, never as the answer.
+            shaped.append({"type": "say", "text": str(r.get("content") or "")})
+        elif kind == "assistant.message" and phase == "step":
+            # chat steps with a tool: the reply IS the say-line (chat dialect) — spoken.
+            shaped.append({"type": "say", "text": str(r.get("content") or "")})
         elif kind == "assistant.message":
             shaped.append({"type": "assistant-delta", "text": str(r.get("content") or "")})
         elif kind == "phase.transition":
@@ -2130,10 +2151,34 @@ def _chat_tool_listing() -> str:
     return text
 
 
+def _agent_names(swarm_id: str) -> list[str]:
+    """The swarm folder's population, from the folder itself."""
+    with contextlib.suppress(Exception):
+        from suijin.server.swarm import registry as _registry
+
+        folder = _registry.find_folder(swarm_id)
+        agents_dir = folder / "agents" if folder else None
+        if agents_dir and agents_dir.exists():
+            return sorted(d.name for d in agents_dir.iterdir() if d.is_dir())
+    return []
+
+
 def _chat_state_note(session: str) -> str:
     """A few true lines about right now, so a simple question needs no tool call."""
     lines: list[str] = []
     runtime = _runtime()
+    # THE LEADER (operator 2026-11-30): a session bound to a swarm leads it —
+    # its state note carries the swarm's population and lanes, and its tool set
+    # gains the swarm controls (see _chat_tool).
+    if session.startswith("leader-"):
+        with contextlib.suppress(Exception):
+            from suijin.server.swarm import registry as _registry
+
+            _def = _registry.load(session[len("leader-"):])
+            if _def:
+                lines.append("- YOU ARE THE LEADER of the swarm \"" + str(_def.get("title") or _def.get("id")) + "\". You direct, verify and steer; the workers grind. Use the swarm_* tools to message, pause, resume or stop them, and swarm_status to see who is alive.")
+                lines.append("- lanes: " + ("; ".join(_def.get("lanes") or []) or "none"))
+                lines.append("- workers: " + (", ".join(_agent_names(str(_def.get("id")))) or "none yet"))
     if runtime:
         lines.append(f"- model you are running on: {runtime.get('providerId')}/{runtime.get('model')}")
     meta = _session_engagement_meta(session)
@@ -2468,6 +2513,41 @@ def _chat_tool(session: str, name: str, args) -> object:
             if _m:
                 clean.setdefault("model", _qualified_model(_m))
         return _chat_start_engagement(session, clean)
+    if name in ("swarm_say", "swarm_status", "swarm_pause", "swarm_resume", "swarm_stop"):
+        # THE LEADER'S CONTROLS (operator 2026-11-30): the leader chat steers its
+        # swarm through the same bus verbs the terminal uses.
+        swarm_id = session[len("leader-"):] if session.startswith("leader-") else str(clean.get("swarm") or "")
+        if not swarm_id:
+            return {"error": "no swarm bound to this session"}
+        import sqlite3 as _sq3
+
+        db_path = _swarm_db()
+        conn = _sq3.connect(str(db_path), timeout=5)
+        try:
+            if name == "swarm_status":
+                rows = conn.execute("SELECT id, status, current_intent, last_heartbeat FROM agents WHERE swarm = ? ORDER BY id", (swarm_id,)).fetchall()
+                import time as _t
+
+                live = _t.time() - 30
+                return {"agents": [{"id": r[0], "status": r[1], "working_on": r[2], "alive": bool(r[3] and r[3] > live)} for r in rows]}
+            if name == "swarm_say":
+                message = str(clean.get("message") or "")[:500]
+                if not message:
+                    return {"error": "message required"}
+                _publish("/cmd/steer", {"message": message, "swarm": swarm_id})
+                with contextlib.suppress(Exception):
+                    (d := _eng_dir(swarm_id) / "reports").mkdir(parents=True, exist_ok=True)
+                return {"ok": True, "said": message}
+            column = {"swarm_pause": "paused", "swarm_resume": "active", "swarm_stop": "stopped"}.get(name, "")
+            if column:
+                conn.execute(f"UPDATE agents SET status = ? WHERE swarm = ?", (column, swarm_id))
+                conn.commit()
+            topic = {"swarm_pause": "/cmd/pause", "swarm_resume": "/cmd/resume", "swarm_stop": "/cmd/stop"}.get(name, "")
+            if topic:
+                _publish(topic, {"swarm": swarm_id})
+            return {"ok": True, "action": name, "swarm": swarm_id}
+        finally:
+            conn.close()
     if name == "suijin_doctor":
         return _chat_doctor()
     from suijin.modules.tools.lib import dispatch
@@ -3281,6 +3361,25 @@ def settings_patch(body: dict = Body(default={})):
         val = bool(val)
     elif str(val) == "none" or str(val) == "0":
         val = 0 if key == "swarm_turn_cap" else ("" if key == "model_2" or key == "model_3" else val)
+    if key in {"routing_worker_model", "model_1", "model_2", "model_3"} and str(val).strip():
+        # THE 1211 GUARD (operator 2026-11-30: the settings stored a truncated
+        # id — "zai:glm-5.3-fl" — and every agent answered Unknown Model): a
+        # model setting must be an id some provider actually lists. The
+        # qualifier's answer must round-trip to the same wire model, else the
+        # value is corrupt and refused with words.
+        candidate = str(val).strip()
+        with contextlib.suppress(Exception):
+            qualified = _qualified_model(candidate)
+            wire = qualified.split(":", 1)[1] if ":" in qualified else qualified
+            listed = any(
+                str(m.get("value") or "") == qualified or str(m.get("value") or "").endswith(":" + wire) or str(m.get("label") or "") == wire
+                for m in available_models()["models"]
+            )
+            if not listed:
+                return JSONResponse(
+                    {"error": f"'{candidate}' is not a model any provider lists — pick one from the model list"},
+                    status_code=400,
+                )
     _cfg_save({key: val})
     return settings_get()
 

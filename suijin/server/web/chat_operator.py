@@ -36,8 +36,9 @@ from typing import Callable
 CHAT_MAX_STEPS = 12
 #: Characters of one tool result fed back to the model (the record keeps more).
 CHAT_TOOL_RESULT_CAP = 6000
-#: Characters of one tool result kept in the session record.
-CHAT_RECORD_CAP = 20000
+#: Characters of one tool result kept in the session record. NO TRUNCATION IN THE UI
+#: (operator 2026-11-30): the box scrolls; the record keeps the truth.
+CHAT_RECORD_CAP = 120_000
 #: Earlier exchanges replayed for the model.
 CHAT_HISTORY_TURNS = 12
 #: Consecutive empty completions retried before the turn reports an error (free models do this).

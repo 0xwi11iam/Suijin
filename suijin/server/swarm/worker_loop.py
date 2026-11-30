@@ -35,12 +35,14 @@ SYSTEM_TEMPLATE = (
     "- When unsure what is next: enumerate first (endpoint discovery, "
     "param mining, role matrix), then work the list top-down. Enumeration "
     "is progress; judging the target \"done\" is not.\n\n"
-    "Every reply must be ONE JSON object:\n"
+    "Every reply must be ONE JSON object, and it MUST carry say — ONE short sentence "
+    "to the operator: what you are doing and why. The reasoning box is yours; say is "
+    "what the operator reads. Never silent, never an essay:\n"
     '  {{"action": "use_tool", "tool_name": "<name from the catalog>", '
-    '"args": {{"...": "..."}}, "thought": "..."}}\n'
+    '"args": {{"...": "..."}}, "thought": "...", "say": "Probing the login endpoint for role bypass."}}\n'
     'or when THIS intent is fully worked (real tool evidence, intent-scope '
     'only — never "the target is done"):\n'
-    '  {{"action": "complete", "reason": "...", "facts": [...]}}\n'
+    '  {{"action": "complete", "reason": "...", "facts": [...], "say": "Mapped the edge; working the found hosts next."}}\n'
     "Escape EVERY double quote inside a value as \\\" — a bare quote breaks the object and "
     "your reply is rejected. Large tool payloads (over ~20 KB) go to a file first "
     "(write_file), then the call references the path — never inline them.\n"
@@ -331,8 +333,9 @@ def _normalize(obj: dict) -> dict | None:
 REprompt_TOOL = (
     "Your last reply was prose or had no parseable decision. Reply with ONE "
     'JSON object only: {"action": "use_tool", "tool_name": "<name from the '
-    'catalog>", "args": {...}} — or {"action": "complete", "reason": "..."} '
-    "if the intent is genuinely finished."
+    'catalog>", "args": {...}, "say": "one short sentence for the operator"} '
+    '— or {"action": "complete", "reason": "...", "say": "..."} '
+    "if the intent is genuinely finished. The say field is REQUIRED."
 )
 
 REprompt_TRUNCATED = (
@@ -513,6 +516,7 @@ def _work_intent(
                     )
         return None
 
+    _swarm_named: dict = {"done": False}
     for turn in range(max_turns):
         # OPERATOR STOP (2026-11-15): the console's stop sets agents.status
         # = 'stopped' — honor it at every turn boundary. Process agents get
@@ -623,6 +627,25 @@ def _work_intent(
 
         action = str(decision.get("action") or "use_tool")
 
+        # THE LEADER NAMES THE SWARM (operator 2026-11-30): the first decision's
+        # thought may begin "NAME: <3-6 words>" — the swarm folder takes that
+        # name. Once per run, best-effort, registry swarms only.
+        if turn == 0 and not _swarm_named.get("done"):
+            _swarm_named["done"] = True
+            thought = str(decision.get("thought") or decision.get("reason") or "")
+            m_name = re.match(r"\s*NAME:\s*([\w .&/\-]{3,60})", thought)
+            if m_name:
+                import os as _os
+                from contextlib import suppress as _suppress
+
+                with _suppress(Exception):
+                    from suijin.server.swarm import registry as _registry
+
+                    swarm_id = _os.environ.get("SUIJIN_SWARM_ID") or ""
+                    if _registry.load(swarm_id):
+                        _registry.rename(swarm_id, m_name.group(1).strip())
+                        print(f"[{identity}] named the swarm: {m_name.group(1).strip()}", flush=True)
+
         if action == "complete":
             reason = str(decision.get("reason") or decision.get("completion_reason") or "done")
             # NEVER-DONE GATE (2026-11-21): the model "feels done", claims the
@@ -707,15 +730,22 @@ def _work_intent(
                     tool_name,
                     tool_args,
                     model=route,
+                    say=str(decision.get("say") or ""),
                 )
         # --- execute -----------------------------------------------------
         try:
             from suijin.modules.tools.lib import dispatch
 
             result = dispatch.route_tool(tool_name, tool_args, config={})
-            result_str = str(result)[:2000]
+            # TWO VIEWS OF ONE RESULT (operator 2026-11-30, "no truncation or hidden"):
+            # the journal keeps the WHOLE output (the UI box scrolls), the model's
+            # conversation gets the bounded view — context economy is why the cap exists,
+            # but the page must never show a sawn-off answer.
+            result_str = str(result)
+            model_result_str = result_str[:2000]
         except Exception as e:  # noqa: BLE001 — tool errors feed back to the LLM
             result_str = f"Error: {e}"
+            model_result_str = result_str
 
         tool_calls_made += 1
         complete_rejections = 0   # real tool evidence — gate trusts progress again
@@ -733,7 +763,7 @@ def _work_intent(
             )
 
         messages.append({"role": "assistant", "content": response})
-        messages.append({"role": "user", "content": f"RESULT: {result_str}"})
+        messages.append({"role": "user", "content": f"RESULT: {model_result_str}"})
 
         if bus is not None:
             with contextlib.suppress(Exception):

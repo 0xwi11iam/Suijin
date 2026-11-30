@@ -1,7 +1,8 @@
+import { Link } from "react-router-dom";
 /** Swarms as things (the operator's 2026-11-28 plan): the list, the define dialog, and the
  *  headless detail — every control scoped to one swarm, never machine-wide by accident. */
 import { useState } from "react";
-import { FolderPlus, Layers, Pause, Play, Send, Square, Trash2, Container, ListChecks, ListTodo, Network, Rocket, Server, ShieldAlert, SlidersHorizontal, Users } from "lucide-react";
+import { FolderPlus, Layers, Pause, Play, Send, Square, Trash2, Container, ListChecks, ListTodo, Network, Rocket, Server, ShieldAlert, SlidersHorizontal, Users, Bot } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -36,15 +37,20 @@ export function DefineSwarmDialog({ open, onOpenChange }: { open: boolean; onOpe
   const [permissions, setPermissions] = useState<(typeof PERMISSIONS)[number]>("exploitation");
   const [mode, setMode] = useState<(typeof MODES)[number]>("BBP");
   const [brain, setBrain] = useState<"m1" | "m2" | "m3">("m1");
+  const [headless, setHeadless] = useState(false);
   const selectClass = "h-8 rounded-lg border border-border bg-background px-2 text-xs";
-  const launch = async () => {
-    const result = await run<{ ok?: boolean; swarm?: OpsSwarm }>("/api/ops/swarms", {
-      target, title, lanes: parseLanes(lanes),
+  const define = async (start: boolean) => {
+    // DEFINE NEVER FAILS SILENTLY (operator 2026-11-30: the dialog hung open on a
+    // launch failure with a toast nobody could see): the folder is created either
+    // way; launch failures surface as an inline red line inside this dialog.
+    const result = await run<{ ok?: boolean; swarm?: OpsSwarm; error?: string }>("/api/ops/swarms", {
+      target: target.trim() || "general", title, lanes: parseLanes(lanes),
       host: Number(host) || 0, boxed: Number(boxed) || 0,
       engine, permissions, mode,
       brain: { model: brain },
-      start: (Number(host) || 0) + (Number(boxed) || 0) > 0,
-    }, { ok: `Swarm defined and launched — folder Targets/${target}/swarms` });
+      headless,
+      start,
+    }, { ok: start ? "Swarm defined and launched" : "Swarm defined — folder created" });
     if (result?.ok) { onOpenChange(false); setTarget(""); setTitle(""); setLanes(""); }
   };
   return (
@@ -57,16 +63,17 @@ export function DefineSwarmDialog({ open, onOpenChange }: { open: boolean; onOpe
           </DialogDescription>
         </DialogHeader>
         <div className="space-y-3">
+          {/* NAME FIRST — the folder takes it (operator 2026-11-30) */}
+          <label className="block space-y-1"><span className="text-xs text-muted-foreground">Name — the folder's name</span>
+            <Input value={title} onChange={e => setTitle(e.target.value)} placeholder="Google edge recon" className="h-8 text-sm" /></label>
           <div className="grid grid-cols-2 gap-3">
-            <label className="block space-y-1"><span className="text-xs text-muted-foreground">Target</span>
-              <Input value={target} onChange={e => setTarget(e.target.value)} placeholder="immutable" className="h-8 text-sm" /></label>
+            <label className="block space-y-1"><span className="text-xs text-muted-foreground">Target — blank means General</span>
+              <Input value={target} onChange={e => setTarget(e.target.value)} placeholder="general" className="h-8 text-sm" /></label>
             <label className="block space-y-1"><span className="text-xs text-muted-foreground">Engine</span>
               <select className={selectClass} value={engine} onChange={e => setEngine(e.target.value as typeof engine)}>
                 {ENGINES.map(v => <option key={v} value={v}>{v}</option>)}
               </select></label>
           </div>
-          <label className="block space-y-1"><span className="text-xs text-muted-foreground">Mission (the standing title)</span>
-            <Input value={title} onChange={e => setTitle(e.target.value)} placeholder="Hunt the SSO hub" className="h-8 text-sm" /></label>
           <label className="block space-y-1"><span className="text-xs text-muted-foreground">Lanes — one per line; queued as prioritised work for this swarm only</span>
             <Textarea value={lanes} onChange={e => setLanes(e.target.value)} rows={3} className="text-sm" placeholder={"map the edge, then the auth flows\nprobe every API path"} /></label>
           <div className="grid grid-cols-4 items-end gap-3">
@@ -83,18 +90,27 @@ export function DefineSwarmDialog({ open, onOpenChange }: { open: boolean; onOpe
                 {MODES.map(v => <option key={v} value={v}>{v}</option>)}
               </select></label>
           </div>
-          <label className="block space-y-1"><span className="text-xs text-muted-foreground">Brain — a tier, not a frozen model: repointing m1/m2/m3 in Settings moves this swarm</span>
-            <select className={selectClass} value={brain} onChange={e => setBrain(e.target.value as typeof brain)}>
-              <option value="m1">m1 — leader</option>
-              <option value="m2">m2 — supervisor</option>
-              <option value="m3">m3 — worker</option>
-            </select></label>
+          <div className="grid grid-cols-2 items-end gap-3">
+            <label className="block space-y-1"><span className="text-xs text-muted-foreground">Brain — follows Settings m1/m2/m3</span>
+              <select className={selectClass} value={brain} onChange={e => setBrain(e.target.value as typeof brain)}>
+                <option value="m1">m1 — leader</option>
+                <option value="m2">m2 — supervisor</option>
+                <option value="m3">m3 — worker</option>
+              </select></label>
+            <label className="flex items-center gap-2 pb-2 text-xs text-muted-foreground">
+              <input type="checkbox" checked={headless} onChange={e => setHeadless(e.target.checked)} className="size-3.5" />
+              Headless — clicking working agents shows nothing
+            </label>
+          </div>
           <p className="text-xs text-muted-foreground">Launching starts the coordinator if needed, queues the lanes, then spawns the agents — capacity is checked and refused honestly.</p>
         </div>
-        <DialogFooter>
+        <DialogFooter className="gap-2">
           <Button type="button" variant="ghost" size="sm" onClick={() => onOpenChange(false)}>Cancel</Button>
-          <Button type="button" size="sm" disabled={pending || !target.trim() || !title.trim()} onClick={() => void launch()}>
-            <FolderPlus className="size-3.5" />Define and launch
+          <Button type="button" variant="outline" size="sm" disabled={pending || !title.trim()} onClick={() => void define(false)}>
+            <FolderPlus className="size-3.5" />Define only
+          </Button>
+          <Button type="button" size="sm" disabled={pending || !title.trim() || (Number(host) || 0) + (Number(boxed) || 0) <= 0} onClick={() => void define(true)}>
+            Define and launch
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -125,6 +141,7 @@ export function SwarmDetailDialog({ swarmId, onClose }: { swarmId: string | unde
             {swarm?.engine && <span>· engine <Mono>{swarm.engine}</Mono></span>}
             {swarm?.permissions && <span>· {swarm.permissions}</span>}
             {swarm?.mode && <span>{swarm.mode}</span>}
+            {swarm?.headless && <span className="rounded-full bg-muted px-2 py-0.5 text-[10px]">headless</span>}
           </DialogDescription>
         </DialogHeader>
         {query.error && <ErrorNote error="the swarm did not answer" />}
@@ -135,9 +152,14 @@ export function SwarmDetailDialog({ swarmId, onClose }: { swarmId: string | unde
             {agents.map(agent => (
               <div key={agent.id} className="flex items-center justify-between gap-3 rounded-lg border border-border/60 px-3 py-1.5 text-xs">
                 <Mono className="truncate">{agent.id}</Mono>
-                <span className="shrink-0 text-muted-foreground">{agent.status} · last seen <RelTime seconds={agent.heartbeat_age_s} /> ago</span>
+                {/* HEADLESS (operator 2026-11-30): the swarm's flag hides worker detail —
+                    the row says so instead of pretending; the leader stays a full chat. */}
+                {swarm?.headless && agent.id !== "leader-agent"
+                  ? <span className="shrink-0 text-muted-foreground/70">headless — nothing to see here</span>
+                  : <span className="shrink-0 text-muted-foreground">{agent.status} · last seen <RelTime seconds={agent.heartbeat_age_s} /> ago</span>}
               </div>
             ))}
+            {swarm && <Link to={`/chats/leader-${swarm.id}`} className="flex items-center gap-1.5 pt-1 text-xs text-[#22d3ee] hover:underline"><Bot className="size-3" />Open the leader chat</Link>}
           </section>
           <section data-swarm-intents="" className="space-y-1.5">
             <h3 className="text-xs font-medium text-muted-foreground">Open work ({intents.length}) — the lanes and what the autopilot queued</h3>

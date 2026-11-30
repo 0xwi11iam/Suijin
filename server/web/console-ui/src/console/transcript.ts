@@ -26,6 +26,7 @@ export interface DecisionState extends DesktopConsoleDecision {
 export type TurnSegment =
   | { type: "assistant"; text: string }
   | { type: "reasoning"; text: string }
+  | { type: "say"; text: string }
   | { type: "tools"; toolIds: string[] };
 
 export interface ReducedTurn {
@@ -40,6 +41,8 @@ export interface ReducedTurn {
   segments?: TurnSegment[];
   decisions: DecisionState[];
   notices: string[];
+  /** THE SAY (operator 2026-11-30): short spoken lines between thinking and tool blocks */
+  sayLines: string[];
   usage?: DesktopConsoleUsage;
   budget?: DesktopConsoleTurnBudget;
   stopReason?: string;
@@ -59,12 +62,13 @@ function createTurn(id: string, text: string, sequence: number): ReducedTurn {
     segments: [],
     decisions: [],
     notices: [],
+    sayLines: [],
     isComplete: false,
     isWorking: false,
   };
 }
 
-function appendTextSegment(turn: ReducedTurn, type: "assistant" | "reasoning", text: string) {
+function appendTextSegment(turn: ReducedTurn, type: "assistant" | "reasoning" | "say", text: string) {
   if (!text) return;
   const segments = turn.segments ??= [];
   const last = segments.at(-1);
@@ -232,6 +236,16 @@ export function reduceTurns(
           turn.reasoningText += event.text;
           appendTextSegment(turn, "reasoning", event.text);
           separateReasoning = false;
+        }
+        break;
+      }
+      case "say": {
+        // THE SAY: short spoken line between the thinking and the tool block
+        const turn = ensureTurn(event.sequence);
+        const text = String((event as { text?: string }).text ?? "").trim();
+        if (text) {
+          turn.sayLines.push(text);
+          appendTextSegment(turn, "say", text);
         }
         break;
       }

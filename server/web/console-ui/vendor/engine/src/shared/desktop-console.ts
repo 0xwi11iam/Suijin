@@ -187,6 +187,7 @@ export type DesktopConsoleEventPayload =
   | { type: "user"; text: string; attachments?: ConsoleMessageInput["attachments"]; author?: ConsoleMessageAuthor }
   | { type: "assistant-delta"; text: string }
   | { type: "reasoning-delta"; text: string }
+  | { type: "say"; text: string }
   | { type: "tool-start"; call: DesktopConsoleToolCall }
   | { type: "tool-result"; call: DesktopConsoleToolCall; result: unknown }
   | { type: "usage"; usage: DesktopConsoleUsage }

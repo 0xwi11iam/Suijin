@@ -32,7 +32,7 @@ function turnSignature(turn: ReducedTurn, streaming: boolean): string {
   return JSON.stringify([
     turn.id, turn.isWorking, turn.startedAt, turn.endedAt, turn.stopReason, turn.error, streaming,
     turn.assistantText?.length ?? 0, turn.reasoningText?.length ?? 0,
-    (turn.segments ?? []).map(seg => [seg.type, seg.type === "assistant" || seg.type === "reasoning" ? seg.text.length : (seg.toolIds ?? []).length]),
+    (turn.segments ?? []).map(seg => [seg.type, "toolIds" in seg ? (seg.toolIds ?? []).length : seg.text.length]),
     turn.toolCalls.map(call => [call.id, call.name, call.isRunning === true, JSON.stringify(call.result ?? "").length, JSON.stringify(call.arguments ?? {}).length]),
   ]);
 }
@@ -61,10 +61,20 @@ export const TurnTimeline = memo(function TurnTimeline({ turn, streaming }: { tu
   return <div className="min-w-0 space-y-4">
     <TurnWorkStatus turn={turn} />
     {segments.map((segment, index) => {
-      if (segment.type === "assistant") return <AssistantText key={index} turnId={turn.id} text={segment.text} live={streaming && index === segments.length - 1} />;
-      if (segment.type === "reasoning") return <ReasoningText key={index} turnId={turn.id} text={segment.text} live={streaming && index === segments.length - 1} />;
+      /* STABLE KEYS (operator 2026-11-30: an open tool row "snaps shut"): index keys
+         re-segment on every arriving event, React remounts the row, and the row's
+         open state resets. Identity comes from content, not position. */
+      /* STABLE KEYS for the state-bearing tool row (operator 2026-11-30: an open
+         tool row "snaps shut"): index keys re-segment on every arriving event,
+         React remounts the row, and its open state resets. Identity = the calls
+         inside it. Text segments keep index keys — the typewriter manages its own
+         restarts and must not be remounted per token. */
+      const segmentKey = segment.type === "tools" ? `tools-${segment.toolIds.join(",")}` : String(index);
+      if (segment.type === "say") return <div key={segmentKey} data-say-line className="text-sm leading-6 text-foreground/90 [&_p]:whitespace-pre-wrap"><Markdown text={segment.text} /></div>;
+      if (segment.type === "assistant") return <AssistantText key={segmentKey} turnId={turn.id} text={segment.text} live={streaming && index === segments.length - 1} />;
+      if (segment.type === "reasoning") return <ReasoningText key={segmentKey} turnId={turn.id} text={segment.text} live={streaming && index === segments.length - 1} />;
       const calls = segment.toolIds.flatMap(id => { const call = callsById.get(id); return call ? [call] : []; });
-      return <Fragment key={index}>
+      return <Fragment key={segmentKey}>
         <ToolActivity calls={calls} showLatest={index === latestToolIndex} working={turn.isWorking && index === latestToolIndex} />
         {calls.flatMap(call => transcriptToolImages(call.name, call.result)).map((img, imageIndex) => <InlineImage key={imageIndex} {...img} />)}
       </Fragment>;

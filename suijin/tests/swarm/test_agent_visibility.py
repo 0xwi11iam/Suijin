@@ -365,8 +365,8 @@ def test_the_worker_loop_streams_reasoning_then_announces_the_call_then_reports_
         "agent-1-aa",
         {"id": "mission-1", "text": "map the surface", "engagement": "eng-1"},
         on_reasoning=lambda turn, text: order.append(f"reasoning: {text}"),
-        on_decision=lambda turn, thought, tool_name, tool_args, model="": order.append(
-            f"decision: {tool_name} {tool_args} on {model}"
+        on_decision=lambda turn, thought, tool_name, tool_args, model="", say="": order.append(
+            f"decision: {tool_name} {tool_args} on {model}" + (f' say: {say}' if say else "")
         ),
         on_event=lambda turn, tool_name, result_str, tool_args=None, thought="": order.append(f"result: {result_str}"),
     )

@@ -206,6 +206,7 @@ class SwarmAgent:
                     # hardcoded "default" sent every tool event to the shared
                     # _default engagement — the console session never saw any
                     # tool activity. The swarm name IS the console session id.
+                    self._set_folder_state("working")
                     self._say_state("working", f"following the mission: {self._mission[:100]}")
                     mi = {"id": f"mission-{self._mission_runs}", "text": self._mission, "engagement": self._swarm}
                     result = self._execute_intent(mi)
@@ -220,6 +221,7 @@ class SwarmAgent:
 
             self._current_intent = intent
             print(f"[{self._identity}] claimed: {intent['text'][:80]}")
+            self._set_folder_state("working")
             self._say_state("working", f"working: {intent['text'][:100]}")
 
             # work it
@@ -469,9 +471,26 @@ class SwarmAgent:
             eng = str((intent or {}).get("engagement") or self._swarm or "default")
             if eng in ("default", ""):
                 eng = "_default"  # the workspace's default engagement slug
+            # SWARMS ARE FOLDERS (operator 2026-11-30): a REGISTRY swarm's journal
+            # belongs in ITS OWN folder — Targets/<t>/swarms/<folder>/events.jsonl —
+            # not a shadow engagement folder that splits the record in two.
+            swarm_folder = None
+            with contextlib.suppress(Exception):
+                from suijin.server.swarm import registry as _registry
+
+                if _registry.load(eng):
+                    swarm_folder = _registry.find_folder(eng)
+            journal_path = (swarm_folder / "events.jsonl") if swarm_folder else None
             # engagements_root() — never the WORKSPACE_DIR.parent trick: with
             # SUIJIN_WORKSPACE pinned to the runtime root (the 2026-11-29 fix)
             # the parent is the operator HOME and journals scattered there.
+            if journal_path is not None:
+                # the swarm folder is the record's home; append and go
+                journal_path.parent.mkdir(parents=True, exist_ok=True)
+                with journal_path.open("a") as f:
+                    for r in records:
+                        f.write(_json.dumps(r) + "\n")
+                return
             ev_dir = engagements_root() / eng
             if eng != "_default" and not ev_dir.is_dir():
                 # Every spawn creates the engagement's folder before its agent starts. One that is
@@ -485,6 +504,28 @@ class SwarmAgent:
                     f.write(_json.dumps(r) + "\n")
             for r in records:
                 self._bus.publish(f"/engagement/{eng}/events", r)
+
+    def _set_folder_state(self, state: str) -> None:
+        """SWARMS ARE FOLDERS (operator 2026-11-30): the agent's own folder carries a
+        status.json — the sidebar and the swarm page read THE FOLDER, not the db."""
+        with contextlib.suppress(Exception):
+            import json as _json
+            import os as _os
+            from suijin.server.swarm import registry as _registry
+
+            swarm_id = _os.environ.get("SUIJIN_SWARM_ID") or ""
+            if not swarm_id:
+                return
+            folder = _registry.find_folder(swarm_id)
+            if not folder:
+                return
+            mine = folder / "agents" / self._identity / "status.json"
+            if not mine.exists():
+                return
+            status = _json.loads(mine.read_text(encoding="utf-8")) if mine.stat().st_size else {}
+            status["state"] = state
+            status["since"] = _utc_now()
+            mine.write_text(_json.dumps(status, indent=2))
 
     def _say_state(self, state: str, text: str, error: str = "") -> None:
         """Tell the journal — and so the console — what this agent is doing. `error` is also an
@@ -593,13 +634,26 @@ class SwarmAgent:
                 ],
             )
 
-        def _announce(turn: int, thought: str, tool_name: str, tool_args) -> None:
+        def _announce(turn: int, thought: str, tool_name: str, tool_args, say: str = "") -> None:
             """The thought and the call, BEFORE the tool runs — once per turn."""
             if _key(turn) in self._announced:
                 return
             self._announced.add(_key(turn))
             now = _utc_now()
             records = []
+            if str(say or "").strip():
+                # THE SAY (operator 2026-11-30): one short sentence to the operator —
+                # plain speech in the transcript, between the thinking and the tool.
+                records.append(
+                    {
+                        "kind": "assistant.message",
+                        "phase": "say",
+                        "content": str(say).strip()[:300],
+                        "agent": self._identity,
+                        "seq": turn,
+                        "ts": now,
+                    }
+                )
             if thought and _key(turn) not in self._reasoned:
                 # The kind stays assistant.message: the terminal UIs read an agent's thought from
                 # it. `phase` tells the web console to show it as reasoning.
@@ -627,7 +681,7 @@ class SwarmAgent:
             )
             self._journal(intent, records)
 
-        def _on_decision(turn: int, thought: str, tool_name: str, tool_args, model: str = "") -> None:
+        def _on_decision(turn: int, thought: str, tool_name: str, tool_args, model: str = "", say: str = "") -> None:
             # A stop that arrived while the model was thinking takes effect BEFORE the tool runs.
             self._handle_control()
             if model:
@@ -636,7 +690,7 @@ class SwarmAgent:
                 print(f"[{self._identity}] stopped mid-mission — before running {tool_name}")
                 _kill_child_browsers()  # no orphans, on any exit path
                 os._exit(0)
-            _announce(turn, thought, tool_name, tool_args)
+            _announce(turn, thought, tool_name, tool_args, say=say)
             with contextlib.suppress(Exception):
                 a = dict(tool_args or {})
                 hint = f" {{{sorted(a)[0]}: {str(a[sorted(a)[0]])[:40]}}}" if a else ""
@@ -677,7 +731,9 @@ class SwarmAgent:
                     {
                         "kind": "tool.result",
                         "id": _call_id(turn, tool_name),
-                        "output": " ".join(str(result_str or "").split())[:600],
+                        # NO TRUNCATION IN THE UI (operator 2026-11-30): the journal keeps the whole output;
+                        # the read layer caps for the wire, the disk keeps the truth.
+                        "output": " ".join(str(result_str or "").split())[:120_000],
                         "ok": "error" not in str(result_str or "").lower()[:60],
                         "agent": self._identity,
                         "seq": turn,

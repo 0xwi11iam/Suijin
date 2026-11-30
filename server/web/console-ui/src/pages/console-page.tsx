@@ -633,7 +633,7 @@ function ConsolePageContent({embeddedSessionId,embeddedBackendId,onOpenDockChat,
  * transcript as a chat — reasoning rows, tool rows, a composer that steers — under one slim
  * strip. The stats dashboard hides behind the Details toggle; Pause/Resume live on the strip. */
 function EngagementWorkspaceHeader({ session, agentActive, transcript, details, onPause, onResume, onStop, onDelete }: {
-  session: { id: string; title?: string; targetLabel?: string; target?: string; status?: string; paused?: boolean; kind?: string };
+  session: { id: string; title?: string; targetLabel?: string; target?: string; status?: string; paused?: boolean; kind?: string; createdAt?: string };
   /** No agent-produced record yet — the spawn is still waking. Blank air here read
    * as a dead page (operator screenshot 2026-11-30), so we say what's happening. */
   agentActive?: boolean;
@@ -649,21 +649,21 @@ function EngagementWorkspaceHeader({ session, agentActive, transcript, details, 
   // Anything not ended can pause — the roster may lag the status by a second,
   // and the strip must never read dead while an agent hunts (2026-11-29).
   const live = !["stopped", "done", "deleted", "cancelled"].includes(session.status || "");
-  // "Starting" only while the run is genuinely waking: the session is working and no
-  // agent record has landed. An IDLE engagement (never started, or between messages)
-  // is not starting — the row used to sit there forever (2026-11-30).
-  const starting = live && !paused && !agentActive && session.status === "working";
+  // "Starting" = freshly created and nothing alive yet: the blank air after submit
+  // (up to ten seconds) read as a dead page (operator 2026-11-30). Freshness comes
+  // from the folder's own createdAt — a 90s window. Old idle engagements just say idle.
+  const fresh = Date.now() - Date.parse(session.createdAt || "") < 90_000;
+  const starting = live && !paused && !agentActive && fresh;
   return <div className="flex min-h-0 flex-1 flex-col">
     <div className="flex shrink-0 items-center gap-3 border-b border-border/60 px-4 py-2">
       <h2 className="min-w-0 truncate text-sm font-medium">{session.title}</h2>
       {session.targetLabel ? <span className="shrink-0 rounded-full bg-muted px-2 py-0.5 text-[11px] text-muted-foreground">{session.targetLabel}</span> : null}
       {session.status && session.status !== "idle" ? <span className="shrink-0 rounded-full bg-muted px-2 py-0.5 text-[11px] text-muted-foreground">{paused ? "paused" : session.status}</span> : null}
+      {/* NO CONTROLS IN THE WINDOW (operator 2026-11-30): pause/delete/stop live in the
+          sidebar's row menu — inside the window they were misleading. The one thing kept
+          here is the Details VIEW toggle; without it the journal/files view is unreachable. */}
       <div className="ml-auto flex shrink-0 items-center gap-2">
-        {paused
-          ? <Button size="sm" variant="outline" onClick={onResume}>Resume</Button>
-          : live ? <Button size="sm" variant="outline" onClick={onPause}>Pause agents</Button> : null}
         <Button size="sm" variant="ghost" onClick={() => setShowDetails(v => !v)} aria-expanded={showDetails}>{showDetails ? "Hide details" : "Details"}</Button>
-        <Button size="sm" variant="ghost" className="text-destructive hover:text-destructive" onClick={onDelete}>Delete</Button>
       </div>
     </div>
     {showDetails ? <div className="min-h-0 flex-1 overflow-y-auto">{details}</div> : transcript}

@@ -36,9 +36,17 @@ _ROOT_ENV = "SUIJIN_TARGETS_ROOT"
 
 
 def targets_root() -> Path:
-    """~/.suijin/Targets — one folder per target, swarms inside."""
+    """~/.suijin/Targets — one folder per target, swarms inside. The sandboxed agent
+    (HOME inside the swarm folder) resolves through the pinned workspace, not its
+    own HOME — otherwise an agent could never see its own swarm (seen live 2026-11-30)."""
     if os.environ.get(_ROOT_ENV):
         return Path(os.environ[_ROOT_ENV])
+    with contextlib.suppress(Exception):
+        # base_dir, NOT WORKSPACE_DIR: WORKSPACE_DIR is the config dir
+        # (~/.suijin/config); the Targets root hangs off the runtime root.
+        from suijin.server.platform.lib.workspace import base_dir
+
+        return base_dir() / "Targets"
     return Path.home() / ".suijin" / "Targets"
 
 
@@ -90,6 +98,7 @@ def create(
     mode: str = "",
     chat: str = "",
     swarm_id: str = "",
+    headless: bool = False,
 ) -> dict:
     """Define a swarm: make the folder, write swarm.json, return the definition."""
     definition: dict[str, Any] = {
@@ -104,14 +113,68 @@ def create(
         "mode": str(mode or ""),
         "scope": _scope_for(target),
         "chat": str(chat or ""),
+        "headless": bool(headless),
         "status": "defining",
         "created": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
     }
-    directory = swarm_dir(definition["target"], definition["id"])
+    # SWARMS ARE FOLDERS NAMED BY THE OPERATOR (operator 2026-11-30: "when defined,
+    # create a folder inside general instantly (named as the name the operator
+    # provided in setup), and the folder should instantly be populated with like
+    # agent-0003 or agent-0043"): the folder takes the slug of the operator's name;
+    # the id stays a swarm-<ts> string INSIDE the file and every lookup resolves by
+    # it (load/find_folder read the json, not the dirname).
+    slug = slugify(definition["title"]) or definition["id"]
+    directory = swarm_dir(definition["target"], slug)
+    n = 2
+    while directory.exists():
+        directory = swarm_dir(definition["target"], f"{slug}-{n}")
+        n += 1
+    definition["folder"] = directory.name
     for sub in ("inbox", "exploits", "findings", "home"):
         (directory / sub).mkdir(parents=True, exist_ok=True)
+    # THE POPULATION, AT DEFINE-SECOND: one folder per configured agent, named
+    # agent-<NNN>-host|box, plus leader-agent. Pending until launch.
+    agents_dir = directory / "agents"
+    agents_dir.mkdir(parents=True, exist_ok=True)
+    seq = 1
+    for _ in range(definition["agents"]["host"]):
+        d = agents_dir / f"agent-{seq:04d}-host"
+        d.mkdir(parents=True, exist_ok=True)
+        (d / "status.json").write_text(json.dumps({"identity": d.name, "kind": "swarm", "role": "worker", "state": "pending"}))
+        seq += 1
+    for _ in range(definition["agents"]["boxed"]):
+        d = agents_dir / f"agent-{seq:04d}-box"
+        d.mkdir(parents=True, exist_ok=True)
+        (d / "status.json").write_text(json.dumps({"identity": d.name, "kind": "swarm", "role": "worker", "state": "pending"}))
+        seq += 1
+    leader = agents_dir / "leader-agent"
+    leader.mkdir(parents=True, exist_ok=True)
+    (leader / "status.json").write_text(json.dumps({"identity": "leader-agent", "kind": "swarm", "role": "leader", "state": "pending"}))
     _atomic_write(directory / "swarm.json", json.dumps(definition, indent=2, ensure_ascii=False) + "\n")
     return definition
+
+
+def claim_agent_folder(swarm_id: str, role: str) -> str | None:
+    """The first pending agent folder of this role — its NAME becomes the agent's
+    identity at spawn (agent-0001-host). Returns None when the population is spent."""
+    definition = load(swarm_id)
+    if not definition:
+        return None
+    folder = find_folder(swarm_id)
+    if not folder:
+        return None
+    agents_dir = folder / "agents"
+    with contextlib.suppress(OSError):
+        for path in sorted(agents_dir.glob(f"agent-*-{role}")):
+            try:
+                status = json.loads((path / "status.json").read_text(encoding="utf-8"))
+            except Exception:  # noqa: BLE001 — torn file is still a claimable folder
+                status = {}
+            if status.get("state") == "pending":
+                status["state"] = "spawning"
+                (path / "status.json").write_text(json.dumps(status, indent=2))
+                return path.name
+    return None
 
 
 def swarm_dir(target_slug: str, swarm_id: str) -> Path:
@@ -122,9 +185,11 @@ def load(swarm_id: str) -> dict | None:
     """The definition by id, searching every target. Torn files read as None."""
     with contextlib.suppress(OSError):
         for path in targets_root().glob("*/swarms/*/swarm.json"):
-            if path.parent.name == swarm_id:
-                with contextlib.suppress(Exception):
-                    data = json.loads(path.read_text(encoding="utf-8"))
+            with contextlib.suppress(Exception):
+                data = json.loads(path.read_text(encoding="utf-8"))
+                # the FOLDER NAME is the leader's business (it renames the swarm);
+                # identity lives INSIDE the file
+                if isinstance(data, dict) and (data.get("id") == swarm_id or path.parent.name == swarm_id):
                     return data if isinstance(data, dict) else None
     return None
 
@@ -136,10 +201,37 @@ def save(definition: dict) -> dict:
     if not swarm_id or not target:
         raise ValueError("definition needs id and target")
     definition["target"] = target
+    # the folder carries the operator's name — resolve it by the id inside (2026-11-30)
+    folder = find_folder(swarm_id) or swarm_dir(target, swarm_id)
     _atomic_write(
-        swarm_dir(target, swarm_id) / "swarm.json", json.dumps(definition, indent=2, ensure_ascii=False) + "\n"
+        folder / "swarm.json", json.dumps(definition, indent=2, ensure_ascii=False) + "\n"
     )
     return definition
+
+
+def rename(swarm_id: str, title: str) -> dict | None:
+    """The LEADER NAMES THE SWARM (operator 2026-11-30: "the first thing is the
+    leader homes itself and renames the swarm folder"): the title and the folder
+    name take the leader's name; the id never changes (rows, homes and the bus
+    keep working). Torn reads leave the swarm untouched."""
+    definition = load(swarm_id)
+    if not definition:
+        return None
+    clean = slugify(str(title or "")).strip("-")[:48] or swarm_id
+    old_dir = swarm_dir(str(definition.get("target") or "general"), swarm_id)
+    new_dir = old_dir.parent / clean
+    n = 2
+    while new_dir.exists() and new_dir != old_dir:
+        new_dir = old_dir.parent / f"{clean}-{n}"
+        n += 1
+    definition["title"] = str(title or definition.get("title") or swarm_id)
+    definition["renamedByLeader"] = True
+    if new_dir != old_dir and not new_dir.exists():
+        new_dir.parent.mkdir(parents=True, exist_ok=True)
+        with contextlib.suppress(OSError):
+            old_dir.rename(new_dir)
+    save(definition)
+    return load(swarm_id)
 
 
 def set_status(swarm_id: str, status: str) -> dict | None:
@@ -160,7 +252,8 @@ def delete(swarm_id: str) -> bool:
         return False
     import shutil
 
-    folder = swarm_dir(str(data["target"]), swarm_id)
+    # the folder may carry the operator's name (find_folder resolves by the id inside)
+    folder = find_folder(swarm_id) or swarm_dir(str(data["target"]), swarm_id)
     shutil.rmtree(folder, ignore_errors=True)
     # prune the empty parents left behind (seen live: Targets/local-check/swarms/ empty)
     parent = folder.parent
@@ -208,6 +301,19 @@ def find_folder(swarm_id: str, legacy_root: Path | None = None) -> Path | None:
     """Where a swarm/engagement folder lives: the caller's legacy root first, then the
     Targets layout. ONE resolver for every consumer of an engagement folder — after the
     S0 migration nothing may hard-code ``~/.suijin/engagements`` alone."""
+    # REGISTRY SWARMS FIRST (operator 2026-11-30, seen live): a swarm-<ts> id whose
+    # journal ALSO leaked into engagements/ must resolve to ITS OWN folder — the
+    # registry folder is the truth, the legacy engagement folder is the archive.
+    with contextlib.suppress(OSError):
+        for path in targets_root().glob("*/swarms/*/swarm.json"):
+            if path.parent.name == swarm_id:
+                return path.parent
+        # the leader RENAMES the folder: identity lives inside swarm.json
+        for path in targets_root().glob("*/swarms/*/swarm.json"):
+            with contextlib.suppress(Exception):
+                data = json.loads(path.read_text(encoding="utf-8"))
+                if isinstance(data, dict) and data.get("id") == swarm_id:
+                    return path.parent
     if legacy_root is not None:
         legacy = legacy_root / swarm_id
         if legacy.is_dir():
@@ -216,10 +322,6 @@ def find_folder(swarm_id: str, legacy_root: Path | None = None) -> Path | None:
         legacy = Path.home() / ".suijin" / "engagements" / swarm_id
         if legacy.is_dir():
             return legacy
-    with contextlib.suppress(OSError):
-        for path in targets_root().glob("*/swarms/*/swarm.json"):
-            if path.parent.name == swarm_id:
-                return path.parent
     return None
 
 

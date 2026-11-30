@@ -28,7 +28,9 @@ def test_create_writes_the_definition_and_the_layout(targets_root):
         mode="BBP",
         chat="chat-123",
     )
-    folder = targets_root / "immutable" / "swarms" / d["id"]
+    # SWARMS ARE FOLDERS NAMED BY THE OPERATOR (2026-11-30): the folder is the slug
+    # of the title, the id lives inside swarm.json, and the population pre-exists.
+    folder = targets_root / "immutable" / "swarms" / "hunt-the-sso-hub"
     assert (folder / "swarm.json").exists()
     for sub in ("inbox", "exploits", "findings", "home"):
         assert (folder / sub).is_dir()
@@ -39,7 +41,18 @@ def test_create_writes_the_definition_and_the_layout(targets_root):
     assert on_disk["agents"] == {"host": 3, "boxed": 1}
     assert on_disk["status"] == "defining"
     assert on_disk["chat"] == "chat-123"
-    assert d["id"].startswith("swarm-")
+    assert on_disk["id"] == d["id"] and d["id"].startswith("swarm-")
+    # THE POPULATION AT DEFINE-SECOND
+    agents = sorted(p.name for p in (folder / "agents").iterdir())
+    assert agents == [
+        "agent-0001-host", "agent-0002-host", "agent-0003-host",
+        "agent-0004-box", "leader-agent",
+    ]
+    assert json.loads((folder / "agents" / "agent-0001-host" / "status.json").read_text())["state"] == "pending"
+    # spawn claims pending folders in order, by role
+    assert registry.claim_agent_folder(d["id"], "host") == "agent-0001-host"
+    assert registry.claim_agent_folder(d["id"], "host") == "agent-0002-host"
+    assert json.loads((folder / "agents" / "agent-0001-host" / "status.json").read_text())["state"] == "spawning"
 
 
 def test_load_and_status_round_trip(targets_root):
@@ -103,17 +116,17 @@ def test_migrate_refuses_without_metadata_and_on_existing_destination(tmp_path, 
     monkeypatch.setenv("HOME", str(tmp_path))
     assert registry.migrate_legacy("_default")["moved"] is False
     d = registry.create("Acme", "already here")
-    (engagements / d["id"]).mkdir(parents=True)
-    (engagements / d["id"] / "engagement.json").write_text(
+    (engagements / "already-here").mkdir(parents=True)
+    (engagements / "already-here" / "engagement.json").write_text(
         json.dumps({"target": "Acme"})
-    )  # same slug → destination clash
-    report = registry.migrate_legacy(d["id"])
+    )  # the migration lands on the operator-named slug → clash
+    report = registry.migrate_legacy("already-here")
     assert report["moved"] is False and "exists" in report["reason"]
 
 
 def test_delete_removes_the_folder(targets_root):
     d = registry.create("Acme", "doomed")
-    folder = targets_root / "acme" / "swarms" / d["id"]
+    folder = targets_root / "acme" / "swarms" / "doomed"  # the operator-named folder
     assert folder.exists()
     assert registry.delete(d["id"]) is True
     assert not folder.exists()

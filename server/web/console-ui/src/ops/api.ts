@@ -321,6 +321,12 @@ export interface OpsSwarm {
   permissions?: string;
   mode?: string;
   chat?: string;
+  /** The folder's population — the sidebar lists agent ids inside the swarm folder */
+  agentsInFolder?: string[];
+  /** The leader chat session id (leader-<swarm-id>) */
+  leaderChat?: string;
+  /** Headless swarm: working agents show "nothing to see here" (leader stays a chat) */
+  headless?: boolean;
 }
 
 export function useSwarms(interval = 3000) {

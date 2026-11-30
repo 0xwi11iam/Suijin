@@ -93,18 +93,16 @@ function ToolDetails({ call }: { call: ToolCallState }) {
   const path = filePathFromCall(call);
   if (path) return <FilePathBody path={path} running={call.isRunning} />;
   const view = presentToolCall(call);
-  // AN ORDINARY TOOL OPENS TO NOTHING (operator ruling 2026-11-28, seen again on the
-  // walk 2026-11-29: the start_engagement JSON tree sat open above the answer). The
-  // row stays "Used <name>"; opening it is when the coloured JSON appears.
+  // THE CALL AND ITS OUTPUT, IN THE OPEN (operator 2026-11-30: "printed json in the UI,
+  // no truncation or hidden. In a box below show the output") — no nested disclosure:
+  // opening the row shows the call's JSON, then the output box beneath it.
   if (!view.command && !view.source) return (
-    <Disclosure summary="Details" triggerClassName="py-1 text-[11px] text-muted-foreground">
-      <div className="space-y-3 pt-2">
-        {view.output !== undefined && <JsonView key={`${call.id}-output`} label={`${call.name} output`} text={view.output || (call.isRunning ? "Waiting for output…" : "No output")} maxHeight={256} />}
-        {view.input && <JsonView key={`${call.id}-input`} label={`${call.name} input`} text={view.input} maxHeight={256} />}
-        {view.rawArguments && <JsonView text={view.rawArguments} maxHeight={256} />}
-        {view.rawResult && <JsonView text={view.rawResult} maxHeight={360} />}
-      </div>
-    </Disclosure>
+    <div className="space-y-3 pt-2">
+      {view.input && <JsonView key={`${call.id}-input`} label={`${call.name} input`} text={view.input} maxHeight={320} />}
+      {view.rawArguments && <JsonView text={view.rawArguments} maxHeight={320} />}
+      {view.output !== undefined && <JsonView key={`${call.id}-output`} label={`${call.name} output`} text={view.output || (call.isRunning ? "Waiting for output…" : "No output")} maxHeight={360} />}
+      {view.rawResult && <JsonView text={view.rawResult} maxHeight={420} />}
+    </div>
   );
   return <div className="space-y-3">
     {/* The bordered box holds a shell command or a tool's source. An ordinary tool's output is the
