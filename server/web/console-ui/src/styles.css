@@ -673,17 +673,21 @@ button.json-toggle:hover {
 }
 
 
-/* SEPARATELY COLORED ICONS (operator 2026-11-29): each rail destination its own hue;
-   the icon is the color signal, the text stays neutral. Skills get the same on their
-   category icons. */
-.dark [data-rail-icon="Findings"] { color: #f87171; }
-.dark [data-rail-icon="Engagements"] { color: #60a5fa; }
-.dark [data-rail-icon="Swarm"] { color: #22d3ee; }
-.dark [data-rail-icon="Data"] { color: #fbbf24; }
-.dark [data-rail-icon="Files"] { color: #fb923c; }
-.dark [data-rail-icon="Skills"] { color: #a78bfa; }
-.dark [data-rail-icon="Plugins"] { color: #f472b6; }
-.dark [data-rail-icon="Memory"] { color: #34d399; }
-.dark [data-rail-icon="Settings"] { color: #94a3b8; }
-/* the icon's own hover comes from the row rule; keep destructive red on destructive rows */
-.dark .text-destructive [data-rail-icon] { color: inherit; }
+/* SEPARATELY COLORED ICONS (operator 2026-11-29, enforced 2026-11-30): each rail
+   destination its own hue — the icon is the color signal, the text stays neutral.
+   svg.lucide[...] + !important so the general icon tint can never flatten the map
+   again (it did: every icon computed to the same muted mix). */
+.dark svg.lucide[data-rail-icon="Findings"] { color: #f87171 !important; }
+.dark svg.lucide[data-rail-icon="Engagements"] { color: #60a5fa !important; }
+.dark svg.lucide[data-rail-icon="Swarm"] { color: #22d3ee !important; }
+.dark svg.lucide[data-rail-icon="Data"] { color: #fbbf24 !important; }
+.dark svg.lucide[data-rail-icon="Files"] { color: #fb923c !important; }
+.dark svg.lucide[data-rail-icon="Skills"] { color: #a78bfa !important; }
+.dark svg.lucide[data-rail-icon="Plugins"] { color: #f472b6 !important; }
+.dark svg.lucide[data-rail-icon="Memory"] { color: #34d399 !important; }
+.dark svg.lucide[data-rail-icon="Settings"] { color: #94a3b8 !important; }
+.dark svg.lucide[data-rail-icon="New chat"] { color: #22d3ee !important; }
+.dark svg.lucide[data-rail-icon="New engagement"] { color: #60a5fa !important; }
+/* destructive rows keep their red */
+.dark .text-destructive svg.lucide[data-rail-icon] { color: #f87171 !important; }
+
