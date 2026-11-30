@@ -673,21 +673,21 @@ button.json-toggle:hover {
 }
 
 
-/* SEPARATELY COLORED ICONS (operator 2026-11-29, enforced 2026-11-30): each rail
-   destination its own hue — the icon is the color signal, the text stays neutral.
-   svg.lucide[...] + !important so the general icon tint can never flatten the map
-   again (it did: every icon computed to the same muted mix). */
-.dark svg.lucide[data-rail-icon="Findings"] { color: #f87171 !important; }
-.dark svg.lucide[data-rail-icon="Engagements"] { color: #60a5fa !important; }
-.dark svg.lucide[data-rail-icon="Swarm"] { color: #22d3ee !important; }
-.dark svg.lucide[data-rail-icon="Data"] { color: #fbbf24 !important; }
-.dark svg.lucide[data-rail-icon="Files"] { color: #fb923c !important; }
-.dark svg.lucide[data-rail-icon="Skills"] { color: #a78bfa !important; }
-.dark svg.lucide[data-rail-icon="Plugins"] { color: #f472b6 !important; }
-.dark svg.lucide[data-rail-icon="Memory"] { color: #34d399 !important; }
-.dark svg.lucide[data-rail-icon="Settings"] { color: #94a3b8 !important; }
-.dark svg.lucide[data-rail-icon="New chat"] { color: #22d3ee !important; }
-.dark svg.lucide[data-rail-icon="New engagement"] { color: #60a5fa !important; }
-/* destructive rows keep their red */
-.dark .text-destructive svg.lucide[data-rail-icon] { color: #f87171 !important; }
+/* SEPARATELY COLORED ICONS (operator 2026-11-29, re-tuned 2026-11-30 "more
+   appropriate colors"): one coherent family — danger reads red, work reads
+   cyan/blue, knowledge reads violet/green, assets read warm amber. Same
+   saturation band (~65%), same lightness family, nothing neon. */
+.dark svg.lucide[data-rail-icon="Findings"] { color: #ef6a6a !important; }        /* danger — soft red */
+.dark svg.lucide[data-rail-icon="Engagements"] { color: #7aa2f7 !important; }     /* hunts — Tokyo-night blue */
+.dark svg.lucide[data-rail-icon="Swarm"] { color: #58c4dc !important; }           /* the swarm — calm cyan */
+.dark svg.lucide[data-rail-icon="Data"] { color: #c8a86a !important; }            /* archives — desaturated brass */
+.dark svg.lucide[data-rail-icon="Files"] { color: #b8b8c0 !important; }           /* filesystem — neutral steel */
+.dark svg.lucide[data-rail-icon="Skills"] { color: #9d8cff !important; }          /* capability — soft violet */
+.dark svg.lucide[data-rail-icon="Plugins"] { color: #5fb3a1 !important; }         /* extensions — muted jade */
+.dark svg.lucide[data-rail-icon="Memory"] { color: #c792ea !important; }          /* the graph — pale amethyst */
+.dark svg.lucide[data-rail-icon="Settings"] { color: #8a8f98 !important; }        /* controls — quiet slate */
+.dark svg.lucide[data-rail-icon="New chat"] { color: #7aa2f7 !important; }        /* talk — same blue family */
+.dark svg.lucide[data-rail-icon="New engagement"] { color: #58c4dc !important; }  /* hunt — same cyan family */
+.dark .text-destructive svg.lucide[data-rail-icon] { color: #ef6a6a !important; }
+
 
