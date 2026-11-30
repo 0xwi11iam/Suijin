@@ -3,6 +3,7 @@ import { Navigate, NavLink, Route, Routes, useLocation } from "react-router-dom"
 import { useQuery } from "@tanstack/react-query";
 import { useBackendApi } from "@/api";
 import { AppShell } from "@/components/app-shell";
+import { AsciiBackdrop } from "@/console/ascii-backdrop";
 import { MemoryMindmapPage } from "@/pages/memory-mindmap";
 import { CommandPalette, type SearchMode, type SearchRequest } from "@/components/command-palette";
 import { DashboardPanelProvider } from "@/components/dashboard-panel";
@@ -90,6 +91,7 @@ export function OperationsApp() {
   const findings = operations(dashboard ? <FindingsPage dashboard={dashboard} /> : <EmptyState title="No findings yet" action={startChat} />);
   return (
     <DashboardPanelProvider>
+      <AsciiBackdrop />
       <AppShell>
         <CommandPalette returnFocus={searchReturnFocus} mode={searchMode} onModeChange={setSearchMode} open={paletteOpen} onOpenChange={setPaletteOpen} dashboard={dashboard} scans={scansQuery.data} />
         <Routes>
