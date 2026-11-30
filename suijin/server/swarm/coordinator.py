@@ -77,7 +77,7 @@ CREATE TABLE IF NOT EXISTS rate_limits (
 
 
 def swarm_db_path() -> Path:
-    from suijin.modules.platform.lib.workspace import WORKSPACE_DIR
+    from suijin.server.platform.lib.workspace import base_dir  # local: no module-level circularity
 
     d = base_dir() / "swarm"
     d.mkdir(parents=True, exist_ok=True)

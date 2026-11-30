@@ -310,6 +310,8 @@ def history_from_records(records: list[dict], max_turns: int = CHAT_HISTORY_TURN
         if kind == "user.message":
             messages.append({"role": "user", "content": str(record.get("content") or "")})
         elif kind == "assistant.message":
+            if str(record.get("phase") or "") == "error":
+                continue  # a blocked note is state, not something the model said (2026-11-30)
             content = str(record.get("content") or "")
             if content:
                 messages.append({"role": "assistant", "content": content})

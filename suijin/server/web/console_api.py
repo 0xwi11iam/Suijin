@@ -1139,6 +1139,8 @@ def _messages_from(session: str) -> list[dict]:
         kind = r.get("kind")
         if kind == "assistant.message" and str(r.get("phase") or "") == "thought":
             out.append({"role": "assistant", "content": [{"type": "reasoning", "text": str(r.get("content") or "")}]})
+        elif kind == "assistant.message" and str(r.get("phase") or "") == "error":
+            continue  # the error travels as the error event (the red box) — plain-copying it here printed every failure twice (2026-11-30)
         elif kind == "assistant.message":
             out.append({"role": "assistant", "content": [{"type": "text", "text": str(r.get("content") or "")}]})
         elif kind == "assistant.reasoning":
@@ -2395,20 +2397,61 @@ def _kill_recorder(session_id: str) -> None:
         subprocess.run(["pkill", "-f", f"watch_recorder.py {session_id}"], check=False)
 
 
+_VENDOR_ALIASES = {"zhipu": "zai"}  # vendor names normalization alone can't derive (memory: zhipu IS Z.ai)
+
+
+def _provider_key(head: str) -> str:
+    """"z-ai", "z.ai", "Z.AI", "zai" → the registry key "zai" — 0's model picker
+    speaks vendor keys, the registry speaks provider keys, and the 1211 walk
+    (2026-11-30) showed what happens when the two meet untranslated."""
+    clean = re.sub(r"[^a-z0-9]", "", str(head or "").lower())
+    if not clean:
+        return ""
+    with contextlib.suppress(Exception):
+        from suijin.server.providers.lib.registry import PROVIDER_REGISTRY
+
+        for key in PROVIDER_REGISTRY:
+            if clean == re.sub(r"[^a-z0-9]", "", key.lower()):
+                return key
+    return _VENDOR_ALIASES.get(clean, "")
+
+
 def _qualified_model(model: str) -> str:
-    """A bare model id must travel as provider:model — bare, the tier routing table
-    answers for it and the run lands on whatever 'worker' says (the walk caught the
-    agent on numes while the composer showed glm-5.3-flash, 2026-11-29)."""
-    model = str(model or "").strip()
-    if not model or ":" in model:
-        return model
+    """Every id the UI can hand us reduces to provider:model with a REGISTRY
+    provider key and a clean wire model:
+        glm-5.3-flash            → <owner-or-active>:glm-5.3-flash
+        zai:glm-5.3-flash        → zai:glm-5.3-flash
+        z-ai:glm-5.3-flash       → zai:glm-5.3-flash   (vendor colon form)
+        z-ai/glm-5.3-flash       → zai:glm-5.3-flash   (vendor slash form)
+    Bare, the tier routing table answers for it and the run lands on whatever
+    'worker' says (the numes walk, 2026-11-29); vendor-prefixed and untranslated,
+    the wire model carried the prefix and Z.ai answered Unknown Model 1211
+    (the blank-engagement walk, 2026-11-30)."""
+    raw = str(model or "").strip()
+    if not raw:
+        return raw
+    sep = ":" if ":" in raw else ("/" if "/" in raw else "")
+    wire = raw
+    if sep:
+        head, wire = raw.split(sep, 1)
+        key = _provider_key(head)
+        if key:
+            return f"{key}:{wire}"
+        raw = wire  # an unknown prefix is noise — qualify the tail honestly
+    with contextlib.suppress(Exception):
+        from suijin.server.providers.lib.registry import PROVIDER_REGISTRY
+        from suijin.server.tools.lib.model_routing import owner_of
+
+        owner = owner_of(raw, "") or next((k for k in PROVIDER_REGISTRY if str(getattr(PROVIDER_REGISTRY[k], "default_model", "") or "") == raw), "")
+        if owner:
+            return f"{owner}:{raw}"
     with contextlib.suppress(Exception):
         from suijin.modules.platform.lib.config_loader import load_config
         cfg = load_config() or {}
         provider = str(cfg.get("provider") or "").strip()
         if provider:
-            return f"{provider}:{model}"
-    return model
+            return f"{provider}:{raw}"
+    return raw
 
 
 def _chat_tool(session: str, name: str, args) -> object:

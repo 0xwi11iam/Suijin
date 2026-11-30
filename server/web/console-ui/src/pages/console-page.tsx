@@ -16,7 +16,7 @@ import { findCommand, SLASH_COMMANDS } from "@0/engine/dist/shared/slash-command
 import type { ConsoleSessionSnapshot, ConsolePublicExport, DesktopConsoleSession, HarnessSnapshot, ConsoleCreateSessionInput } from "@0/engine/shared";
 import { BackendDescriptorSchema, parseBackendHandshake } from "@0/engine/dist/shared/backend-protocol.js";
 import { DEFAULT_AUTONOMY_MODE } from "@0/engine/dist/shared/desktop-console.js";
-import { Copy, Download, Menu, MoreHorizontal, Trash2, Pencil, Eraser, X, Users, Globe } from "lucide-react";
+import { Copy, Download, Menu, MoreHorizontal, Trash2, Pencil, Eraser, X, Users, Globe, Loader2 } from "lucide-react";
 import { createBackendApi, localControlFetch, useBackendApi } from "@/api";
 import { BackendApiContext, BackendSelectionContext, useBackendSelection } from "@/backend-context";
 import { ChatBackendScope, ChatHostSelectionScope } from "@/chat-backend-scope";
@@ -625,15 +625,18 @@ function ConsolePageContent({embeddedSessionId,embeddedBackendId,onOpenDockChat,
 
         {snapshot?.focusedFinding && <Disclosure key={snapshot.focusedFinding.id} className="shrink-0 bg-muted/10 px-4 py-3 text-xs" defaultOpen={search.get("intent") === "impact"} summary={<>{snapshot.focusedFinding.title} · {snapshot.focusedFinding.severity}</>} triggerClassName="cursor-pointer font-medium"><div className="max-h-64 space-y-3 overflow-auto pt-3"><p className="whitespace-pre-wrap">{snapshot.focusedFinding.description}</p><div><div className="font-medium">Impact</div>{snapshot.focusedFinding.impactAssessment ? <JsonView value={snapshot.focusedFinding.impactAssessment} className="mt-2" /> : <p className="mt-1 text-muted-foreground">Not assessed yet.</p>}</div><Button size="sm" variant="outline" asChild><Link to={`/fix${controlsQuery}&finding=${encodeURIComponent(snapshot.focusedFinding.id)}`}>Prepare a fix</Link></Button></div></Disclosure>}
 
-        {recoveringSession || workspace.loading ? <ConversationSkeleton /> : snapshot && snapshot.session.kind === "engagement" ? <EngagementWorkspaceHeader session={snapshot.session} transcript={conversation} details={<EngagementDetailPanel id={snapshot.session.id} embedded />} onPause={() => void workspace.perform(() => controlConsoleSession(snapshot.session.id, "pause"))} onResume={() => void workspace.perform(() => controlConsoleSession(snapshot.session.id, "resume"))} onStop={() => void workspace.perform(() => controlConsoleSession(snapshot.session.id, "cancel"))} onDelete={() => setConfirm({ kind: "delete", id: snapshot.session.id, title: snapshot.title })} />  : <div className="console-enter flex min-h-0 flex-1 flex-col"><HeroFrame permissions={heroPermissions} mode={heroMode} kind={heroKind} busy={workspace.busy} readOnly={readOnlyTeam} onSubmit={startFromHero} onHistory={() => setRailOpen(true)} onNavigate={(to) => void navigate(to)} onSelect={(selection) => { setHeroPermissions(selection.permissions); setHeroMode(selection.mode); setHeroKind(selection.kind); }} bridge={heroBridge} /></div>}
+        {recoveringSession || workspace.loading ? <ConversationSkeleton /> : !snapshot && sessionId ? <ConversationSkeleton /> : snapshot && snapshot.session.kind === "engagement" ? <EngagementWorkspaceHeader session={snapshot.session} agentActive={snapshot.events.some((e) => /assistant|tool|reasoning|phase/.test(e.type))} transcript={conversation} details={<EngagementDetailPanel id={snapshot.session.id} embedded />} onPause={() => void workspace.perform(() => controlConsoleSession(snapshot.session.id, "pause"))} onResume={() => void workspace.perform(() => controlConsoleSession(snapshot.session.id, "resume"))} onStop={() => void workspace.perform(() => controlConsoleSession(snapshot.session.id, "cancel"))} onDelete={() => setConfirm({ kind: "delete", id: snapshot.session.id, title: snapshot.title })} /> : snapshot ? workerId && !worker ? <div className="grid flex-1 place-items-center p-8 text-center"><div><h2 className="text-base font-medium">This sub-agent has ended</h2><Button className="mt-4" variant="outline" onClick={() => navigate(`/chats/${snapshot.session.id}`)}>Back</Button></div></div> : conversation : <div className="console-enter flex min-h-0 flex-1 flex-col"><HeroFrame permissions={heroPermissions} mode={heroMode} kind={heroKind} busy={workspace.busy} readOnly={readOnlyTeam} onSubmit={startFromHero} onHistory={() => setRailOpen(true)} onNavigate={(to) => void navigate(to)} onSelect={(selection) => { setHeroPermissions(selection.permissions); setHeroMode(selection.mode); setHeroKind(selection.kind); }} bridge={heroBridge} /></div>}
       </section>;
 
   
 /** ENGAGEMENTS ARE CHATS WITH A TARGET (operator 2026-11-29): the workspace shows the same
  * transcript as a chat — reasoning rows, tool rows, a composer that steers — under one slim
  * strip. The stats dashboard hides behind the Details toggle; Pause/Resume live on the strip. */
-function EngagementWorkspaceHeader({ session, transcript, details, onPause, onResume, onStop, onDelete }: {
+function EngagementWorkspaceHeader({ session, agentActive, transcript, details, onPause, onResume, onStop, onDelete }: {
   session: { id: string; title?: string; targetLabel?: string; target?: string; status?: string; paused?: boolean; kind?: string };
+  /** No agent-produced record yet — the spawn is still waking. Blank air here read
+   * as a dead page (operator screenshot 2026-11-30), so we say what's happening. */
+  agentActive?: boolean;
   transcript: React.ReactNode;
   details: React.ReactNode;
   onPause: () => void;
@@ -646,6 +649,10 @@ function EngagementWorkspaceHeader({ session, transcript, details, onPause, onRe
   // Anything not ended can pause — the roster may lag the status by a second,
   // and the strip must never read dead while an agent hunts (2026-11-29).
   const live = !["stopped", "done", "deleted", "cancelled"].includes(session.status || "");
+  // "Starting" only while the run is genuinely waking: the session is working and no
+  // agent record has landed. An IDLE engagement (never started, or between messages)
+  // is not starting — the row used to sit there forever (2026-11-30).
+  const starting = live && !paused && !agentActive && session.status === "working";
   return <div className="flex min-h-0 flex-1 flex-col">
     <div className="flex shrink-0 items-center gap-3 border-b border-border/60 px-4 py-2">
       <h2 className="min-w-0 truncate text-sm font-medium">{session.title}</h2>
@@ -660,6 +667,22 @@ function EngagementWorkspaceHeader({ session, transcript, details, onPause, onRe
       </div>
     </div>
     {showDetails ? <div className="min-h-0 flex-1 overflow-y-auto">{details}</div> : transcript}
+    {!showDetails && starting && <StartingRow />}
+  </div>;
+}
+
+/** The spawn takes seconds and the journal is quiet until the agent's first record —
+ * this line stands in that gap so the page never reads dead (2026-11-30). */
+function StartingRow() {
+  const [seconds, setSeconds] = useState(0);
+  useEffect(() => {
+    const id = window.setInterval(() => setSeconds((v) => v + 1), 1000);
+    return () => window.clearInterval(id);
+  }, []);
+  return <div data-starting-row className="flex shrink-0 items-center gap-2 border-t border-border/60 px-4 py-2 text-xs text-muted-foreground">
+    <Loader2 aria-hidden="true" className="size-3.5 animate-spin text-[#22d3ee]" />
+    Starting the hunt — the agent is waking
+    <span className="tabular-nums">{seconds}s</span>
   </div>;
 }
 
