@@ -43,6 +43,9 @@ SYSTEM_TEMPLATE = (
     'or when THIS intent is fully worked (real tool evidence, intent-scope '
     'only — never "the target is done"):\n'
     '  {{"action": "complete", "reason": "...", "facts": [...], "say": "Mapped the edge; working the found hosts next."}}\n'
+    "Your FIRST reply, and only it, also names and homes this engagement:\n"
+    '  ... "say": "...", "name": "<3-6 word title>", "home": "<target like google.com>"}}\n'
+    "Later replies must NOT repeat name/home.\n"
     "Escape EVERY double quote inside a value as \\\" — a bare quote breaks the object and "
     "your reply is rejected. Large tool payloads (over ~20 KB) go to a file first "
     "(write_file), then the call references the path — never inline them.\n"
@@ -731,6 +734,10 @@ def _work_intent(
                     tool_args,
                     model=route,
                     say=str(decision.get("say") or ""),
+                    # SELF-NAME + SELF-HOME (operator 2026-11-30): the first decision
+                    # carries them; the engagement meta updates once, server-side.
+                    name=str(decision.get("name") or ""),
+                    home=str(decision.get("home") or ""),
                 )
         # --- execute -----------------------------------------------------
         try:

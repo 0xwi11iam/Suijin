@@ -666,19 +666,11 @@ function EngagementWorkspaceHeader({ session, agentActive, showDetails, onToggle
   // from the folder's own createdAt — a 90s window. Old idle engagements just say idle.
   const fresh = Date.now() - Date.parse(session.createdAt || "") < 90_000;
   const starting = live && !paused && !agentActive && fresh;
+  // THE STRIP IS GONE (operator 2026-11-30, "delete the Google VRP strip with details,
+  // just delete it"): no title row, no badges, no Details toggle — the engagement page is
+  // the transcript, exactly like a chat. Starting keeps the air alive.
   return <div className="flex min-h-0 flex-1 flex-col">
-    <div className="flex shrink-0 items-center gap-3 border-b border-border/60 px-4 py-2">
-      <h2 className="min-w-0 truncate text-sm font-medium">{session.title}</h2>
-      {session.targetLabel ? <span className="shrink-0 rounded-full bg-muted px-2 py-0.5 text-[11px] text-muted-foreground">{session.targetLabel}</span> : null}
-      {session.status && session.status !== "idle" ? <span className="shrink-0 rounded-full bg-muted px-2 py-0.5 text-[11px] text-muted-foreground">{paused ? "paused" : session.status}</span> : null}
-      {/* NO CONTROLS IN THE WINDOW (operator 2026-11-30): pause/delete/stop live in the
-          sidebar's row menu — inside the window they were misleading. The one thing kept
-          here is the Details VIEW toggle; without it the journal/files view is unreachable. */}
-      <div className="ml-auto flex shrink-0 items-center gap-2">
-        <Button size="sm" variant="ghost" onClick={onToggleDetails} aria-expanded={Boolean(showDetails)}>{showDetails ? "Hide details" : "Details"}</Button>
-      </div>
-    </div>
-    {showDetails ? <div className="min-h-0 flex-1 overflow-y-auto" data-details-open>{details}</div> : transcript}
+    {transcript}
     {!showDetails && starting && <StartingRow />}
   </div>;
 }

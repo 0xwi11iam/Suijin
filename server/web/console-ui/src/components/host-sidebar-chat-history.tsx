@@ -124,9 +124,14 @@ const HostChatGroup = memo(function HostChatGroup({ host, navigationVersion, onS
   const activityHistory = useRef<{ account: string; values: Map<string, SidebarChatActivity> }>({ account, values: new Map() });
   if (activityHistory.current.account !== account) activityHistory.current = { account, values: new Map() };
   const rows = useMemo(() => {
-    const live = history.data?.live.filter(session => session.status !== "closed" && (team.enabled || (selectedBackendId === host.id && selectedId === session.id) || (session.messageCount ?? 0) > 0 || session.status !== "ready")) ?? [];
+    // A BARE SWARM ID IS NOT A CHAT (operator screenshots 2026-11-30): the swarm is
+    // its own folder row with its agent children — a "swarm 2026 11 30 112057" chat
+    // row inside a phantom folder of the same name is noise. The leader chat lives
+    // INSIDE the swarm row too (its leader-agent child) — never flat in General.
+    const isSwarmPseudo = (id: string) => /^swarm-\d{4}-\d{6}/.test(id) || /^leader-swarm-\d{4}-\d{6}/.test(id);
+    const live = history.data?.live.filter(session => session.status !== "closed" && !isSwarmPseudo(session.id) && (team.enabled || (selectedBackendId === host.id && selectedId === session.id) || (session.messageCount ?? 0) > 0 || session.status !== "ready")) ?? [];
     const active = new Set(history.data?.live.filter(session => session.status !== "closed").flatMap(session => [session.id, ...(session.savedId ? [session.savedId] : [])]));
-    const saved = history.data?.saved.filter(session => !session.archived && !active.has(session.id) && (team.enabled || session.messageCount > 0)) ?? [];
+    const saved = history.data?.saved.filter(session => !session.archived && !active.has(session.id) && !isSwarmPseudo(session.id) && (team.enabled || session.messageCount > 0)) ?? [];
     const remembered = rememberSidebarActivity(orderSessionRail(live, saved, history.data?.saved ?? []), activityHistory.current.values);
     return sortSidebarChats(remembered, sort, filter);
   }, [history.data, account, team.enabled, selectedBackendId, host.id, selectedId, sort, filter]);

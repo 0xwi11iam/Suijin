@@ -252,3 +252,8 @@
 .console-dock-workspace .dv-tab:has([data-empty-placeholder]) { display:none; }
 
 .console-chat-drop-preview { position:absolute; z-index:80; display:none; pointer-events:none; place-items:center; border:1px solid var(--muted-foreground); border-radius:var(--radius-panel); background:color-mix(in srgb,var(--foreground) 8%,var(--background) 75%); color:var(--foreground); font-size:13px; backdrop-filter:blur(2px); }
+
+/* THE TAB PILLS ARE GONE (operator 2026-11-30, "DO NOT NEED THESE PILLS"): the dock
+   tab strip above the hero switched docked chats — the sidebar does that, with close
+   and everything else. The strip reads as random pills on the landing; it is dead. */
+.console-dock-workspace .dv-tabs-and-actions-container { display: none !important; }

@@ -145,11 +145,10 @@ const FOLLOW_SLACK = 4;
  */
 function ReasoningStream({ text, live }: { text: string; live: boolean }) {
   const box = useRef<HTMLDivElement>(null);
-  const following = useRef(true);
-  useLayoutEffect(() => {
-    const element = box.current;
-    if (element && live && following.current) element.scrollTop = element.scrollHeight;
-  }, [text, live]);
+  // NO AUTO-SCROLL, PERIOD (operator 2026-11-30: "no more auto scroll for the thinking"):
+  // the box stays where the reader put it; the newest text is one wheel away.
+  const following = useRef(false);
+  useLayoutEffect(() => {}, [text, live]);
   return (
     <div
       ref={box}

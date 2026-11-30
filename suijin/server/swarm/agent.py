@@ -11,6 +11,7 @@ WHAT to do, this worker does it. The worker cannot plan.
 from __future__ import annotations
 
 import contextlib
+import json
 import os
 import threading
 import time
@@ -681,7 +682,7 @@ class SwarmAgent:
             )
             self._journal(intent, records)
 
-        def _on_decision(turn: int, thought: str, tool_name: str, tool_args, model: str = "", say: str = "") -> None:
+        def _on_decision(turn: int, thought: str, tool_name: str, tool_args, model: str = "", say: str = "", name: str = "", home: str = "") -> None:
             # A stop that arrived while the model was thinking takes effect BEFORE the tool runs.
             self._handle_control()
             if model:
@@ -691,6 +692,26 @@ class SwarmAgent:
                 _kill_child_browsers()  # no orphans, on any exit path
                 os._exit(0)
             _announce(turn, thought, tool_name, tool_args, say=say)
+            # SELF-NAME + SELF-HOME (operator 2026-11-30): the model's first decision
+            # titles the engagement and files it under its target — the sidebar row
+            # renames and re-folds itself, no operator housekeeping. Once.
+            if (name or home) and not getattr(self, "_meta_applied", False):
+                self._meta_applied = True
+                with contextlib.suppress(Exception):
+                    from suijin.server.platform.lib.workspace import engagements_root
+
+                    meta_path = engagements_root() / self._swarm / "engagement.json"
+                    meta = {}
+                    if meta_path.exists():
+                        meta = json.loads(meta_path.read_text(encoding="utf-8"))
+                    if name.strip():
+                        meta["name"] = name.strip()[:80]
+                    if home.strip():
+                        meta["target"] = home.strip().lower()[:60]
+                        meta["targetLabel"] = home.strip()[:60]
+                    meta_path.parent.mkdir(parents=True, exist_ok=True)
+                    meta_path.write_text(json.dumps(meta, indent=2) + "\n", encoding="utf-8")
+                    print(f"[{self._identity}] engagement meta applied: name={meta.get('name')!r} target={meta.get('target')!r}")
             with contextlib.suppress(Exception):
                 a = dict(tool_args or {})
                 hint = f" {{{sorted(a)[0]}: {str(a[sorted(a)[0]])[:40]}}}" if a else ""

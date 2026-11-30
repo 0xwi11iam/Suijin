@@ -2038,7 +2038,8 @@ def sessions_create(body: dict = Body(default={})):
     threading.Thread(target=_hunt, daemon=True, name=f"hunt-{name}").start()
     s = _desk_session(name)
     s.update({"status": "working", "title": title})
-    _emit(name, {"type": "notice", "text": f"Engagement started: {title}"})
+    # NO NOTICE (operator 2026-11-30): the card announces it — notice + card printed
+    # the same words twice, and "Engagement started: X" read as noise
     return {"session": s}
 
 

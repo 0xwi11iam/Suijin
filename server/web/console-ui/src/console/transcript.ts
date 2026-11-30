@@ -243,10 +243,15 @@ export function reduceTurns(
         break;
       }
       case "say": {
-        // THE SAY: short spoken line between the thinking and the tool block
+        // THE SAY: short spoken line between the thinking and the tool block.
+        // The model often echoes its say into the thought — the reasoning tail then
+        // shows the same words right before the say (seen on every engagement turn,
+        // operator screenshots 2026-11-30). The echo is dropped: one sentence, once.
         const turn = ensureTurn(event.sequence);
         const text = String((event as { text?: string }).text ?? "").trim();
-        if (text) {
+        const lastReasoning = [...(turn.segments ?? [])].reverse().find(segment => segment.type === "reasoning");
+        const echoed = text && lastReasoning && lastReasoning.text.trim().endsWith(text);
+        if (text && !echoed) {
           turn.sayLines.push(text);
           appendTextSegment(turn, "say", text);
         }

@@ -51,10 +51,31 @@ export const TranscriptTurns = memo(function TranscriptTurns({ turns, turnWorker
             <TurnTimeline turn={turn} streaming={turn.isWorking && snapshot.session.status === "working"} paused={Boolean((snapshot.session as { paused?: boolean }).paused)} />
             {turn.decisions.filter((decision) => decision.resolved).map((decision) => <ActivityRow key={decision.id} icon={<ShieldCheck />} title={`${decision.title} · ${decision.approved === undefined ? "closed" : decision.approved ? decision.kind === "operator-question" ? "answered" : "approved" : "declined"}`} status=""><ApprovalPanel decision={decision} busy={workspace.busy || !canWrite} onResolve={(response) => onResolve(decision.id, response)} /></ActivityRow>)}
             {(snapshot.session as { kind?: string }).kind !== "engagement" && <WorkerTree sessionId={snapshot.session.id} workers={turnWorkers.get(turn.id) ?? []} onSelect={onSelectWorker} />}
-            {turn.notices.filter(notice => !notice.startsWith("Cancellation requested.") && !notice.startsWith("Turn cancelled by operator") && !(turnLimitNotice(turn) && (notice.startsWith("Reached the ") && notice.includes("runaway cap") || notice.startsWith("Token budget for this turn is spent")))).map((notice, index) => <p key={index} className="border-l-2 border-border pl-3 text-xs whitespace-pre-wrap text-muted-foreground">{notice}</p>)}
+            {/* the live indicator below already says it — the journal's copy of the same
+                words rendered as a faded ghost above it (operator screenshot 2026-11-30) */}
+            {collapseNoticeSpam(turn.notices).filter(notice => !notice.startsWith("Cancellation requested.") && !notice.startsWith("Turn cancelled by operator") && !(snapshot.session.status === "waiting" && notice.includes("Waiting for your decision")) && !(turnLimitNotice(turn) && (notice.startsWith("Reached the ") && notice.includes("runaway cap") || notice.startsWith("Token budget for this turn is spent")))).map((notice, index) => <p key={index} className="border-l-2 border-border pl-3 text-xs whitespace-pre-wrap text-muted-foreground">{notice}</p>)}
             {turnLimitNotice(turn) && <p role="status" className="border-l-2 border-border pl-3 text-xs text-muted-foreground">{turnLimitNotice(turn)}</p>}
             {(turn.stopReason === "cancelled" || turn.error?.startsWith("Workbench cancelled")) && <p role="status" className="text-xs text-muted-foreground">Stopped</p>}
             {turn.error && !turn.error.startsWith("Workbench cancelled") && !isCancellation(turn.error) && !recoveredProviderError(turn.error, workspace.connectionRecovery) && !(needsModelSourceReconnect(turn.error) && workspace.modelSourceRecovery?.healthy) && <div role="alert" className="rounded-[var(--radius-panel)] border border-destructive/30 bg-destructive/5 p-3 text-sm whitespace-pre-wrap text-destructive">{consoleErrorMessage(turn.error)}{needsModelSourceReconnect(turn.error) && workspace.reconnectModelSource && <Button type="button" variant="default" size="sm" className="mt-3 flex w-fit" disabled={!canWrite || workspace.busy || workspace.modelSourceRecovery?.checking || active} onClick={() => void workspace.reconnectModelSource?.()}>{workspace.modelSourceRecovery?.checking ? "Reconnecting…" : "Reconnect model source"}</Button>}{needsProviderSignIn(turn.error) && <Button asChild variant="default" size="sm" className="mt-3 flex w-fit"><Link to={`/models?session=${snapshot.session.id}&return=${encodeURIComponent(`/chats/${snapshot.session.id}`)}`}>Manage connection</Link></Button>}</div>}
             {turn.isWorking && (turn.notices.some(notice => notice.startsWith("Cancellation requested.")) || snapshot.session.status === "waiting") && <ActivityIndicator waiting={snapshot.session.status === "waiting"} label={turn.notices.some(notice => notice.startsWith("Cancellation requested.")) ? "Stopping…" : snapshot.session.status === "waiting" ? "Waiting for your decision" : turn.toolCalls.some((call) => call.isRunning) ? "Running tools…" : turn.assistantText ? "Responding…" : "Thinking…"} />}
           </article>; }) : snapshot.session.status === "working" ? <div className="py-4"><ActivityIndicator label="Thinking…" /></div> : <div className="py-4 text-center"><BrandMark className="mb-7" /><h2 className="font-heading text-xl">What would you like to hack and fix today?</h2></div>}</>;
 });
+/** NOTICE SPAM (operator screenshot 2026-11-30): one pause produced three lines —
+ * "pause requested", "paused — holding", then another "pause requested". One fact,
+ * one line: keep the last of any run of pause-related records and drop repeats. */
+function collapseNoticeSpam(notices: string[]): string[] {
+  const out: string[] = [];
+  for (const notice of notices) {
+    const pausey = /pause requested|paused — holding|resumed/.test(notice);
+    const last = out.at(-1);
+    if (pausey && last !== undefined && /pause requested|paused — holding|resumed/.test(last)) {
+      out[out.length - 1] = notice.includes("resumed") ? notice : (notice.includes("paused") ? notice : last);
+      continue;
+    }
+    if (notice === last) continue;
+    out.push(notice);
+  }
+  return out;
+}
+
+
