@@ -100,8 +100,9 @@ function ToolDetails({ call }: { call: ToolCallState }) {
     <div className="space-y-3 pt-2">
       {view.input && <JsonView key={`${call.id}-input`} label={`${call.name} input`} text={view.input} maxHeight={320} />}
       {view.rawArguments && <JsonView text={view.rawArguments} maxHeight={320} />}
-      {view.output !== undefined && <JsonView key={`${call.id}-output`} label={`${call.name} output`} text={view.output || (call.isRunning ? "Waiting for output…" : "No output")} maxHeight={360} />}
-      {view.rawResult && <JsonView text={view.rawResult} maxHeight={420} />}
+      {view.output !== undefined
+        ? <JsonView key={`${call.id}-output`} label={`${call.name} output`} text={view.output || (call.isRunning ? "Waiting for output…" : "No output")} maxHeight={360} />
+        : view.rawResult && <JsonView text={view.rawResult} maxHeight={420} />}
     </div>
   );
   return <div className="space-y-3">

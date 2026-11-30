@@ -156,7 +156,7 @@ export function SwarmDetailDialog({ swarmId, onClose }: { swarmId: string | unde
                     the row says so instead of pretending; the leader stays a full chat. */}
                 {swarm?.headless && agent.id !== "leader-agent"
                   ? <span className="shrink-0 text-muted-foreground/70">headless — nothing to see here</span>
-                  : <span className="shrink-0 text-muted-foreground">{agent.status} · last seen <RelTime seconds={agent.heartbeat_age_s} /> ago</span>}
+                  : <span className="shrink-0 text-muted-foreground">{agent.status} · last seen <RelTime seconds={agent.heartbeat_age_s} /></span>}
               </div>
             ))}
             {swarm && <Link to={`/chats/leader-${swarm.id}`} className="flex items-center gap-1.5 pt-1 text-xs text-[#22d3ee] hover:underline"><Bot className="size-3" />Open the leader chat</Link>}

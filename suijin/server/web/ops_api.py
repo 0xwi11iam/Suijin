@@ -714,6 +714,12 @@ def _spawn_agents(swarm: str, mission: str, host: int, boxed: int, mode: str = "
     if not fits:
         return None, ({"error": "not enough free memory for that many agents", "detail": why}, 409)
     spawned: dict[str, list] = {"host": [], "boxed": []}
+    # the swarm left "defining" forever once agents actually spawned (2026-11-30)
+    with contextlib.suppress(Exception):
+        from suijin.server.swarm import registry as _registry
+
+        if _registry.load(swarm):
+            _registry.set_status(swarm, "running")
     for _ in range(host):
         brain_m = str((brain or {}).get("model") or "").strip()
         identity, pid = lifecycle._spawn_agent(
@@ -743,6 +749,14 @@ def _spawn_agents(swarm: str, mission: str, host: int, boxed: int, mode: str = "
             if name:
                 spawned["boxed"].append({"id": identity, "box": name})
     box_status.snapshot()  # refreshes in the background; never waits on docker
+    # AGENTS EXIST → THE SWARM IS RUNNING (operator 2026-11-30: it sat "defining"
+    # forever after a page-spawn; define-only stays defining, launch flips it)
+    if spawned["host"] or spawned["boxed"]:
+        with contextlib.suppress(Exception):
+            from suijin.server.swarm import registry as _registry
+
+            if _registry.load(swarm):
+                _registry.set_status(swarm, "running")
     return spawned, None
 
 

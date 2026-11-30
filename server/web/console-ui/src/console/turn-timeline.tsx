@@ -7,7 +7,7 @@ import { InlineImage, transcriptToolImages } from "./inline-image";
 import { ActivityMark } from "./loading-state";
 import type { ReducedTurn } from "./transcript";
 
-function TurnWorkStatus({ turn }: { turn: ReducedTurn }) {
+function TurnWorkStatus({ turn, paused }: { turn: ReducedTurn; paused?: boolean }) {
   const [now, setNow] = useState(Date.now());
   // 100 ms tick: the elapsed time reads to one decimal ("Thinking · 3.4s", operator 2026-11-29)
   useEffect(() => { if (!turn.isWorking) return; const timer = setInterval(() => setNow(Date.now()), 100); return () => clearInterval(timer); }, [turn.isWorking]);
@@ -50,7 +50,7 @@ function ReasoningText({ turnId, text, live }: { turnId: string; text: string; l
 }
 
 /** Render each tool batch beside the commentary that introduced it. */
-export const TurnTimeline = memo(function TurnTimeline({ turn, streaming }: { turn: ReducedTurn; streaming: boolean }) {
+export const TurnTimeline = memo(function TurnTimeline({ turn, streaming, paused }: { turn: ReducedTurn; streaming: boolean; paused?: boolean }) {
   const segments = turn.segments?.length ? turn.segments : [
     ...(turn.reasoningText ? [{ type: "reasoning" as const, text: turn.reasoningText }] : []),
     ...(turn.toolCalls.length ? [{ type: "tools" as const, toolIds: turn.toolCalls.map(call => call.id) }] : []),
@@ -59,7 +59,7 @@ export const TurnTimeline = memo(function TurnTimeline({ turn, streaming }: { tu
   const latestToolIndex = segments.findLastIndex(segment => segment.type === "tools");
   const callsById = new Map(turn.toolCalls.map(call => [call.id, call]));
   return <div className="min-w-0 space-y-4">
-    <TurnWorkStatus turn={turn} />
+    <TurnWorkStatus turn={turn} paused={paused} />
     {segments.map((segment, index) => {
       /* STABLE KEYS (operator 2026-11-30: an open tool row "snaps shut"): index keys
          re-segment on every arriving event, React remounts the row, and the row's

@@ -2766,7 +2766,8 @@ def session_message(session_id: str, body: dict = Body(default={})):
                 _spawn_recorder(session_id)
         _record_mission(session_id, mission)  # first, before any agent writes
         threading.Thread(target=_lazy_hunt, daemon=True, name=f"lazyspawn-{session_id}").start()
-        _emit(session_id, {"type": "notice", "text": f"Engagement started: {_short_title(mission) or mission}"})
+        # no notice: the ENGAGEMENT STARTED card is the announcement — notice + card
+        # printed the same words twice (beta test 2026-11-30)
     if text:
         # A paused session — or the one agent a message is addressed to (the agents panel's
         # composer) — resumes on the operator's message. That agent alone is told; the rest of

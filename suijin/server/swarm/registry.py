@@ -283,6 +283,11 @@ def list_swarms(include_legacy: bool = True) -> list[dict]:
                     data = json.loads(meta.read_text(encoding="utf-8"))
                     if not isinstance(data, dict):
                         continue
+                    # CHATS ARE NOT SWARMS (operator 2026-11-30): a chat folder (the
+                    # leader's among them) never folds into the swarm list — it made a
+                    # phantom folder named after the leader's id in the sidebar.
+                    if str(data.get("kind") or "") == "chat":
+                        continue
                     out.append(
                         {
                             "id": meta.parent.name,

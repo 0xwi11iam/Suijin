@@ -121,6 +121,17 @@ function ConsolePageContent({embeddedSessionId,embeddedBackendId,onOpenDockChat,
   heroSettings.current = { permissions: heroPermissions, mode: heroMode, kind: heroKind, files: heroFiles, model: undefined };
   // The landing waits to hear whether its submission became a session; it keeps the text if not.
   const heroBridge = useRef<HeroBridge | null>(null);
+  // A session deleted from the SIDEBAR while it is open here: leave the dead route
+  // at once (beta test 2026-11-30: ghost header + frozen Starting row + 404 polls).
+  useEffect(() => {
+    const onDeleted = (event: Event) => {
+      const id = (event as CustomEvent<{ id: string }>).detail?.id;
+      if (id && (sessionId === id || location.pathname === `/chats/${id}`)) navigate("/chats", { replace: true });
+    };
+    window.addEventListener("suijin:session-deleted", onDeleted);
+    return () => window.removeEventListener("suijin:session-deleted", onDeleted);
+  }, [sessionId, navigate]);
+
   const startFromHero = (submission: HeroSubmitMessage) => {
     // ONE PATH (field 2026-11-17: this used to create the session AND
     // submit, while the composer's create-at-submit also fired from the
@@ -625,18 +636,20 @@ function ConsolePageContent({embeddedSessionId,embeddedBackendId,onOpenDockChat,
 
         {snapshot?.focusedFinding && <Disclosure key={snapshot.focusedFinding.id} className="shrink-0 bg-muted/10 px-4 py-3 text-xs" defaultOpen={search.get("intent") === "impact"} summary={<>{snapshot.focusedFinding.title} · {snapshot.focusedFinding.severity}</>} triggerClassName="cursor-pointer font-medium"><div className="max-h-64 space-y-3 overflow-auto pt-3"><p className="whitespace-pre-wrap">{snapshot.focusedFinding.description}</p><div><div className="font-medium">Impact</div>{snapshot.focusedFinding.impactAssessment ? <JsonView value={snapshot.focusedFinding.impactAssessment} className="mt-2" /> : <p className="mt-1 text-muted-foreground">Not assessed yet.</p>}</div><Button size="sm" variant="outline" asChild><Link to={`/fix${controlsQuery}&finding=${encodeURIComponent(snapshot.focusedFinding.id)}`}>Prepare a fix</Link></Button></div></Disclosure>}
 
-        {recoveringSession || workspace.loading ? <ConversationSkeleton /> : !snapshot && sessionId ? <ConversationSkeleton /> : snapshot && snapshot.session.kind === "engagement" ? <EngagementWorkspaceHeader session={snapshot.session} agentActive={snapshot.events.some((e) => /assistant|tool|reasoning|phase/.test(e.type))} transcript={conversation} details={<EngagementDetailPanel id={snapshot.session.id} embedded />} onPause={() => void workspace.perform(() => controlConsoleSession(snapshot.session.id, "pause"))} onResume={() => void workspace.perform(() => controlConsoleSession(snapshot.session.id, "resume"))} onStop={() => void workspace.perform(() => controlConsoleSession(snapshot.session.id, "cancel"))} onDelete={() => setConfirm({ kind: "delete", id: snapshot.session.id, title: snapshot.title })} /> : snapshot ? workerId && !worker ? <div className="grid flex-1 place-items-center p-8 text-center"><div><h2 className="text-base font-medium">This sub-agent has ended</h2><Button className="mt-4" variant="outline" onClick={() => navigate(`/chats/${snapshot.session.id}`)}>Back</Button></div></div> : conversation : <div className="console-enter flex min-h-0 flex-1 flex-col"><HeroFrame permissions={heroPermissions} mode={heroMode} kind={heroKind} busy={workspace.busy} readOnly={readOnlyTeam} onSubmit={startFromHero} onHistory={() => setRailOpen(true)} onNavigate={(to) => void navigate(to)} onSelect={(selection) => { setHeroPermissions(selection.permissions); setHeroMode(selection.mode); setHeroKind(selection.kind); }} bridge={heroBridge} /></div>}
+        {recoveringSession || workspace.loading ? <ConversationSkeleton /> : !snapshot && sessionId ? <ConversationSkeleton /> : snapshot && snapshot.session.kind === "engagement" ? <EngagementWorkspaceHeader session={snapshot.session} agentActive={snapshot.events.some((e) => /assistant|tool|reasoning|phase/.test(e.type))} showDetails={search.get("view") === "details"} onToggleDetails={() => navigate(`${location.pathname}?${search.get("view") === "details" ? "" : "view=details"}`, { replace: true })} transcript={conversation} details={<EngagementDetailPanel id={snapshot.session.id} embedded />} onPause={() => void workspace.perform(() => controlConsoleSession(snapshot.session.id, "pause"))} onResume={() => void workspace.perform(() => controlConsoleSession(snapshot.session.id, "resume"))} onStop={() => void workspace.perform(() => controlConsoleSession(snapshot.session.id, "cancel"))} onDelete={() => setConfirm({ kind: "delete", id: snapshot.session.id, title: snapshot.title })} /> : snapshot ? workerId && !worker ? <div className="grid flex-1 place-items-center p-8 text-center"><div><h2 className="text-base font-medium">This sub-agent has ended</h2><Button className="mt-4" variant="outline" onClick={() => navigate(`/chats/${snapshot.session.id}`)}>Back</Button></div></div> : conversation : <div className="console-enter flex min-h-0 flex-1 flex-col"><HeroFrame permissions={heroPermissions} mode={heroMode} kind={heroKind} busy={workspace.busy} readOnly={readOnlyTeam} onSubmit={startFromHero} onHistory={() => setRailOpen(true)} onNavigate={(to) => void navigate(to)} onSelect={(selection) => { setHeroPermissions(selection.permissions); setHeroMode(selection.mode); setHeroKind(selection.kind); }} bridge={heroBridge} /></div>}
       </section>;
 
   
 /** ENGAGEMENTS ARE CHATS WITH A TARGET (operator 2026-11-29): the workspace shows the same
  * transcript as a chat — reasoning rows, tool rows, a composer that steers — under one slim
  * strip. The stats dashboard hides behind the Details toggle; Pause/Resume live on the strip. */
-function EngagementWorkspaceHeader({ session, agentActive, transcript, details, onPause, onResume, onStop, onDelete }: {
+function EngagementWorkspaceHeader({ session, agentActive, showDetails, onToggleDetails, transcript, details, onPause, onResume, onStop, onDelete }: {
   session: { id: string; title?: string; targetLabel?: string; target?: string; status?: string; paused?: boolean; kind?: string; createdAt?: string };
   /** No agent-produced record yet — the spawn is still waking. Blank air here read
    * as a dead page (operator screenshot 2026-11-30), so we say what's happening. */
   agentActive?: boolean;
+  showDetails?: boolean;
+  onToggleDetails?: () => void;
   transcript: React.ReactNode;
   details: React.ReactNode;
   onPause: () => void;
@@ -644,7 +657,6 @@ function EngagementWorkspaceHeader({ session, agentActive, transcript, details, 
   onStop: () => void;
   onDelete: () => void;
 }) {
-  const [showDetails, setShowDetails] = useState(false);
   const paused = Boolean(session.paused);
   // Anything not ended can pause — the roster may lag the status by a second,
   // and the strip must never read dead while an agent hunts (2026-11-29).
@@ -663,10 +675,10 @@ function EngagementWorkspaceHeader({ session, agentActive, transcript, details, 
           sidebar's row menu — inside the window they were misleading. The one thing kept
           here is the Details VIEW toggle; without it the journal/files view is unreachable. */}
       <div className="ml-auto flex shrink-0 items-center gap-2">
-        <Button size="sm" variant="ghost" onClick={() => setShowDetails(v => !v)} aria-expanded={showDetails}>{showDetails ? "Hide details" : "Details"}</Button>
+        <Button size="sm" variant="ghost" onClick={onToggleDetails} aria-expanded={Boolean(showDetails)}>{showDetails ? "Hide details" : "Details"}</Button>
       </div>
     </div>
-    {showDetails ? <div className="min-h-0 flex-1 overflow-y-auto">{details}</div> : transcript}
+    {showDetails ? <div className="min-h-0 flex-1 overflow-y-auto" data-details-open>{details}</div> : transcript}
     {!showDetails && starting && <StartingRow />}
   </div>;
 }
@@ -709,7 +721,7 @@ const pendingChatContent = <section data-pending-chat={pendingChatSelection?.id}
     {embedded ? chatContent : <div className="console-frame relative flex min-w-0 overflow-hidden bg-background">
      
       {historySlot ? createPortal(rail,historySlot) : <aside ref={sessionRailElement} className="hidden w-64 shrink-0 lg:block">{rail}</aside>}
-      <DockWorkspace primarySessionId={sessionId} primaryBackendId={client.backendId} persistenceKey={dockPersistenceKey} legacyPersistenceKey={dockLegacyKey} restoreReady={workspace.sessionsLoaded && dockChatsNormalized} chatIdRemap={dockRemap.current.ids} onRestoreLayoutState={restoreDockState} primaryTitle={pendingPrimary ? pendingChatSelection!.title : snapshot?.messages.some(message => message.role === "user" || message.role === "assistant") ? snapshot.title || "Chat" : "New chat"} primaryClosable={Boolean(snapshot?.messages.some(message => message.role === "user" || message.role === "assistant"))} onClosePrimary={replacement => { showPendingChat(null); if (replacement) routeNavigate(backendRouteHref(replacement.backendId, `/chats/${encodeURIComponent(replacement.id)}`)); else navigate(`/chats?new=1&host=${encodeURIComponent(client.backendId)}`); }} chat={pendingPrimary ? pendingChatContent : chatContent} actions={pendingPrimary ? undefined : chatActions} panels={ownerView?.panels ?? dockPanels} activePanel={pendingChatSelection ? null : ownerView?.activePanel ?? (activeChatId ? null : dockActive)} onActivePanelChange={ownerView?.select ?? selectDockPanel}
+      <DockWorkspace primarySessionId={sessionId} primaryBackendId={client.backendId} persistenceKey={dockPersistenceKey} legacyPersistenceKey={dockLegacyKey} restoreReady={workspace.sessionsLoaded && dockChatsNormalized} chatIdRemap={dockRemap.current.ids} onRestoreLayoutState={restoreDockState} primaryTitle={pendingPrimary ? pendingChatSelection!.title : snapshot ? (snapshot.messages.some(message => message.role === "user" || message.role === "assistant") ? snapshot.title || "Chat" : snapshot.title || "New chat") : "New chat"} primaryClosable={Boolean(snapshot?.messages.some(message => message.role === "user" || message.role === "assistant"))} onClosePrimary={replacement => { showPendingChat(null); if (replacement) routeNavigate(backendRouteHref(replacement.backendId, `/chats/${encodeURIComponent(replacement.id)}`)); else navigate(`/chats?new=1&host=${encodeURIComponent(client.backendId)}`); }} chat={pendingPrimary ? pendingChatContent : chatContent} actions={pendingPrimary ? undefined : chatActions} panels={ownerView?.panels ?? dockPanels} activePanel={pendingChatSelection ? null : ownerView?.activePanel ?? (activeChatId ? null : dockActive)} onActivePanelChange={ownerView?.select ?? selectDockPanel}
         extraChats={dockChatState.chats.map(item=>{const backendId=item.backendId??client.backendId,key=chatResourceKey({backendId,id:item.id});return {...item,backendId,title:pendingChatSelection?.paneKey===key?pendingChatSelection.title:item.title,actions:pendingChatSelection?.paneKey===key?undefined:embeddedViews[key]?.actions,content:pendingChatSelection?.paneKey===key?pendingChatContent:<ConsolePage embeddedSessionId={item.id} embeddedBackendId={backendId} onOpenDockChat={openDockChat} onDockViewChange={updateEmbeddedView} onCloseDockChat={closeDockChat} onDockRosterChange={updateHostRoster} onDockSessionResolved={resolveDockSession} />};})} activeChatId={activeChatId} onActiveChatChange={id => { showPendingChat(null); setActiveChatId(id); }} onOpenChat={(id,title,saved,backendId=client.backendId,onResolved)=>{if(!saved){openDockChat(id,title,backendId);return;}void runOnHost(backendId,api=>api.resumeConsoleSession(id,{})).then(created=>{onResolved?.({backendId,id:created.id});if(backendId===client.backendId)queryClient.setQueryData<DesktopConsoleSession[]>(["console-sessions"],previous=>[...(previous??[]).filter(item=>item.id!==created.id),created]);else setHostRosters(previous=>({...previous,[backendId]:[...(previous[backendId]??[]).filter(item=>item.id!==created.id),created]}));openDockChat(created.id,created.title||title,backendId);}).catch(error=>{if (!isRequestCancellation(error)) setNotice(error instanceof Error?error.message:"Couldn't resume that chat.");});}} onCloseChat={closeDockChat} />
 
     </div>}

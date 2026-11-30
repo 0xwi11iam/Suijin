@@ -216,6 +216,10 @@ const HostChatGroup = memo(function HostChatGroup({ host, navigationVersion, onS
         saved: (previous.saved ?? []).filter(session => session.id !== deletion.id),
       };
     });
+    // DELETING THE OPEN SESSION (beta test 2026-11-30: the page kept the deleted
+    // chat's header, a frozen "Starting the hunt" row and 404 polling): tell the
+    // workspace so it leaves the dead route immediately.
+    window.dispatchEvent(new CustomEvent("suijin:session-deleted", { detail: { id: deletion.id } }));
     setError("");
     setBusy(true);
     // DELETE THROUGH THE MOUNTED API — the per-host policy instance can

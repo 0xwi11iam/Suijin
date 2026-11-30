@@ -68,11 +68,11 @@ function createTurn(id: string, text: string, sequence: number): ReducedTurn {
   };
 }
 
-function appendTextSegment(turn: ReducedTurn, type: "assistant" | "reasoning" | "say", text: string) {
+function appendTextSegment(turn: ReducedTurn, type: "assistant" | "reasoning" | "say", text: string, forceNew = false) {
   if (!text) return;
   const segments = turn.segments ??= [];
   const last = segments.at(-1);
-  if (last?.type === type) last.text += text;
+  if (!forceNew && last?.type === type) last.text += text;
   else segments.push({ type, text });
 }
 
@@ -232,9 +232,12 @@ export function reduceTurns(
       case "reasoning-delta": {
         const turn = ensureTurn(event.sequence);
         if (event.text) {
-          if (separateReasoning && turn.reasoningText && !turn.reasoningText.endsWith("\n\n")) turn.reasoningText += "\n\n";
+          const newThought = Boolean(separateReasoning && turn.reasoningText && !turn.reasoningText.endsWith("\n\n"));
+          if (newThought) turn.reasoningText += "\n\n";
           turn.reasoningText += event.text;
-          appendTextSegment(turn, "reasoning", event.text);
+          // a thought after a tool result is a NEW block — merged blocks read as the
+          // model repeating itself (beta test 2026-11-30)
+          appendTextSegment(turn, "reasoning", event.text, newThought);
           separateReasoning = false;
         }
         break;
