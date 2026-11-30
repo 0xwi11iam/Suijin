@@ -1,7 +1,7 @@
 /** Swarms as things (the operator's 2026-11-28 plan): the list, the define dialog, and the
  *  headless detail — every control scoped to one swarm, never machine-wide by accident. */
 import { useState } from "react";
-import { FolderPlus, Layers, Pause, Play, Send, Square, Trash2 } from "lucide-react";
+import { FolderPlus, Layers, Pause, Play, Send, Square, Trash2, Container, ListChecks, ListTodo, Network, Rocket, Server, ShieldAlert, SlidersHorizontal, Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -214,7 +214,7 @@ export function SwarmsPanel({ initialSwarm }: { initialSwarm?: string }) {
   const [openId, setOpenId] = useState<string | undefined>(initialSwarm);
   return (
     <Panel
-      title={<span className="flex items-center gap-2"><Layers className="size-4" />Swarms ({swarms.filter((entry: any) => entry.status !== "legacy").length}){swarms.filter((entry: any) => entry.status === "legacy").length > 0 && <span className="text-muted-foreground"> · archive ({swarms.filter((entry: any) => entry.status === "legacy").length})</span>}</span>}
+      title={<span className="flex items-center gap-2"><Layers className="size-4 text-[#22d3ee]" />Swarms ({swarms.filter((entry: any) => entry.status !== "legacy").length}){swarms.filter((entry: any) => entry.status === "legacy").length > 0 && <span className="text-muted-foreground"> · archive ({swarms.filter((entry: any) => entry.status === "legacy").length})</span>}</span>}
       description="One folder per swarm under the target — definition, journal, inbox, exploits and findings live together. Legacy engagement folders stay in the archive."
       actions={<Button type="button" size="sm" variant="secondary" onClick={() => setDefineOpen(true)}><FolderPlus className="size-3.5" />Define a swarm</Button>}
       flush

@@ -5,7 +5,7 @@
 import { useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
-import { Crosshair, ListPlus, MessageSquare, Pause, Play, Rocket, Square, Target, Trash2 } from "lucide-react";
+import { Crosshair, ListPlus, MessageSquare, Pause, Play, Rocket, Square, Target, Trash2, Container, Layers, ListChecks, ListTodo, Network, Server, ShieldAlert, SlidersHorizontal, Users } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -46,6 +46,7 @@ export function AgentsPanel({ overview }: { overview: OpsOverview }) {
 
   return (
     <Panel
+      icon={Users}
       title="Agents"
       description={agents.length ? `${overview.counts.alive} alive of ${agents.length} on the roster. Finished agents leave it after about five minutes.` : "Every agent the swarm knows: host agents and boxed ones, leader, supervisors and workers."}
       flush
@@ -165,7 +166,7 @@ export function QueuePanel({ overview }: { overview: OpsOverview }) {
 
   return (
     <Panel
-      title="Queue"
+      icon={ListTodo}      title="Queue"
       description="Work waiting for an agent. An open intent anywhere holds the autopilot; a running one is being worked. The controls act on the selected swarm."
       flush
       actions={
@@ -312,7 +313,7 @@ export function SpawnPanel({ overview }: { overview: OpsOverview }) {
       { ok: `${nHost} host and ${nBoxed} boxed agent(s) started in ${swarm}` },
     );
   return (
-    <Panel title="Start agents" description="Bring agents into a swarm by hand — the terminal's swarm spawn. Host agents run as their own processes; boxed agents run in sandboxes.">
+    <Panel icon={Rocket} title="Start agents" description="Bring agents into a swarm by hand — the terminal's swarm spawn. Host agents run as their own processes; boxed agents run in sandboxes.">
       <form className="flex flex-wrap items-end gap-2" onSubmit={(event) => { event.preventDefault(); start(); }} data-spawn-form="">
         <label className="space-y-1 text-xs text-muted-foreground">
           Swarm

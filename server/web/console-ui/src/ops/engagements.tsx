@@ -3,7 +3,7 @@
  */
 import { useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { ArrowLeft, Braces, FolderOpen } from "lucide-react";
+import { ArrowLeft, Braces, FolderOpen, Container, Layers, ListChecks, ListTodo, Network, Rocket, Server, ShieldAlert, SlidersHorizontal, Users } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -283,7 +283,7 @@ function OverviewTab({ detail }: { detail: EngagementDetail }) {
           </Table>
         </Panel>
       </div>
-      <Panel title="Findings" description="Catalogued from this engagement." flush>
+      <Panel icon={ShieldAlert} title="Findings" description="Catalogued from this engagement." flush>
         <Table>
           <TableHeader><TableRow><Th>Severity</Th><Th>Finding</Th><Th>State</Th></TableRow></TableHeader>
           <TableBody>

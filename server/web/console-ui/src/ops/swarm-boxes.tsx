@@ -4,7 +4,7 @@
  */
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Hammer, RefreshCw, ScrollText, Square, Trash2 } from "lucide-react";
+import { Hammer, RefreshCw, ScrollText, Square, Trash2, Container, Layers, ListChecks, ListTodo, Network, Rocket, Server, ShieldAlert, SlidersHorizontal, Users } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -178,6 +178,7 @@ export function BoxesPanel({ overview }: { overview: OpsOverview }) {
   const running = (boxes.sandboxes ?? []).filter((sandbox) => sandbox.running).length;
   return (
     <Panel
+      icon={Container}
       title="Boxes and warm pile"
       description={<>Sandboxes are the disposable containers boxed agents run in; the warm pile is a reserve of them, created and never started.</>}
       actions={<Button type="button" variant="ghost" size="icon-sm" aria-label="Refresh box state" disabled={pending} onClick={() => void run("/api/ops/boxes/refresh", {}, { ok: "Box state refreshed" })}><RefreshCw className="size-4" /></Button>}

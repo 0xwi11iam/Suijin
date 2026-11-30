@@ -625,7 +625,7 @@ function ConsolePageContent({embeddedSessionId,embeddedBackendId,onOpenDockChat,
 
         {snapshot?.focusedFinding && <Disclosure key={snapshot.focusedFinding.id} className="shrink-0 bg-muted/10 px-4 py-3 text-xs" defaultOpen={search.get("intent") === "impact"} summary={<>{snapshot.focusedFinding.title} · {snapshot.focusedFinding.severity}</>} triggerClassName="cursor-pointer font-medium"><div className="max-h-64 space-y-3 overflow-auto pt-3"><p className="whitespace-pre-wrap">{snapshot.focusedFinding.description}</p><div><div className="font-medium">Impact</div>{snapshot.focusedFinding.impactAssessment ? <JsonView value={snapshot.focusedFinding.impactAssessment} className="mt-2" /> : <p className="mt-1 text-muted-foreground">Not assessed yet.</p>}</div><Button size="sm" variant="outline" asChild><Link to={`/fix${controlsQuery}&finding=${encodeURIComponent(snapshot.focusedFinding.id)}`}>Prepare a fix</Link></Button></div></Disclosure>}
 
-        {recoveringSession || workspace.loading ? <ConversationSkeleton /> : snapshot && snapshot.session.kind === "engagement" ? <EngagementWorkspaceHeader session={snapshot} transcript={conversation} details={<EngagementDetailPanel id={snapshot.session.id} embedded />} onPause={() => void workspace.perform(() => controlConsoleSession(snapshot.session.id, "pause"))} onResume={() => void workspace.perform(() => controlConsoleSession(snapshot.session.id, "resume"))} onStop={() => void workspace.perform(() => controlConsoleSession(snapshot.session.id, "cancel"))} onDelete={() => setConfirm({ kind: "delete", id: snapshot.session.id, title: snapshot.title })} />  : <div className="console-enter flex min-h-0 flex-1 flex-col"><HeroFrame permissions={heroPermissions} mode={heroMode} kind={heroKind} busy={workspace.busy} readOnly={readOnlyTeam} onSubmit={startFromHero} onHistory={() => setRailOpen(true)} onNavigate={(to) => void navigate(to)} onSelect={(selection) => { setHeroPermissions(selection.permissions); setHeroMode(selection.mode); setHeroKind(selection.kind); }} bridge={heroBridge} /></div>}
+        {recoveringSession || workspace.loading ? <ConversationSkeleton /> : snapshot && snapshot.session.kind === "engagement" ? <EngagementWorkspaceHeader session={snapshot.session} transcript={conversation} details={<EngagementDetailPanel id={snapshot.session.id} embedded />} onPause={() => void workspace.perform(() => controlConsoleSession(snapshot.session.id, "pause"))} onResume={() => void workspace.perform(() => controlConsoleSession(snapshot.session.id, "resume"))} onStop={() => void workspace.perform(() => controlConsoleSession(snapshot.session.id, "cancel"))} onDelete={() => setConfirm({ kind: "delete", id: snapshot.session.id, title: snapshot.title })} />  : <div className="console-enter flex min-h-0 flex-1 flex-col"><HeroFrame permissions={heroPermissions} mode={heroMode} kind={heroKind} busy={workspace.busy} readOnly={readOnlyTeam} onSubmit={startFromHero} onHistory={() => setRailOpen(true)} onNavigate={(to) => void navigate(to)} onSelect={(selection) => { setHeroPermissions(selection.permissions); setHeroMode(selection.mode); setHeroKind(selection.kind); }} bridge={heroBridge} /></div>}
       </section>;
 
   
@@ -633,7 +633,7 @@ function ConsolePageContent({embeddedSessionId,embeddedBackendId,onOpenDockChat,
  * transcript as a chat — reasoning rows, tool rows, a composer that steers — under one slim
  * strip. The stats dashboard hides behind the Details toggle; Pause/Resume live on the strip. */
 function EngagementWorkspaceHeader({ session, transcript, details, onPause, onResume, onStop, onDelete }: {
-  session: { id: string; title: string; targetLabel?: string; target?: string; status: string; paused?: boolean; kind?: string };
+  session: { id: string; title?: string; targetLabel?: string; target?: string; status?: string; paused?: boolean; kind?: string };
   transcript: React.ReactNode;
   details: React.ReactNode;
   onPause: () => void;
@@ -645,7 +645,7 @@ function EngagementWorkspaceHeader({ session, transcript, details, onPause, onRe
   const paused = Boolean(session.paused);
   // Anything not ended can pause — the roster may lag the status by a second,
   // and the strip must never read dead while an agent hunts (2026-11-29).
-  const live = !["stopped", "done", "deleted", "cancelled"].includes(session.status);
+  const live = !["stopped", "done", "deleted", "cancelled"].includes(session.status || "");
   return <div className="flex min-h-0 flex-1 flex-col">
     <div className="flex shrink-0 items-center gap-3 border-b border-border/60 px-4 py-2">
       <h2 className="min-w-0 truncate text-sm font-medium">{session.title}</h2>

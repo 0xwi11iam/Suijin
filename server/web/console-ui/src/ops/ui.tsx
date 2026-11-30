@@ -10,6 +10,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from "@/components/ui/input";
 import { TableCell, TableHead } from "@/components/ui/table";
 import { cn } from "@/lib/utils";
+import type { LucideIcon } from "lucide-react";
 import { JsonView } from "@/console/json-view";
 
 export type Tone = "emerald" | "amber" | "red" | "sky" | "violet" | "neutral";
@@ -22,16 +23,21 @@ const BADGE: Record<Tone, "success" | "warning" | "danger" | "info" | "accent" |
 };
 
 /** A panel with a quiet header: a title, a line of explanation, its controls on the right. */
-export function Panel({ title, description, actions, children, className, flush }: {
+export function Panel({ title, description, actions, children, className, flush, icon: Icon }: {
   title?: ReactNode; description?: ReactNode; actions?: ReactNode; children: ReactNode; className?: string; flush?: boolean;
+  /** Colored per panel (operator 2026-11-29: everything carries an icon) */
+  icon?: LucideIcon;
 }) {
   return (
     <section data-panel="" className={cn("min-w-0 overflow-hidden rounded-[var(--radius-panel)] border border-border/60 bg-card", className)}>
       {(title || actions) && (
         <header className="flex min-h-11 flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-border/60 px-4 py-2.5">
-          <div className="min-w-0">
+          <div className="flex min-w-0 items-center gap-2.5">
+            {Icon && <Icon aria-hidden="true" className="size-4 shrink-0 text-[#22d3ee]" />}
+            <div className="min-w-0">
             {title && <h2 data-panel-title="" className="truncate text-sm font-medium text-foreground">{title}</h2>}
             {description && <p className="mt-0.5 text-xs leading-5 text-muted-foreground">{description}</p>}
+            </div>
           </div>
           {actions && <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div>}
         </header>

@@ -3,7 +3,7 @@
  * background jobs started from this console process.
  */
 import { useState, type ReactNode } from "react";
-import { Megaphone, Play } from "lucide-react";
+import { Megaphone, Play, Container, Layers, ListChecks, ListTodo, Network, Rocket, Server, ShieldAlert, SlidersHorizontal, Users } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -62,7 +62,7 @@ function Fact({ name, children }: { name: string; children: ReactNode }) {
 export function FleetPanel({ overview }: { overview: OpsOverview }) {
   const fleet = overview.fleet;
   return (
-    <Panel title="Fleet settings" description="What governs every agent at once.">
+    <Panel icon={SlidersHorizontal} title="Fleet settings" description="What governs every agent at once.">
       <dl className="grid grid-cols-[auto_1fr] items-baseline gap-x-6 gap-y-2.5 text-sm">
         <Fact name="Pause flag">
           <span className="inline-flex flex-wrap items-center gap-2">
@@ -103,7 +103,7 @@ export function MeshPanel({ overview }: { overview: OpsOverview }) {
   const meshSlice = chat.slice(safePage * MESH_PAGE_SIZE, safePage * MESH_PAGE_SIZE + MESH_PAGE_SIZE);
   const { run, pending } = useRun();
   return (
-    <Panel title="Mesh" description="The shared channel: which agents are present, what was said on it, and a way to say something yourself." flush>
+    <Panel icon={Network} title="Mesh" description="The shared channel: which agents are present, what was said on it, and a way to say something yourself." flush>
       <div className="flex flex-wrap items-center gap-1.5 border-b border-border/60 px-4 py-2.5 text-xs text-muted-foreground">
         <span className="tabular-nums">{peers.length}</span> present
         {peers.slice(0, 12).map((peer, index) => (
@@ -158,7 +158,7 @@ export function StructuredPanel({ overview }: { overview: OpsOverview }) {
     </span>
   );
   return (
-    <Panel title="Structured teams" description="Leader, supervisors and workers started together for an engagement. A grey member has no heartbeat." flush>
+    <Panel icon={Network} title="Structured teams" description="Leader, supervisors and workers started together for an engagement. A grey member has no heartbeat." flush>
       <Table>
         <TableHeader><TableRow><Th>Engagement</Th><Th>Leader</Th><Th>Supervisors</Th><Th>Workers</Th><Th>Alive</Th><Th>Registered</Th></TableRow></TableHeader>
         <TableBody>
