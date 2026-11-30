@@ -703,7 +703,7 @@ def ops_swarm_mission(body: dict | None = None):
     }
 
 
-def _spawn_agents(swarm: str, mission: str, host: int, boxed: int):
+def _spawn_agents(swarm: str, mission: str, host: int, boxed: int, mode: str = "", permissions: str = "", agent_kind: str = "swarm", brain: dict | None = None):
     """The spawn core (terminal ``swarm spawn`` and the swarm launcher share one path —
     the operator rule: never a second path). Returns (spawned, error) where error is a
     (payload, status) pair to answer with, or None."""
@@ -715,7 +715,10 @@ def _spawn_agents(swarm: str, mission: str, host: int, boxed: int):
         return None, ({"error": "not enough free memory for that many agents", "detail": why}, 409)
     spawned: dict[str, list] = {"host": [], "boxed": []}
     for _ in range(host):
-        identity, pid = lifecycle._spawn_agent(addr[1], mission=mission, swarm=swarm)
+        brain_m = str((brain or {}).get("model") or "").strip()
+        identity, pid = lifecycle._spawn_agent(
+            addr[1], mission=mission, swarm=swarm, model=brain_m,
+            mode=mode, permissions=permissions, agent_kind=agent_kind)
         spawned["host"].append({"id": identity, "pid": pid})
     if boxed:
         from suijin.server.box import hypervisor as hyp
@@ -878,7 +881,12 @@ def ops_swarm_define(body: dict | None = None):
             lifecycle._add_intent(lane, swarm)
         except Exception:  # the swarm db may not exist until an agent registers
             pass
-    spawned, error = _spawn_agents(swarm, title, host, boxed)
+    spawned, error = _spawn_agents(
+        swarm, title, host, boxed,
+        mode=str(definition.get("mode") or body.get("mode") or ""),
+        permissions=str(definition.get("permissions") or body.get("permissions") or ""),
+        agent_kind="swarm",
+        brain=body.get("brain") if isinstance(body.get("brain"), dict) else {})
     if error:
         return JSONResponse({**error[0], "swarm": definition}, status_code=error[1])
     definition = registry.set_status(swarm, "running") or definition

@@ -102,8 +102,65 @@ def _hunt_policy() -> str:
         if f.exists():
             custom = f.read_text(errors="replace").strip()
             if custom:
-                return "\n\nSTANDING HUNT POLICY (operator):\n" + custom[:4000]
-    return builtin
+                return "\n\nSTANDING HUNT POLICY (operator):\n" + custom[:4000] + _mode_doctrine()
+    return builtin + _mode_doctrine()
+
+
+def _mode_doctrine() -> str:
+    """ENGAGEMENT MODE DOCTRINE (operator 2026-11-29: "did the modes really
+    apply? don't do it lazy"). The mode/permissions ride the spawn env
+    (SUIJIN_ENGAGEMENT_MODE / SUIJIN_ENGAGEMENT_PERMISSIONS, set by
+    lifecycle._spawn_agent from the engagement definition) and land here as
+    standing orders — enforcement backs the transport guard for recon."""
+    import os as _os
+
+    mode = _os.environ.get("SUIJIN_ENGAGEMENT_MODE", "").strip().lower()
+    permissions = _os.environ.get("SUIJIN_ENGAGEMENT_PERMISSIONS", "").strip().lower()
+    blocks: list[str] = []
+    if mode == "bbp":
+        blocks.append(
+            "MODE BBP (bug bounty): impact-first. Catalog only findings you would "
+            "actually SUBMIT for money — demonstrate real impact in the expected "
+            "result, state the exact attack scenario, and check the dedupe story "
+            "(a known-duplicate earns nothing). Skip noise: a missing header alone "
+            "is not a finding."
+        )
+    elif mode == "vdp":
+        blocks.append(
+            "MODE VDP: conservative and safety-first. Prefer non-destructive "
+            "verification (safe markers, no data destruction, no load); catalog "
+            "valid findings including the smaller ones a program wants fixed; "
+            "never chain anything that could degrade the service."
+        )
+    elif mode == "pentest":
+        blocks.append(
+            "MODE PENTEST: the uploaded scope document is authoritative — nothing "
+            "outside it, every finding recorded with reproduction steps."
+        )
+    elif mode == "ctf":
+        blocks.append("MODE CTF: hunt the flag; reporting format is secondary.")
+    else:
+        # UNSPECIFIED = CONSERVATIVE (operator 2026-11-29: "more conservative if
+        # the user doesn't specify")
+        blocks.append(
+            "MODE UNSPECIFIED = CONSERVATIVE: treat this as VDP — non-destructive "
+            "verification only, no aggressive chaining, catalog findings at face "
+            "value. Escalate to the operator before anything noisy or state-changing."
+        )
+    if permissions == "recon":
+        blocks.append(
+            "PERMISSIONS RECON: read-only engagement — the transport BLOCKS every "
+            "state-changing request at the socket. Passive/read-only actions only; "
+            "do not attempt workarounds."
+        )
+    elif permissions == "maximum":
+        blocks.append(
+            "PERMISSIONS MAXIMUM: everything except denial-of-service. Judgement "
+            "still applies — document what you touched."
+        )
+    if not blocks:
+        return ""
+    return "\n\nENGAGEMENT MODE (standing orders):\n" + "\n".join("- " + b for b in blocks)
 
 
 def _session_hint() -> str:

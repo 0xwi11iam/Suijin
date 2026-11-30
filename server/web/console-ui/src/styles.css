@@ -190,17 +190,17 @@
   --primary-foreground: #06202b;
   --ring: #0ea5e9;
   /* tinted, not gray: every surface carries the teal hue (Railway lesson) */
-  --background: #101215;
+  --background: #101011;
   --workspace-canvas: #000000;
-  --workspace-panel: rgba(17, 24, 28, 0.86);
+  --workspace-panel: #161719;
   --foreground: #ededee;
-  --card: rgba(17, 24, 28, 0.86);
+  --card: #161719;
   --card-foreground: #ededee;
-  --popover: rgba(20, 28, 33, 0.92);
+  --popover: #202225;
   --popover-foreground: #ededee;
   /* glass: the backdrop blur that turns panels into the Railway dropdown */
   --glass-blur: 14px;
-  --glass-border: rgba(34, 211, 238, 0.05);
+  --glass-border: rgba(255, 255, 255, 0.06);
   --brand-orange: #fd802e;
   --switch-on: var(--brand-orange);
   --switch-thumb-on: #18181b;
@@ -209,15 +209,15 @@
   --primary-hover: #0ea5e9;
   --primary-border: #0ea5e9;
   --primary-text: #06202b;
-  --secondary: rgba(22, 30, 35, 0.90);
+  --secondary: #232529;
   --secondary-foreground: oklch(0.985 0 0);
-  --muted: rgba(24, 30, 34, 0.70);
-  --muted-foreground: #9db4c0;
-  --accent: rgba(34, 211, 238, 0.02);
-  --accent-foreground: #22d3ee;
+  --muted: #232529;
+  --muted-foreground: #a1a1aa;
+  --accent: #2b2b2e;
+  --accent-foreground: #ededee;
   --destructive: oklch(0.704 0.191 22.216);
-  --border: rgba(34, 211, 238, 0.045);
-  --input: rgba(34, 211, 238, 0.07);
+  --border: #ffffff14;
+  --input: #ffffff1f;
   --ring: #0ea5e9;
   --chart-1: var(--brand-orange);
   --chart-2: color-mix(in oklab, var(--chart-1) 80%, var(--foreground));
@@ -590,100 +590,79 @@ button.json-toggle:hover {
   overflow-wrap: anywhere;
 }
 
-/* ═══ THE RAILWAY LAYER (operator 2026-11-29) ═══
-   Glass panels, teal hover lift, hairline borders, colored icons. */
+/* ═══ THE ACCENT LAYER (operator 2026-11-29, second round) ═══
+   Monochrome black surfaces. Colour comes ONLY from icons and from the
+   1px cyan hairline on the things that matter: panels, stats, buttons,
+   the swarm tabs. The pill mockup: black fill, cyan border, round. */
 
-/* glass: every card/panel surface blurs what glows behind it */
+:root {
+  --cyan-hairline: rgba(34, 211, 238, 0.16);
+  --cyan-hairline-strong: rgba(34, 211, 238, 0.38);
+}
+
+/* glass is dead: opaque panels again, but with the cyan hairline */
 .dark [data-panel], .dark [data-stat], .dark [data-overview-card] {
-  backdrop-filter: blur(var(--glass-blur, 14px));
-  -webkit-backdrop-filter: blur(var(--glass-blur, 14px));
-  border-color: var(--glass-border);
-  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(34, 211, 238, 0.022);
+  border: 1px solid var(--cyan-hairline);
+  box-shadow: 0 6px 22px rgba(0, 0, 0, 0.32);
 }
+.dark [data-stat], .dark [data-panel] { transition: border-color 0.25s ease, background-color 0.25s ease; }
+.dark [data-stat]:hover { border-color: var(--cyan-hairline-strong); background-color: #191b1e; }
 
-/* hover: teal breath + lift — rows, cards, buttons */
-.dark [data-panel] { transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.25s ease, box-shadow 0.25s ease, background-color 0.25s ease; }
-.dark [data-stat] { transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.25s ease, background-color 0.25s ease; }
-.dark [data-stat]:hover { transform: translateY(-1px); border-color: rgba(34, 211, 238, 0.16); background-color: rgba(34, 211, 238, 0.022); }
-
-.dark button { transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.25s ease, background-color 0.25s ease, color 0.25s ease; }
-.dark button:hover { transform: translateY(-1px); }
-.dark button:active { transform: translateY(0); }
-
-/* hairline borders on the quiet buttons: 1px teal-tinted, slightly rounder */
-.dark .bg-secondary, .dark [data-slot="button"].bg-secondary {
-  border: 1px solid rgba(34, 211, 238, 0.09);
-  border-radius: calc(var(--radius-control, 8px) + 2px);
+.dark button { transition: border-color 0.25s ease, background-color 0.25s ease, color 0.25s ease; }
+.dark .bg-secondary {
+  border: 1px solid var(--cyan-hairline);
+  border-radius: calc(var(--radius-control, 8px) + 4px);
 }
-.dark .bg-secondary:hover { border-color: rgba(34, 211, 238, 0.18); background-color: rgba(34, 211, 238, 0.06); }
+.dark .bg-secondary:hover { border-color: var(--cyan-hairline-strong); background-color: #26292e; }
 
-/* every icon in the app carries the cyan: muted by default, full on hover of its
-   control; a few stay neutral where colour would lie (destructive rows stay red,
-   aria-current surfaces use the accent itself) */
+/* icons: colour lives here */
 .dark svg.lucide { color: color-mix(in srgb, #22d3ee 45%, var(--muted-foreground)); transition: color 0.25s ease; }
 .dark [aria-current="page"] svg.lucide,
-.dark [data-active="true"] svg.lucide { color: var(--accent-foreground); }
+.dark [data-active="true"] svg.lucide { color: #22d3ee; }
 .dark .text-destructive svg.lucide,
 .dark button.text-destructive svg.lucide { color: inherit; }
 .dark button:hover > svg.lucide,
 .dark [role="button"]:hover svg.lucide,
 .dark a:hover svg.lucide { color: #22d3ee; }
-.dark .text-destructive svg.lucide { color: inherit; }
 
-/* table rows and list rows breathe on hover */
-.dark tbody tr, .dark [data-swarm-row], .dark [data-chat-row] { transition: background-color 0.25s ease; }
-.dark tbody tr:hover, .dark [data-swarm-row]:hover, .dark [data-chat-row]:hover { background-color: rgba(34, 211, 238, 0.02); }
+/* rows breathe */
+.dark tbody tr, .dark [data-swarm-row], .dark [data-chat-row] { transition: background-color 0.2s ease; }
+.dark tbody tr:hover, .dark [data-swarm-row]:hover, .dark [data-chat-row]:hover { background-color: rgba(255, 255, 255, 0.03); }
 
-/* ═══ THE TAB-FOLDER NAV (operator mockup 2026-11-29): tabs that fuse into the
-   panel below — rounded tops, the active tab's floor open, 1px cyan hairline
-   around the whole folder ═══ */
-.swarm-folder { position: relative; margin-top: 34px; }
+/* ═══ THE SWARM TABS (operator annotations: bigger, more spacing; pill mockup:
+   black fill, cyan border, fully rounded) ═══ */
+.swarm-folder { position: relative; margin-top: 0; }
 .swarm-folder-tabs {
-  position: absolute;
-  top: -34px;
-  left: 0;
   display: flex;
-  gap: 6px;
-  z-index: 1;
+  gap: 10px;
+  margin-bottom: 26px;
 }
 .swarm-folder-tab {
-  height: 34px;
-  padding: 0 18px;
+  height: 42px;
+  padding: 0 26px;
   display: inline-flex;
   align-items: center;
-  font-size: 12px;
-  border-radius: 10px 10px 0 0;
-  border: 1px solid var(--glass-border);
-  border-bottom: none;
+  font-size: 14px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.10);
   color: var(--muted-foreground);
-  background: rgba(18, 30, 26, 0.45);
+  background: #0a0a0b;
   cursor: pointer;
-  transition: color 0.12s ease, background-color 0.12s ease;
+  transition: border-color 0.25s ease, color 0.25s ease, background-color 0.25s ease;
 }
-.swarm-folder-tab:hover { color: var(--foreground); background: rgba(34, 211, 238, 0.025); }
+.swarm-folder-tab:hover { color: var(--foreground); border-color: var(--cyan-hairline-strong); }
 .swarm-folder-tab[data-active="true"] {
-  color: var(--primary);
-  background: var(--workspace-panel);
-  border-color: var(--glass-border);
-  /* the active tab's floor dissolves into the panel: cover its bottom border */
-  box-shadow: 0 1px 0 0 color-mix(in srgb, var(--workspace-panel) 100%, transparent);
-  position: relative;
-}
-.swarm-folder-tab[data-active="true"]::after {
-  content: "";
-  position: absolute;
-  left: 0; right: 0; bottom: -1px;
-  height: 2px;
-  background: transparent; /* the folder's own top edge shows through here */
+  color: #22d3ee;
+  border-color: #22d3ee;
+  background: #0a0a0b;
+  box-shadow: 0 0 0 1px rgba(34, 211, 238, 0.12), 0 4px 18px rgba(34, 211, 238, 0.10);
 }
 .swarm-folder-body {
-  border: 1px solid var(--glass-border);
-  border-radius: 0 var(--radius-panel) var(--radius-panel) var(--radius-panel);
-  background: var(--workspace-panel);
-  backdrop-filter: blur(var(--glass-blur, 14px));
-  -webkit-backdrop-filter: blur(var(--glass-blur, 14px));
+  border: 1px solid var(--cyan-hairline);
+  border-radius: var(--radius-panel, 14px);
+  background: #131416;
   box-shadow: 0 8px 28px rgba(0, 0, 0, 0.35);
-  padding: 18px;
+  padding: 22px;
 }
 
 /* SEPARATELY COLORED ICONS (operator 2026-11-29): each rail destination its own hue;

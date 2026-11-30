@@ -20,6 +20,7 @@ import contextlib
 import json
 import time
 from pathlib import Path
+from suijin.server.platform.lib.workspace import base_dir
 
 
 def _dead_file(engagement: str = "_default") -> Path:
@@ -28,7 +29,7 @@ def _dead_file(engagement: str = "_default") -> Path:
     eng = str(engagement or "default")
     if eng in ("default", ""):
         eng = "_default"
-    d = Path(WORKSPACE_DIR).parent / "engagements" / eng
+    d = base_dir() / "engagements" / eng
     d.mkdir(parents=True, exist_ok=True)
     return d / "dead_regions.jsonl"
 

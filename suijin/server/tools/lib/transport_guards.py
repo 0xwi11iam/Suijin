@@ -106,6 +106,17 @@ def guard(url: str, method: str = "GET") -> str | None:
         if patterns and not any(re.match(p, host) for p in patterns):
             return f"BLOCKED: {host} is outside the engagement scope (guardrails.scope_hosts)"
 
+        # RAIL 1.5 — ENGAGEMENT PERMISSIONS (operator 2026-11-29: "did the
+        # modes really apply? … don't tell me you did it in a lazy way"):
+        # permissions=recon is ENFORCED here, at the socket, not just said in
+        # a prompt. Read-only means read-only.
+        if os.environ.get("SUIJIN_ENGAGEMENT_PERMISSIONS", "").lower() == "recon":
+            if method.upper() not in ("GET", "HEAD", "OPTIONS"):
+                return (
+                    f"BLOCKED: {method} on {host} — engagement permissions=recon "
+                    "(read-only); the operator did not authorise state-changing probes"
+                )
+
         # RAIL 2 — destructive methods
         if method.upper() in ("PUT", "DELETE", "PATCH"):
             allows = mutation_allow_patterns()

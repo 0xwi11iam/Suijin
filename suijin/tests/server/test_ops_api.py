@@ -639,7 +639,7 @@ def test_agents_are_spawned_the_way_the_terminal_spawns_them(runtime, monkeypatc
     monkeypatch.setattr(
         lifecycle,
         "_spawn_agent",
-        lambda port, mission="", swarm="": started.append((port, mission, swarm)) or ("agent-1-aa", 4242),
+        lambda port, mission="", swarm="", model="", mode="", permissions="", agent_kind="engagement": started.append((port, mission, swarm)) or ("agent-1-aa", 4242),
     )
     monkeypatch.setattr(lifecycle, "spawn_capacity_check", lambda host, boxed: (True, ""))
     monkeypatch.setattr(

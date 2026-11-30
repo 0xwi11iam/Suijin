@@ -35,12 +35,14 @@ export function DefineSwarmDialog({ open, onOpenChange }: { open: boolean; onOpe
   const [engine, setEngine] = useState<(typeof ENGINES)[number]>("auto");
   const [permissions, setPermissions] = useState<(typeof PERMISSIONS)[number]>("exploitation");
   const [mode, setMode] = useState<(typeof MODES)[number]>("BBP");
+  const [brain, setBrain] = useState<"m1" | "m2" | "m3">("m1");
   const selectClass = "h-8 rounded-lg border border-border bg-background px-2 text-xs";
   const launch = async () => {
     const result = await run<{ ok?: boolean; swarm?: OpsSwarm }>("/api/ops/swarms", {
       target, title, lanes: parseLanes(lanes),
       host: Number(host) || 0, boxed: Number(boxed) || 0,
       engine, permissions, mode,
+      brain: { model: brain },
       start: (Number(host) || 0) + (Number(boxed) || 0) > 0,
     }, { ok: `Swarm defined and launched — folder Targets/${target}/swarms` });
     if (result?.ok) { onOpenChange(false); setTarget(""); setTitle(""); setLanes(""); }
@@ -81,6 +83,12 @@ export function DefineSwarmDialog({ open, onOpenChange }: { open: boolean; onOpe
                 {MODES.map(v => <option key={v} value={v}>{v}</option>)}
               </select></label>
           </div>
+          <label className="block space-y-1"><span className="text-xs text-muted-foreground">Brain — a tier, not a frozen model: repointing m1/m2/m3 in Settings moves this swarm</span>
+            <select className={selectClass} value={brain} onChange={e => setBrain(e.target.value as typeof brain)}>
+              <option value="m1">m1 — leader</option>
+              <option value="m2">m2 — supervisor</option>
+              <option value="m3">m3 — worker</option>
+            </select></label>
           <p className="text-xs text-muted-foreground">Launching starts the coordinator if needed, queues the lanes, then spawns the agents — capacity is checked and refused honestly.</p>
         </div>
         <DialogFooter>

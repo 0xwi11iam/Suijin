@@ -240,6 +240,7 @@ class SwarmAgent:
                 "agent": self._identity,
                 "pid": os.getpid(),
                 "swarm": self._swarm,
+                "kind": os.environ.get("SUIJIN_AGENT_KIND") or "engagement",
             },
         )
 

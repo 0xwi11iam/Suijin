@@ -75,7 +75,10 @@ def _tier_model(tier: str) -> str | None:
         m1 = str(cfg.get("model_1") or "")
         m2 = str(cfg.get("model_2") or m1)
         m3 = str(cfg.get("model_3") or m2)
-        return {"leader": m1, "supervisor": m2, "worker": m3}.get(tier) or None
+        # m1/m2/m3 aliases (operator 2026-11-29: "swarms respect m1 m2 m3 dynamic"):
+        # a swarm whose brain names a tier follows the LIVE config — repoint
+        # model_1 in settings and the swarm moves without touching its definition.
+        return {"leader": m1, "supervisor": m2, "worker": m3, "m1": m1, "m2": m2, "m3": m3}.get(tier) or None
     return None
 
 

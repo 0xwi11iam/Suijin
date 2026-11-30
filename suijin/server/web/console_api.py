@@ -1982,8 +1982,13 @@ def sessions_create(body: dict = Body(default={})):
             # single agent per engagement — no swarms by default.
             # swarm=name: agents register under THIS session's id (the
             # uniquified slug), not a re-slug of the title.
-            rc = run_swarm_hunt(_mission_with_settings(name), host_n=1, boxed_n=0, swarm=name,
-                                model=_qualified_model(str(body.get("model") or _session_engagement_meta(name).get("model") or "")))
+            _meta = _session_engagement_meta(name)
+            rc = run_swarm_hunt(
+                _mission_with_settings(name), host_n=1, boxed_n=0, swarm=name,
+                model=_qualified_model(str(body.get("model") or _meta.get("model") or "")),
+                mode=str(_meta.get("mode") or ""),
+                permissions=str(_meta.get("permissions") or ""),
+                agent_kind="engagement")
             if rc != 0:
                 # run_swarm_hunt refuses in words (capacity, no coordinator) and returns
                 # non-zero — that silence read as "working forever" on the walk
@@ -2629,7 +2634,12 @@ def session_message(session_id: str, body: dict = Body(default={})):
 
                 # ONE AGENT — see the spawn-gate comment in sessions_create
                 stored = _qualified_model(str(_session_engagement_meta(session_id).get("model") or ""))
-                run_swarm_hunt(_mission_with_settings(session_id), host_n=1, boxed_n=0, swarm=session_id, model=stored)
+                _meta = _session_engagement_meta(session_id)
+                run_swarm_hunt(
+                    _mission_with_settings(session_id), host_n=1, boxed_n=0, swarm=session_id, model=stored,
+                    mode=str(_meta.get("mode") or ""),
+                    permissions=str(_meta.get("permissions") or ""),
+                    agent_kind="engagement")
                 _spawn_recorder(session_id)
         _record_mission(session_id, mission)  # first, before any agent writes
         threading.Thread(target=_lazy_hunt, daemon=True, name=f"lazyspawn-{session_id}").start()

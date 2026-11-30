@@ -296,7 +296,15 @@ def run_swarm_intent(text: str, swarm: str = "default", force: bool = False) -> 
 # ── spawn ─────────────────────────────────────────────────────────────
 
 
-def _spawn_agent(port: int, mission: str = "", swarm: str = "", model: str = "") -> tuple[str, int]:
+def _spawn_agent(
+    port: int,
+    mission: str = "",
+    swarm: str = "",
+    model: str = "",
+    mode: str = "",
+    permissions: str = "",
+    agent_kind: str = "engagement",
+) -> tuple[str, int]:
     """Spawn one agent as a background HOST process. Returns (identity, pid).
     mission = the engagement title: worked when the queue runs dry
     (title-following — agents just follow the title, no intents needed)."""
@@ -376,12 +384,32 @@ def _spawn_agent(port: int, mission: str = "", swarm: str = "", model: str = "")
     repo_root = str(Path(__file__).resolve().parents[3])  # …/suijin/server/swarm/lifecycle.py → the repo root
     env["PYTHONPATH"] = repo_root + (os.pathsep + env["PYTHONPATH"] if env.get("PYTHONPATH") else "")
     if model:
-        env["SUIJIN_TIER_MODEL"] = model
-        # AND the tier: without SUIJIN_TIER the worker loop resolves task
-        # "worker" straight from the routing table — deepseek on numes — and
-        # never reads the override (the walk's agent ran the wrong model
-        # with the right env, 2026-11-29)
-        env.setdefault("SUIJIN_TIER", "worker")
+        if str(model).lower() in {"m1", "m2", "m3"}:
+            # TIER DYNAMIC (operator 2026-11-29: "swarms respect m1 m2 m3"):
+            # a swarm whose brain names a tier resolves the CURRENT tier model
+            # live at every call — repointing model_1 in settings moves the
+            # swarm without touching the definition.
+            env["SUIJIN_TIER"] = str(model).lower()
+        else:
+            env["SUIJIN_TIER_MODEL"] = model
+            # AND the tier: without SUIJIN_TIER the worker loop resolves task
+            # "worker" straight from the routing table — deepseek on numes — and
+            # never reads the override (the walk's agent ran the wrong model
+            # with the right env, 2026-11-29)
+            env.setdefault("SUIJIN_TIER", "worker")
+    # ENGAGEMENT SETTINGS RIDE THE ENV (operator 2026-11-29: "did the modes
+    # really apply?"): mode/permissions stop being mission prose and become
+    # enforcement inputs — the transport guard reads permissions, the worker
+    # doctrine reads mode (worker_loop._mode_doctrine).
+    if mode:
+        env["SUIJIN_ENGAGEMENT_MODE"] = str(mode).lower()
+    if permissions:
+        env["SUIJIN_ENGAGEMENT_PERMISSIONS"] = str(permissions).lower()
+    # THE TWO WORLDS (operator 2026-11-29: "swarms and engagements are entirely
+    # separate but share certain things; engagements and chats don't take on
+    # swarm work"): the kind rides the announce and decides what this agent
+    # may claim (coordinator.claim_next_intent).
+    env["SUIJIN_AGENT_KIND"] = agent_kind
 
     proc = subprocess.Popen(
         argv,
@@ -474,6 +502,7 @@ def run_swarm_spawn(args=None) -> int:
                     "count": count,
                     "swarm": swarm_name or "default",
                     "identities": spawned,
+                    "agent_kind": str(getattr(args, "agent_kind", "") or "engagement"),
                 },
             )
             bc.close()
@@ -483,7 +512,15 @@ def run_swarm_spawn(args=None) -> int:
         console.print(f"  [cyan]suijin swarm status[/cyan] to see them")
     elif count == 1:
         # single: spawn as a host process (same as before)
-        identity, pid = _spawn_agent(addr[1], model=str(getattr(args, "model", "") or ""), mission=str(getattr(args, "mission", "") or ""), swarm=swarm_name)
+        identity, pid = _spawn_agent(
+            addr[1],
+            model=str(getattr(args, "model", "") or ""),
+            mission=str(getattr(args, "mission", "") or ""),
+            swarm=swarm_name,
+            mode=str(getattr(args, "mode", "") or ""),
+            permissions=str(getattr(args, "permissions", "") or ""),
+            agent_kind=str(getattr(args, "agent_kind", "") or "engagement"),
+        )
         console.print(f"  [green]✓[/green] {identity} (pid {pid}) → '{swarm_name}' (background)")
     else:
         # multiple: spawn as asyncio tasks in the coordinator's process
@@ -814,7 +851,17 @@ def spawn_capacity_check(host_n: int, boxed_n: int) -> tuple[bool, str]:
     return True, ""
 
 
-def run_swarm_hunt(title: str = "", host_n: int = 0, boxed_n: int = 0, force: bool = False, swarm: str = "", model: str = "") -> int:
+def run_swarm_hunt(
+    title: str = "",
+    host_n: int = 0,
+    boxed_n: int = 0,
+    force: bool = False,
+    swarm: str = "",
+    model: str = "",
+    mode: str = "",
+    permissions: str = "",
+    agent_kind: str = "engagement",
+) -> int:
     """`suijin swarm hunt "<title>"` — start a hunt by TITLE.
 
     The title IS the work (operator design, 2026-11-06): the swarm is
@@ -872,13 +919,13 @@ def run_swarm_hunt(title: str = "", host_n: int = 0, boxed_n: int = 0, force: bo
         import types as _types
 
         r = run_swarm_spawn(
-            _types.SimpleNamespace(tui=False, swarm=swarm_name, count=0, sandbox=boxed_n, mission=title, model=model)
+            _types.SimpleNamespace(tui=False, swarm=swarm_name, count=0, sandbox=boxed_n, mission=title, model=model, mode=mode, permissions=permissions, agent_kind=agent_kind)
         )
         rc = rc or r
     for _ in range(host_n):
         import types as _types
 
-        r = run_swarm_spawn(_types.SimpleNamespace(tui=False, swarm=swarm_name, count=1, sandbox=0, mission=title, model=model))
+        r = run_swarm_spawn(_types.SimpleNamespace(tui=False, swarm=swarm_name, count=1, sandbox=0, mission=title, model=model, mode=mode, permissions=permissions, agent_kind=agent_kind))
         rc = rc or r
     console.print("  [cyan]suijin swarm console[/cyan] to watch · [cyan]suijin swarm say[/cyan] to steer")
     return rc

@@ -31,7 +31,8 @@ CREATE TABLE IF NOT EXISTS agents (
     last_heartbeat REAL,
     current_intent TEXT,
     status TEXT DEFAULT 'active',
-    swarm TEXT DEFAULT 'default'
+    swarm TEXT DEFAULT 'default',
+    kind TEXT DEFAULT ''
 );
 CREATE TABLE IF NOT EXISTS intents (
     id TEXT PRIMARY KEY,
@@ -121,6 +122,10 @@ class SwarmCoordinator:
         Also subscribes to /swarm/status to auto-register agents."""
         self.bus.start()
         self._db = self._open_db()
+        # two-worlds migration (2026-11-29): agents.kind on databases born before it
+        with contextlib.suppress(sqlite3.Error):
+            self._db.execute("ALTER TABLE agents ADD COLUMN kind TEXT DEFAULT ''")
+            self._db.commit()
         self.pool.start()
         self.batcher.start()
 
@@ -215,14 +220,27 @@ class SwarmCoordinator:
         NULL) stay claimable by anyone — that is how work queued before a swarm
         existed still gets picked up."""
         with contextlib.suppress(sqlite3.Error):
-            mine = self._db.execute("SELECT swarm FROM agents WHERE id = ?", (agent_id,)).fetchone()
+            mine = self._db.execute("SELECT swarm, kind FROM agents WHERE id = ?", (agent_id,)).fetchone()
             swarm = str(mine[0] or "default") if mine else "default"
-            row = self._db.execute(
-                "SELECT id, text, engagement, parent_fact FROM intents "
-                "WHERE state = 'open' AND (swarm = '' OR swarm IS NULL OR swarm = ?) "
-                "ORDER BY CASE WHEN swarm = ? THEN 0 ELSE 1 END, created_at LIMIT 1",
-                (swarm, swarm),
-            ).fetchone()
+            kind = str(mine[1] or "engagement").lower() if mine else "engagement"
+            # THE TWO WORLDS (operator 2026-11-29): a swarm agent claims ONLY its
+            # own swarm's lanes — never unswarmed (engagement) work, never another
+            # swarm's. Engagement and chat agents claim their own swarm first and
+            # may fall back to unswarmed intents (the pre-swarm world's work).
+            if kind == "swarm":
+                row = self._db.execute(
+                    "SELECT id, text, engagement, parent_fact FROM intents "
+                    "WHERE state = 'open' AND swarm = ? "
+                    "ORDER BY created_at LIMIT 1",
+                    (swarm,),
+                ).fetchone()
+            else:
+                row = self._db.execute(
+                    "SELECT id, text, engagement, parent_fact FROM intents "
+                    "WHERE state = 'open' AND (swarm = '' OR swarm IS NULL OR swarm = ?) "
+                    "ORDER BY CASE WHEN swarm = ? THEN 0 ELSE 1 END, created_at LIMIT 1",
+                    (swarm, swarm),
+                ).fetchone()
             if not row:
                 return None
             iid, text, engagement, parent_fact = row
@@ -249,19 +267,25 @@ class SwarmCoordinator:
 
     # ── health monitoring ────────────────────────────────────────
 
-    def register_agent(self, agent_id: str, identity: str, swarm: str = "default"):
+    def register_agent(self, agent_id: str, identity: str, swarm: str = "default", kind: str = ""):
         with contextlib.suppress(sqlite3.Error):
             # ON CONFLICT UPDATE (not REPLACE): a replace wipes columns a
             # pre-registration set (swarm, current_intent — structured mode
             # registers the hierarchy before the agents connect).
+            # agents.kind (2026-11-29): swarm | engagement | chat — decides what
+            # this agent may claim (see claim_next_intent). Column added lazily
+            # for databases born before the two-worlds rule.
+            with contextlib.suppress(sqlite3.Error):
+                self._db.execute("ALTER TABLE agents ADD COLUMN kind TEXT DEFAULT ''")
             self._db.execute(
-                "INSERT INTO agents (id, identity, joined_at, last_heartbeat, status, swarm) "
-                "VALUES (?, ?, ?, ?, 'active', ?) "
+                "INSERT INTO agents (id, identity, joined_at, last_heartbeat, status, swarm, kind) "
+                "VALUES (?, ?, ?, ?, 'active', ?, ?) "
                 "ON CONFLICT(id) DO UPDATE SET identity=excluded.identity, "
                 "last_heartbeat=excluded.last_heartbeat, "
                 "status=CASE WHEN agents.status = 'paused' THEN 'paused' ELSE 'active' END, "
-                "swarm=COALESCE(NULLIF(excluded.swarm, ''), agents.swarm)",
-                (agent_id, identity, time.time(), time.time(), swarm),
+                "swarm=COALESCE(NULLIF(excluded.swarm, ''), agents.swarm), "
+                "kind=COALESCE(NULLIF(excluded.kind, ''), agents.kind)",
+                (agent_id, identity, time.time(), time.time(), swarm, str(kind or "")),
             )
             self._db.commit()
         self._agents[agent_id] = {"identity": identity, "last_hb": time.time(), "intent": None}
@@ -689,7 +713,9 @@ class _BusEventListener:
             if event == "agent_joined":
                 agent_id = str(payload.get("agent") or "")
                 identity = agent_id
-                self._coord.register_agent(agent_id, identity, swarm=str(payload.get("swarm") or ""))
+                self._coord.register_agent(
+                    agent_id, identity, swarm=str(payload.get("swarm") or ""),
+                    kind=str(payload.get("kind") or ""))
             elif event == "heartbeat":
                 agent_id = str(payload.get("agent") or "")
                 self._coord.heartbeat(agent_id)
@@ -712,7 +738,9 @@ class _BusEventListener:
                         name=f"agent-{identity}",
                     )
                     t.start()
-                    self._coord.register_agent(identity, identity)
+                    self._coord.register_agent(
+                        identity, identity, swarm=swarm,
+                        kind=str(payload.get("agent_kind") or "engagement"))
 
         elif "/data/query" in topic:
             # THE DATA LAYER over the bus: one aggregator (suijin.server
