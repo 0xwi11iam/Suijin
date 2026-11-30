@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { consoleErrorMessage } from "./provider-error";
-import { ArrowDown, ArrowUp, Box, Monitor, ChevronDown, Plus, FolderSearch, ListChecks, ShieldCheck, Users, Wrench, Play } from "lucide-react";
+import { ArrowDown, ArrowUp, Box, Monitor, Pause, ChevronDown, Plus, FolderSearch, ListChecks, ShieldCheck, Users, Wrench, Play } from "lucide-react";
 import type { ConsoleSessionSnapshot, ConsoleWorker, DesktopConsoleDecisionResponse } from "@0/engine/shared";
 import { SLASH_COMMANDS } from "@0/engine/dist/shared/slash-commands.js";
 import { Tooltip } from "@/components/ui/tooltip";
@@ -39,7 +39,14 @@ import { runFeedback } from "./run-feedback";
 import { TaskProgress } from "./task-progress";
 import type { ConsoleWorkspace } from "./use-console-workspace";
 
-export function Conversation({ detailsControl, emptyState, composerPlaceholder, workspace, worker, onResolve, onSubmit, onStop, resumeCap, sendBehavior, agentsOpen = false, onCloseAgents, onSelectWorker, onOpenDetails, onDrainAgents, onSubmitRoot, onStopRoot }: {
+/** Where the reader left each conversation, this visit. The dock REMOUNTS the chat panel
+ * when the session list changes shape (a self-rename, a status flip) — a fresh scroller
+ * starts at the top, which read as the page "snapping back" mid-run (operator 2026-11-30).
+ * A remount restores the reader's place; only a conversation opened for the first time
+ * this visit starts at its latest. */
+const scrollMemory = new Map<string, number>();
+
+export function Conversation({ detailsControl, emptyState, composerPlaceholder, workspace, worker, onResolve, onSubmit, onStop, resumeCap, sendBehavior, agentsOpen = false, onCloseAgents, onSelectWorker, onOpenDetails, onDrainAgents, onSubmitRoot, onStopRoot, starting, startError }: {
   detailsControl?: ReactNode;
   emptyState?: ReactNode;
   composerPlaceholder?: string;
@@ -57,6 +64,8 @@ export function Conversation({ detailsControl, emptyState, composerPlaceholder, 
   onStop: () => void;
   resumeCap: () => void;
   sendBehavior: SendBehavior;
+  starting?: boolean;
+  startError?: string;
 }) {
   const snapshot = workspace.snapshot;
   const transcriptControls = useTranscriptControls(workspace, onResolve, onSelectWorker);
@@ -83,12 +92,27 @@ export function Conversation({ detailsControl, emptyState, composerPlaceholder, 
     if (current) setVisibleTurn(current.dataset.chatTurn ?? null);
   };
   const conversationKey = snapshot?.session.id ?? "root";
+  // Opening a conversation starts at its latest — and that is the ONLY automatic scroll
+  // (operator 2026-11-30). The dock REMOUNTS the chat panel whenever the session list changes
+  // shape (the self-rename, a status flip), and this effect fired on every remount — the page
+  // "flew" to its bottom mid-run (caught with a scrollTop stack trace). A remount of the
+  // same conversation is not an open: only a key we have not opened this visit scrolls.
   useLayoutEffect(() => {
-    nearBottom.current = true;
     setShowJump(false);
     const node = scroller.current;
-    if (node) { node.scrollTop = node.scrollHeight; updateVisibleTurn(); }
-  }, [conversationKey, turns.length === 0]);
+    if (!node) return;
+    const remembered = scrollMemory.get(conversationKey);
+    if (remembered !== undefined) {
+      // a remount of a conversation the reader is already in: back to where they were
+      node.scrollTop = remembered;
+      nearBottom.current = node.scrollHeight - node.scrollTop - node.clientHeight < 10;
+    } else {
+      // first open this visit: start at the latest — the ONLY automatic scroll there is
+      node.scrollTop = node.scrollHeight;
+      nearBottom.current = true;
+    }
+    updateVisibleTurn();
+  }, [conversationKey]);
   useEffect(() => {
     const node = content.current;
     if (!node) return;
@@ -131,6 +155,7 @@ export function Conversation({ detailsControl, emptyState, composerPlaceholder, 
         const node = scroller.current;
         if (!node) return;
         updateVisibleTurn();
+        scrollMemory.set(conversationKey, node.scrollTop);
         setScrolled(node.scrollTop > 8);
         setMoreBelow(node.scrollHeight - node.scrollTop - node.clientHeight > 8);
         nearBottom.current = node.scrollHeight - node.scrollTop - node.clientHeight < 100;
@@ -138,7 +163,7 @@ export function Conversation({ detailsControl, emptyState, composerPlaceholder, 
       }} aria-label="Conversation">
         <div className="console-conversation-layout">
         <div ref={content} className="min-w-0 space-y-10">
-          <TranscriptTurns turns={turns} turnWorkers={turnWorkers} snapshot={snapshot} canWrite={canWrite} {...transcriptControls} />
+          <TranscriptTurns turns={turns} turnWorkers={turnWorkers} snapshot={snapshot} canWrite={canWrite} starting={starting} startError={startError} {...transcriptControls} />
           {snapshot.lastOutcome?.outputCap && !worker && <div role="status" className="rounded-[var(--radius-panel)] border border-amber-500/40 bg-amber-500/5 p-4 text-sm"><div className="font-medium">Suijin hit its output limit</div><Button className="mt-3" size="sm" disabled={workspace.busy || active || !canWrite} onClick={resumeCap}>Keep going</Button></div>}
           <QueuedMessages inline workspace={rootWorkspace} snapshot={snapshot} />
           {snapshot.pendingDecisions.map((decision) => <div key={decision.id} className="space-y-2"><ApprovalPanel decision={decision} busy={workspace.busy || !canWrite} onResolve={(response) => onResolve(decision.id, response)} /></div>)}
@@ -287,7 +312,12 @@ export function Composer({ onOpenAgents, detailsControl, placeholder, workspace:
         <textarea style={textareaStyle} autoFocus rows={1} autoComplete="off" data-1p-ignore data-lpignore="true" ref={textarea} aria-autocomplete="list" aria-controls={integrations.open ? integrations.textareaProps["aria-controls"] : commandsOpen ? "composer-command-list" : undefined} aria-expanded={commandsOpen || integrations.open} aria-activedescendant={integrations.open ? integrations.textareaProps["aria-activedescendant"] : commandsOpen && commands.length ? `composer-command-${commandIndex}` : undefined} aria-label={worker ? `Message ${worker.name}` : "Message Suijin"} className="block min-h-9 max-h-60 w-full resize-none bg-transparent px-1 py-1 text-sm leading-6 outline-none placeholder:text-muted-foreground" value={workspace.draft} disabled={closed || readOnlyTeam} placeholder={closed ? "This conversation is closed." : worker ? "Message agent…" : active ? "Add a message…" : placeholder ?? "Message Suijin…"} onSelect={(event) => setCaret(event.currentTarget.selectionStart)} onFocus={() => setComposerFocused(true)} onBlur={() => { setComposerFocused(false); workspace.dismissQueuedShortcut(); }} onChange={(event) => { workspace.dismissQueuedShortcut(); setCaret(event.target.selectionStart); workspace.setDraft(event.target.value); }} onCompositionStart={() => { composing.current = true; }} onCompositionEnd={() => { composing.current = false; }} onKeyDown={(event) => { if (composing.current || event.nativeEvent.isComposing || event.keyCode === 229) return; if (integrations.onKeyDown(event)) return; if (commandsOpen) { if (event.key === "Escape") { event.preventDefault(); setCommandsDismissed(true); return; } if (commands.length && (event.key === "ArrowDown" || event.key === "ArrowUp")) { event.preventDefault(); setCommandIndex((index) => (index + (event.key === "ArrowDown" ? 1 : -1) + commands.length) % commands.length); return; } if (commands.length && (event.key === "Tab" || (event.key === "Enter" && !event.shiftKey))) { event.preventDefault(); selectCommand(commands[commandIndex]!.name); return; } } if (event.key === "Enter" && !event.shiftKey && !composing.current && !event.nativeEvent.isComposing && event.keyCode !== 229) { event.preventDefault(); if (canSend) onSubmit(); } }} onPaste={attachmentUI.onPaste} />
         <div className="flex flex-wrap items-center gap-1"><div className="ml-auto flex flex-wrap items-center justify-end gap-1">{detailsControl}{!worker && <DropdownMenu onOpenChange={open => { if (open) modelCatalog.refreshIfStale(); }}><Tooltip content={localRelay ? "Choose a model from local accounts" : "Choose model"}><DropdownMenu.Trigger aria-label="Choose model and thinking effort" disabled={active || workspace.busy || closed || !canWrite} ><Button type="button" variant="ghost" size="sm" className="max-w-44 gap-2 px-2 text-xs text-muted-foreground sm:max-w-64">{snapshot.runtime?.providerId && <ModelIcon modelId={snapshot.runtime.model} providerId={snapshot.runtime.providerId} className="size-4 shrink-0" />}<span className="truncate">{snapshot.runtime?.model || "Model"}</span>{snapshot.runtime?.providerId === "openrouter" && <span title="Via OpenRouter" className="inline-flex"><ProviderIcon providerId="openrouter" className="size-3 shrink-0" /><span className="sr-only">via OpenRouter</span></span>}{snapshot.runtime?.reasoning && snapshot.runtime.reasoning.options.length > 1 && <span className="shrink-0 text-muted-foreground/75">· {REASONING_LABELS[snapshot.runtime.reasoning.effort] ?? snapshot.runtime.reasoning.effort}</span>}<ChevronDown className="size-3 shrink-0" /></Button></DropdownMenu.Trigger></Tooltip><DropdownMenu.Content side="top" align="end" sideOffset={10} collisionPadding={12} className="console-model-picker ui-menu-surface flex w-[min(400px,calc(100vw-24px))] min-w-0 flex-col overflow-hidden font-sans"><ReasoningPicker inline workspace={workspace} sessionId={snapshot.session.id} reasoning={snapshot.runtime?.reasoning} disabled={active || workspace.busy || closed || !canWrite} /><AccessProgramPicker workspace={workspace} sessionId={snapshot.session.id} runtime={snapshot.runtime} disabled={active || workspace.busy || closed || !canWrite} /><ModelCatalog models={catalogModels} selected={snapshot.runtime ?? undefined} onSelect={model => void workspace.perform(() => configureChatRuntime(chatApi, snapshot.session.id, { providerId: model.provider, model: model.id }, snapshot.runtime))} pending={modelCatalog.isLoading} error={modelCatalog.error ? consoleErrorMessage(modelCatalog.error instanceof Error ? modelCatalog.error.message : "Could not load models") : undefined} diagnostics={modelDiagnostics} emptyMessage={localRelay ? "Connect ChatGPT locally to use models on this host." : "No models available. Manage connections below."} footer={<>
           <DropdownMenu.Item icon={<Wrench className="size-4 shrink-0" />} className="ui-menu-item" onClick={() => {if(localRelay)window.location.assign(backendRouteHref("local","/models"));else navigate(`/models?session=${snapshot.session.id}&return=${encodeURIComponent(`/chats/${snapshot.session.id}`)}`);}}>Manage models</DropdownMenu.Item>
-        </>} /></DropdownMenu.Content></DropdownMenu>}<span hidden={workspace.draft.length < 30000} className={`text-xs ${workspace.draft.length > 32000 ? "text-destructive" : "text-muted-foreground"}`}>{workspace.draft.length.toLocaleString()} / 32,000</span>{snapshot.queuedMessages.length > 0 && !worker && <QueuedMessages workspace={workspace} snapshot={snapshot} />}<Tooltip content={showStop ? submitAction : `${submitAction}. Shift+Enter for a new line.`} shortcut={showStop || commandsOpen || integrations.open ? undefined : "Enter"}><Button variant="ghost" size="icon-sm" className="text-foreground hover:text-foreground" aria-label={showResume ? "Resume agents" : showStop ? stopping ? "Stopping response" : "Pause agents" : workspace.busy ? "Sending message" : "Send message"} aria-busy={workspace.busy || stopping} disabled={showResume || showStop ? workspace.busy || stopping || !canWrite : !canSend} onClick={showResume ? resume : showStop ? onStop : onSubmit}>{workspace.busy || stopping ? <LoadingDots className="scale-75" /> : showResume ? <Play className="size-4" /> : showStop ? <ActivityMark compact /> : <ArrowUp className="size-4" />}</Button></Tooltip></div></div>
+        </>} /></DropdownMenu.Content></DropdownMenu>}<span hidden={workspace.draft.length < 30000} className={`text-xs ${workspace.draft.length > 32000 ? "text-destructive" : "text-muted-foreground"}`}>{workspace.draft.length.toLocaleString()} / 32,000</span>{snapshot.queuedMessages.length > 0 && !worker && <QueuedMessages workspace={workspace} snapshot={snapshot} />}{/* TWO BUTTONS, NEVER MORPHING (operator 2026-11-30): the arrow ALWAYS sends — typed
+       while the agent works, the message queues and is read next turn. Pause/Resume is its
+       own outline button beside it, present only while the agent is live. White lines,
+       no fill, no cyan. */}
+      {(showResume || showStop) && <Tooltip content={showResume ? "Resume agents" : stopping ? "Stopping…" : "Pause agents"}><Button variant="ghost" size="icon-sm" className="text-foreground hover:text-foreground" aria-label={showResume ? "Resume agents" : "Pause agents"} aria-busy={stopping} disabled={workspace.busy || stopping || !canWrite} onClick={showResume ? resume : onStop}>{stopping ? <LoadingDots className="scale-75" /> : showResume ? <Play className="size-4" /> : <Pause className="size-4" />}</Button></Tooltip>}
+      <Tooltip content={`Send message. Shift+Enter for a new line.`} shortcut={commandsOpen || integrations.open ? undefined : "Enter"}><Button variant="ghost" size="icon-sm" className="text-foreground hover:text-foreground" aria-label={workspace.busy ? "Sending message" : "Send message"} aria-busy={workspace.busy} disabled={!canSend} onClick={onSubmit}>{workspace.busy ? <LoadingDots className="scale-75" /> : <ArrowUp className="size-4" />}</Button></Tooltip></div></div>
       </div>
       </div>
       {queuedShortcut && <p role="status" className="mt-2 px-1 text-xs text-muted-foreground">Message queued. Current work and agents will continue; your message will send after this response.</p>}

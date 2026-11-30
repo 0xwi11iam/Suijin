@@ -910,6 +910,13 @@ def run_swarm_hunt(
     BASE slug while the console read the -2 session — the session looked
     idle forever, no stop button, no steering.
     CLI twin of the TUI new-hunt flow."""
+    # A FRESH SPAWN IS AN ORDER TO RUN (operator 2026-11-30, "random pausing"): a stale
+    # fleet pause flag from an earlier session froze every engagement at its first turn
+    # for an hour and a half. Spawning clears it; Stop writes it, Start clears it.
+    with contextlib.suppress(OSError):
+        from suijin.server.mesh.bus import bus_port_file
+
+        bus_port_file().parent.joinpath("pause-swarm").unlink(missing_ok=True)
     """`suijin swarm hunt "<title>"` — start a hunt by TITLE.
 
     The title IS the work (operator design, 2026-11-06): the swarm is

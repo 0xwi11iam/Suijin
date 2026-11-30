@@ -9,7 +9,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { createPortal } from "react-dom";
 import { useSidebarHistory } from "@/components/sidebar-history";
 import { openAppSearch } from "@/components/command-palette";
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement, type ReactNode, cloneElement } from "react";
 import { Link, useNavigate, useParams, useSearchParams, type NavigateFunction, type NavigateOptions, type To } from "react-router-dom";
 import { useQuery, useQueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { findCommand, SLASH_COMMANDS } from "@0/engine/dist/shared/slash-commands.js";
@@ -636,7 +636,7 @@ function ConsolePageContent({embeddedSessionId,embeddedBackendId,onOpenDockChat,
 
         {snapshot?.focusedFinding && <Disclosure key={snapshot.focusedFinding.id} className="shrink-0 bg-muted/10 px-4 py-3 text-xs" defaultOpen={search.get("intent") === "impact"} summary={<>{snapshot.focusedFinding.title} · {snapshot.focusedFinding.severity}</>} triggerClassName="cursor-pointer font-medium"><div className="max-h-64 space-y-3 overflow-auto pt-3"><p className="whitespace-pre-wrap">{snapshot.focusedFinding.description}</p><div><div className="font-medium">Impact</div>{snapshot.focusedFinding.impactAssessment ? <JsonView value={snapshot.focusedFinding.impactAssessment} className="mt-2" /> : <p className="mt-1 text-muted-foreground">Not assessed yet.</p>}</div><Button size="sm" variant="outline" asChild><Link to={`/fix${controlsQuery}&finding=${encodeURIComponent(snapshot.focusedFinding.id)}`}>Prepare a fix</Link></Button></div></Disclosure>}
 
-        {recoveringSession || workspace.loading ? <ConversationSkeleton /> : !snapshot && sessionId ? <ConversationSkeleton /> : snapshot && snapshot.session.kind === "engagement" ? <EngagementWorkspaceHeader session={snapshot.session} agentActive={snapshot.events.some((e) => /assistant|tool|reasoning|phase/.test(e.type))} showDetails={search.get("view") === "details"} onToggleDetails={() => navigate(`${location.pathname}?${search.get("view") === "details" ? "" : "view=details"}`, { replace: true })} transcript={conversation} details={<EngagementDetailPanel id={snapshot.session.id} embedded />} onPause={() => void workspace.perform(() => controlConsoleSession(snapshot.session.id, "pause"))} onResume={() => void workspace.perform(() => controlConsoleSession(snapshot.session.id, "resume"))} onStop={() => void workspace.perform(() => controlConsoleSession(snapshot.session.id, "cancel"))} onDelete={() => setConfirm({ kind: "delete", id: snapshot.session.id, title: snapshot.title })} /> : snapshot ? workerId && !worker ? <div className="grid flex-1 place-items-center p-8 text-center"><div><h2 className="text-base font-medium">This sub-agent has ended</h2><Button className="mt-4" variant="outline" onClick={() => navigate(`/chats/${snapshot.session.id}`)}>Back</Button></div></div> : conversation : <div className="console-enter flex min-h-0 flex-1 flex-col"><HeroFrame permissions={heroPermissions} mode={heroMode} kind={heroKind} busy={workspace.busy} readOnly={readOnlyTeam} onSubmit={startFromHero} onHistory={() => setRailOpen(true)} onNavigate={(to) => void navigate(to)} onSelect={(selection) => { setHeroPermissions(selection.permissions); setHeroMode(selection.mode); setHeroKind(selection.kind); }} bridge={heroBridge} /></div>}
+        {recoveringSession || workspace.loading ? <ConversationSkeleton /> : !snapshot && sessionId ? <ConversationSkeleton /> : snapshot && snapshot.session.kind === "engagement" ? <EngagementWorkspaceHeader session={snapshot.session} agentActive={snapshot.events.some((e) => /assistant|tool|reasoning/.test(e.type))} showDetails={search.get("view") === "details"} onToggleDetails={() => navigate(`${location.pathname}?${search.get("view") === "details" ? "" : "view=details"}`, { replace: true })} transcript={conversation} details={<EngagementDetailPanel id={snapshot.session.id} embedded />} onPause={() => void workspace.perform(() => controlConsoleSession(snapshot.session.id, "pause"))} onResume={() => void workspace.perform(() => controlConsoleSession(snapshot.session.id, "resume"))} onStop={() => void workspace.perform(() => controlConsoleSession(snapshot.session.id, "cancel"))} onDelete={() => setConfirm({ kind: "delete", id: snapshot.session.id, title: snapshot.title })} /> : snapshot ? workerId && !worker ? <div className="grid flex-1 place-items-center p-8 text-center"><div><h2 className="text-base font-medium">This sub-agent has ended</h2><Button className="mt-4" variant="outline" onClick={() => navigate(`/chats/${snapshot.session.id}`)}>Back</Button></div></div> : conversation : <div className="console-enter flex min-h-0 flex-1 flex-col"><HeroFrame permissions={heroPermissions} mode={heroMode} kind={heroKind} busy={workspace.busy} readOnly={readOnlyTeam} onSubmit={startFromHero} onHistory={() => setRailOpen(true)} onNavigate={(to) => void navigate(to)} onSelect={(selection) => { setHeroPermissions(selection.permissions); setHeroMode(selection.mode); setHeroKind(selection.kind); }} bridge={heroBridge} /></div>}
       </section>;
 
   
@@ -669,10 +669,10 @@ function EngagementWorkspaceHeader({ session, agentActive, showDetails, onToggle
   // THE STRIP IS GONE (operator 2026-11-30, "delete the Google VRP strip with details,
   // just delete it"): no title row, no badges, no Details toggle — the engagement page is
   // the transcript, exactly like a chat. Starting keeps the air alive.
-  return <div className="flex min-h-0 flex-1 flex-col">
-    {transcript}
-    {!showDetails && starting && <StartingRow />}
-  </div>;
+  // THE BOTTOM BAR IS GONE (operator 2026-11-30): Starting lives in the transcript,
+  // where the response comes — passed down to TranscriptTurns.
+  // starting rides into the transcript through the element (it is built once by the page)
+  return <>{starting ? cloneElement(transcript as ReactElement<{ starting?: boolean }>, { starting }) : transcript}</>;
 }
 
 /** The spawn takes seconds and the journal is quiet until the agent's first record —

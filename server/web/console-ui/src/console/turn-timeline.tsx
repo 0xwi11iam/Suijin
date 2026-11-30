@@ -1,6 +1,4 @@
 import { memo, Fragment, useEffect, useState } from "react";
-import { REASONING_CHARS_PER_SECOND, REPLY_CHARS_PER_SECOND } from "./typewriter";
-import { useTypewriter } from "./use-typewriter";
 import { Markdown } from "./markdown";
 import { ToolActivity } from "./tool-activity";
 import { InlineImage, transcriptToolImages } from "./inline-image";
@@ -8,20 +6,11 @@ import { ActivityMark } from "./loading-state";
 import type { ReducedTurn } from "./transcript";
 
 function TurnWorkStatus({ turn, paused }: { turn: ReducedTurn; paused?: boolean }) {
-  const [now, setNow] = useState(Date.now());
-  // 100 ms tick: the elapsed time reads to one decimal ("Thinking · 3.4s", operator 2026-11-29)
-  useEffect(() => { if (!turn.isWorking) return; const timer = setInterval(() => setNow(Date.now()), 100); return () => clearInterval(timer); }, [turn.isWorking]);
-  // The status row lives only while the turn is live (operator 2026-11-28: finished turns
-  // showed a bare "Worked" line with a rule under it — noise). Done is silence.
-  if (!turn.isWorking) return null;
-  const start = Date.parse(turn.startedAt ?? "");
-  const end = turn.isWorking ? now : Date.parse(turn.endedAt ?? "");
-  const elapsed = Number.isFinite(start) && Number.isFinite(end) ? Math.max(0, (end - start) / 1000) : undefined;
-  const duration = elapsed === undefined ? ""
-    : elapsed >= 60 ? ` for ${Math.floor(elapsed / 60)}m ${(elapsed % 60).toFixed(1)}s`
-    : ` for ${elapsed.toFixed(1)}s`;
-  const label = turn.isWorking ? turn.toolCalls.length || turn.assistantText ? "Working" : "Thinking" : turn.stopReason === "cancelled" || turn.error ? "Stopped" : "Worked";
-  return <div data-turn-work-status className="flex items-center gap-2 border-b border-border/60 pb-2 text-xs text-muted-foreground">{turn.isWorking && <ActivityMark compact />}<span className={turn.isWorking ? "console-working-label" : undefined}>{label}{duration}</span></div>;
+  // THE WORKING ROW IS GONE (operator 2026-11-30: "NO need to show working for 27.2s") —
+  // the Thinking rows carry the elapsed time. The ONLY thing this row says is a hold:
+  // a paused agent must never look like it is working, nor like it died.
+  if (!turn.isWorking || !paused) return null;
+  return <div data-turn-work-status className="flex items-center gap-2 border-b border-border/60 pb-2 text-xs text-muted-foreground"><span>Paused — holding until you resume</span></div>;
 }
 
 /** Cheap content signature — polls rebuild turn OBJECTS every ~2s; without
@@ -37,16 +26,15 @@ function turnSignature(turn: ReducedTurn, streaming: boolean): string {
   ]);
 }
 
-/** A reply that arrived whole still types out when it is fresh (see useTypewriter). */
+// THE TYPEWRITER IS DELETED (operator 2026-11-30: "every time I see something it tries to
+// typewriter out again — that's not necessary"). Text renders whole, the instant it arrives.
 function AssistantText({ turnId, text, live }: { turnId: string; text: string; live: boolean }) {
-  const shown = useTypewriter(text, { turnId, live, charsPerSecond: REPLY_CHARS_PER_SECOND });
-  return <Markdown text={shown} streaming={live || shown.length < text.length} />;
+  return <Markdown text={text} streaming={live} />;
 }
 
-/** The model's thinking, typed as it arrives. */
-function ReasoningText({ turnId, text, live }: { turnId: string; text: string; live: boolean }) {
-  const shown = useTypewriter(text, { turnId, live, charsPerSecond: REASONING_CHARS_PER_SECOND });
-  return <ToolActivity calls={[]} reasoning={shown} working={live} />;
+/** The model's thinking, whole. */
+function ReasoningText({ turnId, text, live, startedAt }: { turnId: string; text: string; live: boolean; startedAt?: string }) {
+  return <ToolActivity calls={[]} reasoning={text} working={live} startedAt={startedAt} />;
 }
 
 /** Render each tool batch beside the commentary that introduced it. */
@@ -67,12 +55,12 @@ export const TurnTimeline = memo(function TurnTimeline({ turn, streaming, paused
       /* STABLE KEYS for the state-bearing tool row (operator 2026-11-30: an open
          tool row "snaps shut"): index keys re-segment on every arriving event,
          React remounts the row, and its open state resets. Identity = the calls
-         inside it. Text segments keep index keys — the typewriter manages its own
+         inside it. Text segments keep index keys (stable while the turn lives). own
          restarts and must not be remounted per token. */
       const segmentKey = segment.type === "tools" ? `tools-${segment.toolIds.join(",")}` : String(index);
       if (segment.type === "say") return <div key={segmentKey} data-say-line className="text-sm leading-6 text-foreground/90 [&_p]:whitespace-pre-wrap"><Markdown text={segment.text} /></div>;
       if (segment.type === "assistant") return <AssistantText key={segmentKey} turnId={turn.id} text={segment.text} live={streaming && index === segments.length - 1} />;
-      if (segment.type === "reasoning") return <ReasoningText key={segmentKey} turnId={turn.id} text={segment.text} live={streaming && index === segments.length - 1} />;
+      if (segment.type === "reasoning") return <ReasoningText key={segmentKey} turnId={turn.id} text={segment.text} live={streaming && index === segments.length - 1} startedAt={turn.startedAt} />;
       const calls = segment.toolIds.flatMap(id => { const call = callsById.get(id); return call ? [call] : []; });
       return <Fragment key={segmentKey}>
         <ToolActivity calls={calls} showLatest={index === latestToolIndex} working={turn.isWorking && index === latestToolIndex} />

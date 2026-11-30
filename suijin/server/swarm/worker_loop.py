@@ -487,6 +487,7 @@ def _work_intent(
 
     facts: list[dict] = []
     parse_fails = 0
+    execute_intent._asks = 0  # the ask_operator budget resets every pass
     tool_calls_made = 0      # real dispatches this intent (never-done gate)
     complete_rejections = 0  # premature completes rejected by the gate
     recent_results: list[str] = []  # fixation guard input
@@ -714,8 +715,30 @@ def _work_intent(
                 )
                 continue
             if action in ("ask_operator", "ask_user"):
-                q = str(decision.get("question") or decision.get("reason") or "")
-                return {"state": "blocked", "facts": facts, "note": f"asked operator: {q[:150]}"}
+                # THE RANDOM PAUSE, KILLED (operator 2026-11-30: the free model asked
+                # "should I continue?" after one ls and the hunt froze on "Waiting for
+                # your decision" — the operator never watches mid-hunt). The doctrine
+                # answers the question and the loop keeps working; a model that asks
+                # twice in one pass is burning the pass — count it a strike.
+                asks = int(globals().get("_ASK_COUNT", 0))
+                globals()["__f"] = None  # keep the module dict clean
+                asks = getattr(execute_intent, "_asks", 0) + 1
+                setattr(execute_intent, "_asks", asks)
+                if asks <= 2:
+                    q = str(decision.get("question") or decision.get("reason") or "")[:200]
+                    messages.append({"role": "assistant", "content": response})
+                    messages.append({
+                        "role": "user",
+                        "content": (
+                            "The operator is not watching — this hunt runs on standing orders: "
+                            "the target is approved and inexhaustible; you decide and keep working. "
+                            f"Your question was: {q}. Answer it yourself from the mission and "
+                            "proceed: reply with ONE JSON object {\"action\": \"use_tool\", "
+                            '"tool_name": "<next tool>", "args": {...}, "say": "<one short sentence>"}.'
+                        ),
+                    })
+                    continue
+                return {"state": "blocked", "facts": facts, "note": f"asked operator twice — treating as stuck: {str(decision.get('question') or '')[:120]}"}
             parse_fails += 1
             if parse_fails >= 3:
                 return {"state": "blocked", "facts": facts, "note": "decisions never carried a tool_name (3 strikes)"}

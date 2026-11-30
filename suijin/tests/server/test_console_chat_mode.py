@@ -256,9 +256,14 @@ def test_the_snapshot_rebuilds_the_conversation_including_the_reasoning(isolated
     messages = console_api.session_snapshot(slug)["snapshot"]["messages"]
     assert messages[0]["role"] == "user" and messages[0]["content"][0]["text"] == "are you healthy?"
     assert {"type": "reasoning", "text": "look it up"} in messages[1]["content"]
-    tool_use, tool_result = messages[3]["content"][0], messages[4]["content"][0]
-    assert tool_use["type"] == "tool_use" and tool_use["name"] == "suijin_doctor" and tool_use["input"] == {}
-    assert tool_result["type"] == "tool_result" and tool_result["tool_use_id"] == tool_use["id"]
+    # the tool step's reply is the SAY — it travels as the say event, never as a plain
+    # text message here too (double vision, operator 2026-11-30). Find the tool pair by type.
+    blocks = [block for message in messages for block in message["content"]]
+    tool_use = next(block for block in blocks if block["type"] == "tool_use")
+    tool_result = next(block for block in blocks if block["type"] == "tool_result")
+    assert tool_use["name"] == "suijin_doctor" and tool_use["input"] == {}
+    assert tool_result["tool_use_id"] == tool_use["id"]
+    assert "Checking…" not in [block.get("text") for block in blocks]  # said once, as the event
     assert messages[-1]["content"] == [{"type": "text", "text": "All good."}]
 
 

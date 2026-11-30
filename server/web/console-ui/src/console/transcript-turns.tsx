@@ -1,13 +1,12 @@
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { ShieldCheck } from "lucide-react";
+import { Loader2, ShieldCheck } from "lucide-react";
 import type { ConsoleSessionSnapshot, ConsoleWorker, DesktopConsoleDecisionResponse } from "@0/engine/shared";
 import { Button } from "@/components/ui/button";
 import { recoveredProviderError } from "./connection-recovery";
 import { consoleErrorMessage, needsProviderSignIn, needsModelSourceReconnect } from "./provider-error";
 import { Markdown } from "./markdown";
 import { TurnTimeline } from "./turn-timeline";
-import { markTranscriptMount, markTurnWorking } from "./typewriter";
 import { InlineImage } from "./inline-image";
 import { ApprovalPanel } from "./approvals";
 import { ActivityRow } from "./activity-row";
@@ -34,7 +33,22 @@ export function useTranscriptControls(workspace: TranscriptWorkspace, onResolve:
   return { workspace: controls, onResolve: resolveDecision, onSelectWorker: selectWorker };
 }
 
-export const TranscriptTurns = memo(function TranscriptTurns({ turns, turnWorkers, snapshot, canWrite, workspace, onResolve, onSelectWorker }: {
+/** The spawn takes seconds and the journal is quiet until the agent's first record —
+ * this row keeps the place where the response comes alive, elapsed to one decimal like
+ * Thinking. After 20s it says what it is still waiting on — never a frozen 0s. */
+function StartingRow() {
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => { const id = window.setInterval(() => setNow(Date.now()), 100); return () => window.clearInterval(id); }, []);
+  const started = useRef(Date.now());
+  const elapsed = Math.max(0, (now - started.current) / 1000);
+  return <div data-starting-row className="flex items-center gap-2 py-3 text-sm text-muted-foreground">
+    <Loader2 aria-hidden="true" className="size-3.5 animate-spin" />
+    <span>{elapsed < 20 ? "Starting" : "Still starting — waiting on the agent's first record"}</span>
+    <span className="tabular-nums">{elapsed.toFixed(1)}s</span>
+  </div>;
+}
+
+export const TranscriptTurns = memo(function TranscriptTurns({ turns, turnWorkers, snapshot, canWrite, workspace, onResolve, onSelectWorker, starting, startError }: {
   turns: ReducedTurn[];
   turnWorkers: Map<string, ConsoleWorker[]>;
   snapshot: ConsoleSessionSnapshot;
@@ -42,12 +56,22 @@ export const TranscriptTurns = memo(function TranscriptTurns({ turns, turnWorker
   workspace: TranscriptWorkspace;
   onResolve: (decisionId: string, response: DesktopConsoleDecisionResponse) => void;
   onSelectWorker: (id: string | null) => void;
+  /** Engagement fresh and nothing from the agent yet: the Starting row sits WHERE THE
+   * RESPONSE COMES (operator 2026-11-30) — from the instant the prompt renders, while
+   * the session still reads "idle" because no agent has registered yet. Never gated on
+   * status === "working": that is false exactly during the seconds that matter. */
+  starting?: boolean;
+  /** The spawn's own failure words, when it failed — the same spot, in red. */
+  startError?: string;
 }) {
   const active = ["working", "waiting", "cancelling"].includes(snapshot.session.status);
   // What comes with this transcript (on mount, or on switching chats) is history: shown, never typed.
-  useEffect(() => { markTranscriptMount(); }, [snapshot.session.id]);
-  return <>{turns.length ? turns.map((turn) => { if (turn.isWorking) markTurnWorking(turn.id); return <article data-chat-turn={turn.id} id={`chat-${turn.id}`} key={turn.id} className="scroll-mt-6 space-y-5">
-            {(turn.user.text || turn.user.attachments?.length) && <div className="ml-auto min-w-0 max-w-[92%] console-message-surface console-user-message px-4 py-3 text-sm break-words [&_p]:whitespace-pre-wrap">{turn.user.author && <p className="mb-1 text-xs text-muted-foreground">{turn.user.author.displayName}</p>}<Markdown text={turn.user.text} />{turn.user.attachments?.filter(item => item.kind === "image").map((item, index) => <InlineImage key={index} src={item.value} alt={item.name || "Attached image"} />)}</div>}
+  return <>{turns.length ? turns.map((turn) => { return <article data-chat-turn={turn.id} id={`chat-${turn.id}`} key={turn.id} className="scroll-mt-6 space-y-5">
+            {(turn.user.text || turn.user.attachments?.length) && <div className="ml-auto w-fit min-w-0 max-w-[92%] console-message-surface console-user-message px-4 py-3 text-sm break-words [&_p]:whitespace-pre-wrap">{turn.user.author && <p className="mb-1 text-xs text-muted-foreground">{turn.user.author.displayName}</p>}<Markdown text={turn.user.text} />{turn.user.attachments?.filter(item => item.kind === "image").map((item, index) => <InlineImage key={index} src={item.value} alt={item.name || "Attached image"} />)}</div>}
+            {/* THE VOID, CLOSED (operator 2026-11-30: "starting with a spinner under the prompt
+                where the responses normally come"): a live turn with nothing from the agent yet
+                shows Starting right there — never blank air. */}
+            {(starting || turn.isWorking) && !(turn.segments ?? []).length && <StartingRow />}
             <TurnTimeline turn={turn} streaming={turn.isWorking && snapshot.session.status === "working"} paused={Boolean((snapshot.session as { paused?: boolean }).paused)} />
             {turn.decisions.filter((decision) => decision.resolved).map((decision) => <ActivityRow key={decision.id} icon={<ShieldCheck />} title={`${decision.title} · ${decision.approved === undefined ? "closed" : decision.approved ? decision.kind === "operator-question" ? "answered" : "approved" : "declined"}`} status=""><ApprovalPanel decision={decision} busy={workspace.busy || !canWrite} onResolve={(response) => onResolve(decision.id, response)} /></ActivityRow>)}
             {(snapshot.session as { kind?: string }).kind !== "engagement" && <WorkerTree sessionId={snapshot.session.id} workers={turnWorkers.get(turn.id) ?? []} onSelect={onSelectWorker} />}
@@ -58,7 +82,7 @@ export const TranscriptTurns = memo(function TranscriptTurns({ turns, turnWorker
             {(turn.stopReason === "cancelled" || turn.error?.startsWith("Workbench cancelled")) && <p role="status" className="text-xs text-muted-foreground">Stopped</p>}
             {turn.error && !turn.error.startsWith("Workbench cancelled") && !isCancellation(turn.error) && !recoveredProviderError(turn.error, workspace.connectionRecovery) && !(needsModelSourceReconnect(turn.error) && workspace.modelSourceRecovery?.healthy) && <div role="alert" className="rounded-[var(--radius-panel)] border border-destructive/30 bg-destructive/5 p-3 text-sm whitespace-pre-wrap text-destructive">{consoleErrorMessage(turn.error)}{needsModelSourceReconnect(turn.error) && workspace.reconnectModelSource && <Button type="button" variant="default" size="sm" className="mt-3 flex w-fit" disabled={!canWrite || workspace.busy || workspace.modelSourceRecovery?.checking || active} onClick={() => void workspace.reconnectModelSource?.()}>{workspace.modelSourceRecovery?.checking ? "Reconnecting…" : "Reconnect model source"}</Button>}{needsProviderSignIn(turn.error) && <Button asChild variant="default" size="sm" className="mt-3 flex w-fit"><Link to={`/models?session=${snapshot.session.id}&return=${encodeURIComponent(`/chats/${snapshot.session.id}`)}`}>Manage connection</Link></Button>}</div>}
             {turn.isWorking && (turn.notices.some(notice => notice.startsWith("Cancellation requested.")) || snapshot.session.status === "waiting") && <ActivityIndicator waiting={snapshot.session.status === "waiting"} label={turn.notices.some(notice => notice.startsWith("Cancellation requested.")) ? "Stopping…" : snapshot.session.status === "waiting" ? "Waiting for your decision" : turn.toolCalls.some((call) => call.isRunning) ? "Running tools…" : turn.assistantText ? "Responding…" : "Thinking…"} />}
-          </article>; }) : snapshot.session.status === "working" ? <div className="py-4"><ActivityIndicator label="Thinking…" /></div> : <div className="py-4 text-center"><BrandMark className="mb-7" /><h2 className="font-heading text-xl">What would you like to hack and fix today?</h2></div>}</>;
+          </article>; }) : startError ? <div role="alert" className="py-4 text-sm text-destructive">Couldn't start the hunt — {startError}</div> : snapshot.session.status === "working" || starting ? <StartingRow /> : <div className="py-4 text-center"><BrandMark className="mb-7" /><h2 className="font-heading text-xl">What would you like to hack and fix today?</h2></div>}</>;
 });
 /** NOTICE SPAM (operator screenshot 2026-11-30): one pause produced three lines —
  * "pause requested", "paused — holding", then another "pause requested". One fact,

@@ -250,8 +250,12 @@ export function reduceTurns(
         const turn = ensureTurn(event.sequence);
         const text = String((event as { text?: string }).text ?? "").trim();
         const lastReasoning = [...(turn.segments ?? [])].reverse().find(segment => segment.type === "reasoning");
+        // ONE DELIVERY: the live stream and the record both carry the same say (seen as
+        // two identical bright lines on every engagement turn). A say already in this
+        // turn is skipped — record-level, so the shape never re-shapes and flickers.
+        const already = text && turn.sayLines.includes(text);
         const echoed = text && lastReasoning && lastReasoning.text.trim().endsWith(text);
-        if (text && !echoed) {
+        if (text && !already && !echoed) {
           turn.sayLines.push(text);
           appendTextSegment(turn, "say", text);
         }

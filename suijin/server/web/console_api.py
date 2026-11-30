@@ -1162,6 +1162,9 @@ def _messages_from(session: str) -> list[dict]:
             out.append({"role": "assistant", "content": [{"type": "reasoning", "text": str(r.get("content") or "")}]})
         elif kind == "assistant.message" and str(r.get("phase") or "") == "error":
             continue  # the error travels as the error event (the red box) — plain-copying it here printed every failure twice (2026-11-30)
+        elif kind == "assistant.message" and str(r.get("phase") or "") in ("say", "step"):
+            continue  # THE SAY travels as the say event (spoken once). Copied here as plain text
+            # too, every say-line rendered twice ("double vision", operator 2026-11-30).
         elif kind == "assistant.message":
             out.append({"role": "assistant", "content": [{"type": "text", "text": str(r.get("content") or "")}]})
         elif kind == "assistant.reasoning":

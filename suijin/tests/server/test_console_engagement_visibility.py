@@ -524,3 +524,30 @@ def test_the_same_title_made_again_right_after_a_delete_is_not_swept_by_the_old_
     assert again["id"] == first["id"]  # the same words make the same folder
     time.sleep(1.5)
     assert (rt.ws / "engagements" / again["id"] / "engagement.json").is_file()
+
+def test_the_say_is_spoken_once_not_doubled(rt):
+    """Double vision (operator 2026-11-30): the history rebuild copied a say record as
+    plain assistant text while the events poller delivered it as a say event — the same
+    sentence twice. The say travels as the event only."""
+    from suijin.server.web import console_api
+
+    session = "say-once-check"
+    d = console_api._eng_dir(session)
+    d.mkdir(parents=True, exist_ok=True)
+    (d / "engagement.json").write_text(json.dumps({"name": "Say once", "kind": "engagement"}))
+    records = [
+        {"kind": "user.message", "content": "go", "ts": "2026-11-30T00:00:00Z", "seq": 0},
+        {"kind": "assistant.message", "phase": "say", "content": "Reading the inbox first.", "agent": "a", "seq": 1, "ts": "2026-11-30T00:00:01Z"},
+        {"kind": "tool.call", "id": "c1", "name": "list_dir", "args": {"path": "inbox"}, "agent": "a", "seq": 1, "ts": "2026-11-30T00:00:01Z"},
+    ]
+    (d / "events.jsonl").write_text("\n".join(json.dumps(r) for r in records) + "\n")
+    events = console_api._shape_events(session, records)
+    says = [e for e in events if e.get("type") == "say"]
+    assert len(says) == 1 and says[0]["text"] == "Reading the inbox first."
+    history = console_api._messages_from(session)
+    texts = [c.get("text") for m in history for c in m.get("content", []) if c.get("type") == "text"]
+    assert texts == ["go"], texts  # the operator's words only — the say is never plain text
+    import shutil
+
+    shutil.rmtree(d, ignore_errors=True)
+

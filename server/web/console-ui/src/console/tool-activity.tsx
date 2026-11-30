@@ -166,9 +166,22 @@ function ReasoningStream({ text, live }: { text: string; live: boolean }) {
 }
 
 /** One activity row per batch combines live status, latest operation and history. */
-export function ToolActivity({ calls, reasoning, working = false, showLatest = false }: { calls: ToolCallState[]; reasoning?: string; working?: boolean; showLatest?: boolean; startedAt?: string; endedAt?: string }) {
-  const [expanded, setExpanded] = useState(false);
+export function ToolActivity({ calls, reasoning, working = false, showLatest = false, startedAt }: { calls: ToolCallState[]; reasoning?: string; working?: boolean; showLatest?: boolean; startedAt?: string; endedAt?: string }) {
+  // OPEN BY DEFAULT WHEN THERE IS A CALL (operator 2026-11-30: "tool call, printed json in
+  // the UI, no truncation or hidden; in a box below show the output") — the JSON and the
+  // output are the point of the row. A reasoning-only batch stays closed.
+  // undefined = the reader has not touched it: open once calls exist, closed while it is
+  // only thinking. (useState(calls.length > 0) froze the first render's empty calls list.)
+  const [touched, setTouched] = useState<boolean | undefined>(undefined);
+  const expanded = touched ?? calls.length > 0;
+  const setExpanded = (value: boolean) => setTouched(value);
   const [labels, setLabels] = useState<ToolLabels>({});
+  // THE ELAPSED IN THE HEADER (operator 2026-11-30: thinking hidden by default, "shows how
+  // many seconds have elapsed when hidden" — to one decimal, ticking while live)
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => { if (!working) return; const id = window.setInterval(() => setNow(Date.now()), 100); return () => window.clearInterval(id); }, [working]);
+  const since = Date.parse(startedAt ?? "");
+  const elapsed = Number.isFinite(since) ? Math.max(0, (now - since) / 1000) : undefined;
   useEffect(() => { let live = true; toolLabels().then(map => { if (live) setLabels(map); }); return () => { live = false; }; }, []);
   if (!calls.length && !reasoning) return null;
   const running = calls.filter(call => call.isRunning);
@@ -199,13 +212,13 @@ export function ToolActivity({ calls, reasoning, working = false, showLatest = f
         </div>
       ) : null;
     })()}
-    <Disclosure open={expanded || active} onOpenChange={setExpanded} triggerClassName="group/tool-history inline-flex w-full min-w-0 items-center gap-2 rounded-[var(--radius-control)] py-1 text-left text-xs text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring" summary={<>
+    <Disclosure open={expanded} onOpenChange={setExpanded} triggerClassName="group/tool-history inline-flex w-full min-w-0 items-center gap-2 rounded-[var(--radius-control)] py-1 text-left text-xs text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring" summary={<>
       {active ? <ActivityMark compact /> : <GroupIcon aria-hidden="true" className="size-3.5 shrink-0" />}
       {/* reasoning-only batches skip the label: the turn's status row above already
           says "Thinking for Ns", and the streamed text sits right below (2026-11-29 beta:
           the page showed the word twice) */}
       {/* live with nothing yet — the bare spinner (operator screenshot 2026-11-29) — still says what it is */}
-      {active && !calls.length && <span className="console-working-label shrink-0">Thinking</span>}
+      {active && !calls.length && <span className="console-working-label shrink-0">Thinking{elapsed !== undefined && <span className="tabular-nums"> · {elapsed < 60 ? `${elapsed.toFixed(1)}s` : `${Math.floor(elapsed / 60)}m ${(elapsed % 60).toFixed(1)}s`}</span>}</span>}
       {active && calls.length > 0 && <span className="console-working-label shrink-0">Working…</span>}
       {latest ? <span className="min-w-0 truncate" title={toolTitle(latest, labels)}>{active ? `· ${latest.isRunning ? presentToolCall(latest).title : toolTitle(latest, labels)}` : toolTitle(latest, labels)}</span> : !active && <span>{calls.length ? `${calls.length} tool call${calls.length === 1 ? "" : "s"}` : "Thinking"}</span>}
       {latest && calls.length > 1 && <span className="shrink-0 text-muted-foreground/70">· {calls.length} tool calls</span>}
