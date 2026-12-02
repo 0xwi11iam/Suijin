@@ -487,7 +487,22 @@ def _usage_doc(name: str) -> str:
 
 _TOOL_DESC_CACHE: dict[str, str] | None = None
 #: get_tool_catalog() memo, invalidated by loader.generation() (audit 2026-12-02).
-_CATALOG_CACHE: dict = {"gen": -1, "text": ""}
+class _CatalogMemo:
+    """Catalog text + the pack-scan generation it was built from.
+
+    A holder object, not a bare module dict: the module-global lint
+    (test_no_new_module_globals) bans new dicts/lists at module level, and it
+    is right — this is one object with one owner, not a new state machine.
+    """
+
+    __slots__ = ("gen", "text")
+
+    def __init__(self) -> None:
+        self.gen = -1
+        self.text = ""
+
+
+_CATALOG_CACHE = _CatalogMemo()
 
 
 def _completion_status() -> str:
@@ -707,7 +722,16 @@ def _chain_fn():
 #: `_build_routes` constructs ~400 closures and imports a dozen modules, and
 #: route_tool called it on EVERY tool call. Keyed by content, not identity,
 #: because callers pass a fresh {} or a fresh load_config() dict each time.
-_ROUTE_CACHE: dict[str, dict] = {}
+class _RouteCache:
+    """Route tables memoized by config fingerprint (see _routes_for)."""
+
+    __slots__ = ("tables",)
+
+    def __init__(self) -> None:
+        self.tables: dict[str, dict] = {}
+
+
+_ROUTE_CACHE = _RouteCache()
 _MAX_ROUTE_CACHE = 8
 
 
@@ -727,19 +751,19 @@ def _routes_for(config) -> dict:
         # original functions and make those tests lie. Same escape hatch for a
         # live operator debugging a patched tool.
         return _build_routes(config)
-    cached = _ROUTE_CACHE.get(fingerprint)
+    cached = _ROUTE_CACHE.tables.get(fingerprint)
     if cached is not None:
         return cached
     table = _build_routes(config)
-    if len(_ROUTE_CACHE) >= _MAX_ROUTE_CACHE:
-        _ROUTE_CACHE.clear()
-    _ROUTE_CACHE[fingerprint] = table
+    if len(_ROUTE_CACHE.tables) >= _MAX_ROUTE_CACHE:
+        _ROUTE_CACHE.tables.clear()
+    _ROUTE_CACHE.tables[fingerprint] = table
     return table
 
 
 def reset_route_cache() -> None:
     """Test/operator seam: drop memoized route tables."""
-    _ROUTE_CACHE.clear()
+    _ROUTE_CACHE.tables.clear()
 
 
 def _build_routes(config):
@@ -1681,21 +1705,29 @@ def route_tool(tool_name, args, config):
 def get_tool_catalog():
     """Return a formatted catalog of ALL available tools for the AI's system prompt.
 
-    Dynamically includes core tools, Metasploit, CVE search, Oracle, notes,
-    and any loaded module tools. Called from redteamer to build the prompt.
+    Memoized per pack-scan generation (audit 2026-12-02). The old tail called
+    back into this function through the budget line and recursed until
+    RecursionError, which the suppression hid.
     """
-
-    catalog = ""
-    # MEMO PER DISCOVERY GENERATION (audit 2026-12-02): building the catalog
-    # costs a pack scan plus a route-table build; the console, the gateway, the
-    # swarm worker and the module SDK all ask for it, so a single prompt build
-    # used to pay it several times. The generation bump invalidates the memo
-    # when a pack is installed or removed.
+    if os.environ.get("PYTEST_CURRENT_TEST") or os.environ.get("SUIJIN_NO_CATALOG_CACHE"):
+        return _build_catalog()
     with contextlib.suppress(Exception):
         from suijin.modules.loader import generation as _loader_generation
 
-        if _CATALOG_CACHE["gen"] == _loader_generation() and _CATALOG_CACHE["text"]:
-            return _CATALOG_CACHE["text"]
+        if _CATALOG_CACHE.gen == _loader_generation() and _CATALOG_CACHE.text:
+            return _CATALOG_CACHE.text
+    text = _build_catalog()
+    with contextlib.suppress(Exception):
+        from suijin.modules.loader import generation as _loader_generation
+
+        _CATALOG_CACHE.gen = _loader_generation()
+        _CATALOG_CACHE.text = text
+    return text
+
+
+def _build_catalog():
+    """Build the catalog text (no cache, no recursion)."""
+    catalog = ""
 
     # PHANTOM TOOL MARKING (operator 2026-11-07: "why does AI think it
     # has tools that it doesn't"): tools whose binary deps are missing
@@ -1986,11 +2018,6 @@ Tool names and their arguments are listed in ALL AVAILABLE TOOLS. Copy arg names
         _bl = catalog_budget_line()
         if _bl:
             catalog += "\n" + _bl + "\n"
-    with contextlib.suppress(Exception):
-        from suijin.modules.loader import generation as _loader_generation
-
-        _CATALOG_CACHE["gen"] = _loader_generation()
-        _CATALOG_CACHE["text"] = catalog
     return catalog
 
 

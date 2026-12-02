@@ -45,7 +45,7 @@ SYSTEM_TEMPLATE = (
     'only — never "the target is done"):\n'
     '  {{"action": "complete", "reason": "...", "facts": [...], "say": "Mapped the edge; working the found hosts next."}}\n'
     "Your FIRST reply, and only it, also names and homes this engagement:\n"
-    '  ... "say": "...", "name": "<3-6 word title>", "home": "<target like google.com>"}}\n'
+    '  ... "say": "...", "name": "<3-6 word title>", "home": "<target like example.com>"}}\n'
     "Later replies must NOT repeat name/home.\n"
     "Escape EVERY double quote inside a value as \\\" — a bare quote breaks the object and "
     "your reply is rejected. Large tool payloads (over ~20 KB) go to a file first "

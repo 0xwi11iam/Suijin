@@ -81,9 +81,9 @@ def _swarm_menu(console):
             return
         if c == "1":
             with contextlib.suppress(Exception):
-                from suijin.server.swarm.console import run_console_cmd
+                from suijin.server.swarm.console_rich import run_swarm_console
 
-                run_console_cmd()
+                run_swarm_console()
         elif c == "2":
             try:
                 objective = input("  objective: ").strip()
@@ -101,9 +101,9 @@ def _swarm_menu(console):
                 _sp.run(cmd)
                 input("\n  [dim]press Enter to open the console…[/dim]")
                 with contextlib.suppress(Exception):
-                    from suijin.server.swarm.console import run_console_cmd
+                    from suijin.server.swarm.console_rich import run_swarm_console
 
-                    run_console_cmd()
+                    run_swarm_console()
             except (KeyboardInterrupt, EOFError):
                 continue
         elif c == "3":
