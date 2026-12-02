@@ -122,7 +122,30 @@ function ModelSelect({ definition, value, disabled, onChange }: { definition: Se
   </div>;
 }
 
-function SettingRow({ definition, value, scope, pending, apply }: { definition: SettingDefinition; value: unknown; scope: "global" | "project"; pending: boolean; apply: (key: string, value: unknown, scope: "global" | "project") => void }) {
+const EFFORT_KEYS: Record<string, string> = { model_1_effort: "model_1", model_2_effort: "model_2", model_3_effort: "model_3" };
+
+/** EFFORT IS READ FROM THE MODEL (operator 2026-12-02): each model accepts a different set
+ *  (glm-5.3-flash: low/high/max; some have xhigh, some max). Picking one the model rejects
+ *  crashes the first call, so the list comes from /api/console/model-efforts for the tier's
+ *  actual model, never from a generic vocabulary. */
+function EffortSelect({ modelKey, allValues, value, disabled, onChange }: { modelKey: string; allValues: Record<string, unknown>; value: string; disabled: boolean; onChange: (v: string) => void }) {
+  const { webFetchJson } = useBackendApi();
+  const model = stringValue(allValues[modelKey]);
+  const options = useQuery({
+    queryKey: ["model-efforts", model],
+    queryFn: () => webFetchJson<{ efforts: string[]; default: string }>(`/api/console/model-efforts?model=${encodeURIComponent(model)}`),
+    enabled: Boolean(model),
+    staleTime: 300_000,
+    retry: 1,
+  });
+  const efforts = options.data?.efforts ?? [];
+  if (!model) return <span className="text-xs text-muted-foreground">Pick a model first</span>;
+  if (!efforts.length) return <span className="text-xs text-muted-foreground">{options.isPending ? "Checking…" : "No effort switch for this model"}</span>;
+  return <Select aria-label="Effort" className="w-full" value={value} onValueChange={onChange} disabled={disabled}
+    options={[{ value: "", label: "Default" }, ...efforts.map(e => ({ value: e, label: e }))]} />;
+}
+
+function SettingRow({ definition, value, scope, pending, apply, allValues }: { definition: SettingDefinition; value: unknown; scope: "global" | "project"; pending: boolean; apply: (key: string, value: unknown, scope: "global" | "project") => void; allValues?: Record<string, unknown> }) {
   const label = settingLabel(definition);
   const description = webSettingDetails(definition.key)?.description ?? "";
   const enabledChoice = definition.kind === "enum" && definition.choices?.length === 2 && definition.choices.includes("off") ? definition.choices.find(choice => choice !== "off") : undefined;
@@ -131,7 +154,7 @@ function SettingRow({ definition, value, scope, pending, apply }: { definition: 
   return <SettingsRow id={`setting-${definition.key}`} label={label} description={description} badge={definition.operatorOnly ? "This engine" : undefined}>
     {isToggle ? <Switch aria-label={label} checked={definition.kind === "boolean" ? value === true : value === enabledChoice} disabled={pending} onCheckedChange={next => applyValue(definition.kind === "boolean" ? next : next ? enabledChoice : "off")} /> : MODEL_KEYS.has(definition.key)
       ? <ModelSelect definition={definition} value={stringValue(value)} disabled={pending} onChange={applyValue} />
-      : <Select aria-label={label} className="w-full" value={stringValue(value)} onValueChange={applyValue} disabled={pending} options={definition.choices?.map(choice => ({ value: choice, label: settingChoiceLabel(definition.key, choice) })) ?? []} />}
+      : EFFORT_KEYS[definition.key] ? <EffortSelect modelKey={EFFORT_KEYS[definition.key]!} allValues={allValues ?? {}} value={stringValue(value)} disabled={pending} onChange={applyValue} /> : <Select aria-label={label} className="w-full" value={stringValue(value)} onValueChange={applyValue} disabled={pending} options={definition.choices?.map(choice => ({ value: choice, label: settingChoiceLabel(definition.key, choice) })) ?? []} />}
   </SettingsRow>;
 }
 
@@ -200,7 +223,7 @@ export function SettingsControl({ presentationOnly = false, category = "general"
         {section.id === "appearance" && <>
           <SettingsRow id="setting-web-theme" label="Theme"><Select aria-label="Web appearance" className="w-full" value={appearance} onValueChange={value => { if (value === "light" || value === "dark") setAppearance(value); }} options={[{ value: "light", label: "Light" }, { value: "dark", label: "Dark" }]} /></SettingsRow>
         </>}
-        {definitions.map(def => <SettingRow key={def.key} definition={def} value={settings.data!.settings[def.key]} scope={scope} pending={save.isPending || reset.isPending} apply={(key, value, layer) => save.mutate({ key, value, scope: layer })} />)}
+        {definitions.map(def => <SettingRow key={def.key} definition={def} value={settings.data!.settings[def.key]} allValues={settings.data!.settings} scope={scope} pending={save.isPending || reset.isPending} apply={(key, value, layer) => save.mutate({ key, value, scope: layer })} />)}
         {!presentationOnly && section.id === "agents" && <ExecutionControl />}
       </SettingsSection>;
     })}
