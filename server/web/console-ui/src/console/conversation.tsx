@@ -44,7 +44,14 @@ import type { ConsoleWorkspace } from "./use-console-workspace";
  * starts at the top, which read as the page "snapping back" mid-run (operator 2026-11-30).
  * A remount restores the reader's place; only a conversation opened for the first time
  * this visit starts at its latest. */
-const scrollMemory = new Map<string, number>();
+/** The reader's place per conversation. `user` = the reader scrolled it themselves —
+ * programmatic scrolls (mount, restore) never set it. A remount restores only a place
+ * the reader chose; otherwise it opens at the latest (operator 2026-12-01: "it
+ * automatically snaps back to the top for some reason" — a mount-time 0 written while
+ * the content was still unlaid-out, restored on the next remount). */
+const scrollMemory = new Map<string, { top: number; user: boolean }>();
+/** Sessions that have shown conversation content at any point this visit (see the Home flash note). */
+const everShownContent = new Set<string>();
 
 export function Conversation({ detailsControl, emptyState, composerPlaceholder, workspace, worker, onResolve, onSubmit, onStop, resumeCap, sendBehavior, agentsOpen = false, onCloseAgents, onSelectWorker, onOpenDetails, onDrainAgents, onSubmitRoot, onStopRoot, starting, startError }: {
   detailsControl?: ReactNode;
@@ -78,6 +85,11 @@ export function Conversation({ detailsControl, emptyState, composerPlaceholder, 
   const turnWorkers = useMemo(() => snapshot ? workersForTurn(snapshot, turns) : new Map<string, ConsoleWorker[]>(), [snapshot, turns]);
   const scroller = useRef<HTMLDivElement>(null);
   const content = useRef<HTMLDivElement>(null);
+  // THE RANDOM HERO, PART 2 (operator 2026-12-01): this was a ref inside the panel, and the dock
+  // REMOUNTS the panel on every session-list change — the ref died, turns were momentarily empty,
+  // and the chat re-rendered Home ("Sometimes it goes back to this hero page"). It now lives for
+  // the whole visit, keyed by session id, so a conversation that has shown content never shows
+  // Home again.
   const nearBottom = useRef(true);
   const [showJump, setShowJump] = useState(false);
   const [scrolled, setScrolled] = useState(false);
@@ -101,17 +113,34 @@ export function Conversation({ detailsControl, emptyState, composerPlaceholder, 
     setShowJump(false);
     const node = scroller.current;
     if (!node) return;
+    // NO AUTOMATIC SCROLLING WHILE READING (operator 2026-12-01). The transcript never
+    // follows the stream; it only decides where a FRESH mount starts. A place the reader
+    // chose is restored; otherwise a conversation with content opens at its latest —
+    // without this, a remount (the dock rebuilds the panel on every session-list change)
+    // dropped a live chat back to the TOP (operator: "it snaps back to the top").
     const remembered = scrollMemory.get(conversationKey);
-    if (remembered !== undefined) {
-      // a remount of a conversation the reader is already in: back to where they were
-      node.scrollTop = remembered;
-      nearBottom.current = node.scrollHeight - node.scrollTop - node.clientHeight < 10;
-    } else {
-      // first open this visit: start at the latest — the ONLY automatic scroll there is
-      node.scrollTop = node.scrollHeight;
-      nearBottom.current = true;
-    }
+    if (remembered) node.scrollTop = Math.min(remembered.top, Math.max(0, node.scrollHeight - node.clientHeight));
+    else node.scrollTop = node.scrollHeight;
+    nearBottom.current = remembered ? node.scrollHeight - node.scrollTop - node.clientHeight < 100 : true;
     updateVisibleTurn();
+  }, [conversationKey]);
+
+  /** Only the reader moves the page: wheel, touch and keys mark this conversation's
+   * memory as the reader's own, so remounts restore their place instead of guessing. */
+  useEffect(() => {
+    const node = scroller.current;
+    if (!node) return;
+    const touched = () => {
+      scrollMemory.set(conversationKey, { top: node.scrollTop, user: true });
+    };
+    node.addEventListener("wheel", touched, { passive: true });
+    node.addEventListener("touchmove", touched, { passive: true });
+    node.addEventListener("keydown", touched);
+    return () => {
+      node.removeEventListener("wheel", touched);
+      node.removeEventListener("touchmove", touched);
+      node.removeEventListener("keydown", touched);
+    };
   }, [conversationKey]);
   useEffect(() => {
     const node = content.current;
@@ -133,7 +162,18 @@ export function Conversation({ detailsControl, emptyState, composerPlaceholder, 
   if (!snapshot) return workspace.loading ? <ConversationSkeleton /> : null;
 
   const active = ["working", "waiting", "cancelling"].includes(snapshot.session.status);
-  const empty = !worker && turns.length === 0 && snapshot.pendingDecisions.length === 0 && snapshot.queuedMessages.length === 0;
+  // THE RANDOM HERO (operator 2026-12-01: "sometimes it goes back to this hero page for random
+  // reasons"): the empty Home block rendered whenever the snapshot was momentarily empty —
+  // a poll in flight, a rename, a server restart — so a live chat flashed the landing look.
+  // Once a conversation has shown content this visit, it never renders Home again.
+  const hasContent = turns.length > 0 || snapshot.messages.length > 0 || snapshot.pendingDecisions.length > 0 || snapshot.queuedMessages.length > 0;
+  if (hasContent) everShownContent.add(snapshot.session.id);
+  // THE LIST IS THE PROOF (operator 2026-12-01, screenshot 2: "sometimes it goes back to this
+  // hero page for random reasons"). A chat the sessions list says has messages is not empty,
+  // even for the one poll where the transcript has not filled in yet — without this, a reload
+  // over a live chat flashed the landing look until the messages arrived.
+  const listedCount = workspace.sessions.find(session => session.id === snapshot.session.id)?.messageCount ?? 0;
+  const empty = !worker && !hasContent && listedCount === 0 && !everShownContent.has(snapshot.session.id);
   if (empty && emptyState) return <div className="flex min-h-0 flex-1 flex-col" aria-label="Editor chat">
     <div className="flex min-h-0 flex-1 items-center justify-center overflow-auto p-6">{emptyState}</div>
     <Composer onOpenAgents={() => onSelectWorker(null)} detailsControl={detailsControl} placeholder={composerPlaceholder} canWrite={canWrite} sendBehavior={sendBehavior} workspace={rootWorkspace} snapshot={snapshot} onSubmit={onSubmitRoot} onStop={onStopRoot} />
@@ -141,7 +181,7 @@ export function Conversation({ detailsControl, emptyState, composerPlaceholder, 
   if (empty) return <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain" aria-label="Home">
     <section className="flex min-h-full flex-col justify-center pb-20 pt-8">
       <div className="mx-auto w-full max-w-3xl px-3 py-5 text-center sm:px-6">
-        <h2 className="font-heading text-xl">What would you like to hack and fix today?</h2>
+        <h2 className="font-heading text-xl">What should we hack today?</h2>
       </div>
       <Composer onOpenAgents={() => onSelectWorker(null)} detailsControl={detailsControl} placeholder={composerPlaceholder} canWrite={canWrite} sendBehavior={sendBehavior} workspace={rootWorkspace} snapshot={snapshot} onSubmit={onSubmitRoot} onStop={onStopRoot} />
       <ContextSuggestions snapshot={snapshot} onChoose={prompt => { workspace.setRootDraft(prompt); requestAnimationFrame(() => document.querySelector<HTMLTextAreaElement>(`[data-console-resource="${CSS.escape(chatResourceKey({backendId:client.backendId,id:snapshot.session.id}))}"] .console-composer textarea`)?.focus()); }} />
@@ -155,7 +195,8 @@ export function Conversation({ detailsControl, emptyState, composerPlaceholder, 
         const node = scroller.current;
         if (!node) return;
         updateVisibleTurn();
-        scrollMemory.set(conversationKey, node.scrollTop);
+        const memory = scrollMemory.get(conversationKey);
+        scrollMemory.set(conversationKey, { top: node.scrollTop, user: memory?.user ?? false });
         setScrolled(node.scrollTop > 8);
         setMoreBelow(node.scrollHeight - node.scrollTop - node.clientHeight > 8);
         nearBottom.current = node.scrollHeight - node.scrollTop - node.clientHeight < 100;

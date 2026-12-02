@@ -118,7 +118,7 @@ function ConsolePageContent({embeddedSessionId,embeddedBackendId,onOpenDockChat,
   // The landing frame hands over a whole submission. `submit` reads the hero settings from this
   // ref rather than its render closure, so a session is never created with the previous selection.
   const heroSettings = useRef({ permissions: heroPermissions, mode: heroMode, kind: heroKind, files: heroFiles, model: undefined as string | undefined });
-  heroSettings.current = { permissions: heroPermissions, mode: heroMode, kind: heroKind, files: heroFiles, model: undefined };
+  heroSettings.current = { permissions: heroPermissions, mode: heroMode, kind: heroKind, files: heroFiles, model: heroSettings.current.model };
   // The landing waits to hear whether its submission became a session; it keeps the text if not.
   const heroBridge = useRef<HeroBridge | null>(null);
   // A session deleted from the SIDEBAR while it is open here: leave the dead route
@@ -178,6 +178,11 @@ function ConsolePageContent({embeddedSessionId,embeddedBackendId,onOpenDockChat,
         // created ANOTHER empty session — the phantom second chat). There is
         // nothing to recover: go home instead of creating anything.
         if (justCreated.current === plan.id) return; // heartbeat lag ≠ deleted
+        // THE SNAPSHOT IS PROOF (operator 2026-12-01, "sometimes it goes back to this hero
+        // page for random reasons"): a fresh engagement is messageCount 0 and is not in the
+        // sessions list until its first journal record — the blank branch then navigated
+        // home and flashed the hero over a session that was rendering fine.
+        if (workspace.snapshot?.session?.id === plan.id) return;
         // THE OPERATOR CLICKED SOMETHING THAT POINTS HERE (walk 2026-11-29: the
         // engagement card landed on the hero because the fresh session was still
         // "blank" at the instant of the click). If the session exists in the
@@ -185,7 +190,11 @@ function ConsolePageContent({embeddedSessionId,embeddedBackendId,onOpenDockChat,
         const existing = workspace.sessions.find(session => session.id === plan.id);
         if (existing) { replacement = existing; }
         else {
-          if (!embedded) navigate("/chats?new=1", { replace: true });
+          // NEVER LEAVE THE ROUTE (operator 2026-12-01, screenshot 2: "sometimes it goes back to
+          // this hero page for random reasons"). This branch navigated home when a just-created
+          // session was not yet listed — the sessions poll lags the create by a beat, so the page
+          // flashed the landing over a perfectly live chat. The route keeps its session; the
+          // snapshot fills in on the next poll.
           return;
         }
       }
@@ -368,7 +377,12 @@ function ConsolePageContent({embeddedSessionId,embeddedBackendId,onOpenDockChat,
   const controlsQuery = sessionId ? `?session=${encodeURIComponent(sessionId)}&return=${encodeURIComponent(`/chats/${sessionId}${workerId ? `?worker=${encodeURIComponent(workerId)}` : ""}`)}` : "?return=/console";
   const active = snapshot && ["working", "waiting", "cancelling"].includes(snapshot.session.status);
   const visibleError = !recoveringSession && workspace.error && !recoveredProviderError(workspace.error, workspace.connectionRecovery) && workspace.error !== snapshot?.lastOutcome?.error ? workspace.error : undefined;
-  useAppNotice(embedded ? null : visibleError ? { id: `console:${sessionId}`, message: consoleErrorMessage(visibleError), kind: "error", onDismiss: () => { workspace.dismissError(); if (workspace.error) workspace.refresh(); setNotice(""); }, action: needsModelSourceReconnect(visibleError) && workspace.reconnectModelSource ? { label: workspace.modelSourceRecovery?.checking ? "Reconnecting…" : "Reconnect model source", onClick: () => void workspace.reconnectModelSource?.() } : needsProviderSignIn(visibleError) ? { label: "Manage connection", href: `/models${controlsQuery}` } : undefined } : notice ? { id: `console:${sessionId}`, message: notice, kind: "status", onDismiss: () => setNotice("") } : null);
+  // A FAILURE BELONGS IN THE CHAT, NOT PINNED TO THE PAGE BOTTOM (operator 2026-12-01: "the red
+  // fail hangs at the bottom the whole time"). With a conversation on screen, the turn renders
+  // the same words in red, in flow, with its Reconnect action — mirroring it into the fixed
+  // banner printed every failure twice and stuck one copy to the viewport until dismissed.
+  // The banner keeps its job for the one place nothing else can speak: before a session opens.
+  useAppNotice(embedded ? null : visibleError && !snapshot ? { id: `console:${sessionId}`, message: consoleErrorMessage(visibleError), kind: "error", onDismiss: () => { workspace.dismissError(); if (workspace.error) workspace.refresh(); setNotice(""); }, action: needsModelSourceReconnect(visibleError) && workspace.reconnectModelSource ? { label: workspace.modelSourceRecovery?.checking ? "Reconnecting…" : "Reconnect model source", onClick: () => void workspace.reconnectModelSource?.() } : needsProviderSignIn(visibleError) ? { label: "Manage connection", href: `/models${controlsQuery}` } : undefined } : notice ? { id: `console:${sessionId}`, message: notice, kind: "status", onDismiss: () => setNotice("") } : null);
   const dialogError = workspace.error && <p role="alert" className="rounded-[var(--radius-control)] border border-destructive/30 bg-destructive/5 p-3 text-xs leading-5 text-destructive">{workspace.error}</p>;
 
   useEffect(() => {

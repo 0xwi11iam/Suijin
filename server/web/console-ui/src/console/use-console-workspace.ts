@@ -123,7 +123,17 @@ export function useConsoleWorkspace(sessionId: string | undefined, workerId: str
   const [revision, setRevision] = useState(0);
   const draftKey = `${sessionId ?? "new"}:${workerId ?? "root"}`;
   const draft = typeof drafts[draftKey] === "string" ? drafts[draftKey] : "";
-  const snapshot = snapshotQuery.data && snapshotQuery.data.session.id === sessionId ? snapshotQuery.data : null;
+  // KEEP THE LAST GOOD SNAPSHOT (operator 2026-12-01: "sometimes it goes back to this hero
+  // page for random reasons" + the dock's constant snapping): a transient null (refetch miss,
+  // route/param settle, a poll error) used to fall through every `snapshot ? …` branch — the
+  // chat unmounted to the hero, scroll died, and the panel remounted around it. Retaining the
+  // last snapshot for the SAME session keeps the conversation mounted across the blip; the
+  // route change (different id) still clears it, so landing/switch behave exactly as before.
+  const lastGood = useRef<{ id?: string; data: ConsoleSessionSnapshot | null }>({ data: null });
+  if (snapshotQuery.data && snapshotQuery.data.session.id === sessionId) lastGood.current = { id: sessionId, data: snapshotQuery.data };
+  const snapshot = snapshotQuery.data && snapshotQuery.data.session.id === sessionId
+    ? snapshotQuery.data
+    : lastGood.current.id === sessionId ? lastGood.current.data : null;
   const [relayRecovered, setRelayRecovered] = useState<string[]>([]);
   const [relayReconnecting, setRelayReconnecting] = useState(false);
   const relayHistoryFailure = useMemo(() => {

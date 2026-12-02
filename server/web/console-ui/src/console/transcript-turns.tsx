@@ -12,7 +12,6 @@ import { ApprovalPanel } from "./approvals";
 import { ActivityRow } from "./activity-row";
 import { ActivityIndicator } from "./loading-state";
 import { AgentOnboarding } from "./agent-onboarding";
-import { BrandMark } from "@/components/brand-mark";
 import { WorkerTree, isCancellation } from "./worker-tree";
 import { turnLimitNotice } from "./run-feedback";
 import type { ReducedTurn } from "./transcript";
@@ -36,11 +35,35 @@ export function useTranscriptControls(workspace: TranscriptWorkspace, onResolve:
 /** The spawn takes seconds and the journal is quiet until the agent's first record —
  * this row keeps the place where the response comes alive, elapsed to one decimal like
  * Thinking. After 20s it says what it is still waiting on — never a frozen 0s. */
-function StartingRow() {
+const startingOrigins = new Map<string, number>();
+/** Survives a remount AND a module reload: the origin is keyed in sessionStorage too,
+ *  so the Starting clock can never climb to 1s and fall back (operator 2026-12-01). */
+function startOrigin(id: string, known: number | undefined): number {
+  const storeKey = `suijin:start:${id}`;
+  // EARLIEST WINS (operator 2026-12-01: "the starting goes up to 1s and then resets").
+  // A `known` origin that moves (a server createdAt minted per request, a clock skew)
+  // used to REPLACE the remembered one, pushing the origin forward every poll — elapsed
+  // never grew past a second. The first origin seen for a session is the truth.
+  const remembered = startingOrigins.get(id);
+  let saved: number | undefined;
+  try { const raw = Number(sessionStorage.getItem(storeKey)); if (Number.isFinite(raw) && raw > 0) saved = raw; } catch { /* private mode */ }
+  const candidates = [known, remembered, saved].filter((value): value is number => value !== undefined && Number.isFinite(value));
+  const origin = candidates.length ? Math.min(...candidates) : Date.now();
+  startingOrigins.set(id, origin);
+  try { sessionStorage.setItem(storeKey, String(origin)); } catch { /* private mode */ }
+  return origin;
+}
+
+function StartingRow({ since }: { since?: number }) {
   const [now, setNow] = useState(Date.now());
   useEffect(() => { const id = window.setInterval(() => setNow(Date.now()), 100); return () => window.clearInterval(id); }, []);
-  const started = useRef(Date.now());
-  const elapsed = Math.max(0, (now - started.current) / 1000);
+  // THE CLOCK DOES NOT RESTART (operator 2026-12-01: "the starting goes up to 1s and then
+  // resets"): a mount-time ref reset to zero on every remount, so the counter climbed to 1s
+  // and fell back — the dock remounts this panel whenever the session list changes shape.
+  // The elapsed now counts from a timestamp that survives remounts (the session's createdAt).
+  const fallback = useRef(Date.now());
+  const origin = since !== undefined && Number.isFinite(since) ? since : fallback.current;
+  const elapsed = Math.max(0, (now - origin) / 1000);
   return <div data-starting-row className="flex items-center gap-2 py-3 text-sm text-muted-foreground">
     <Loader2 aria-hidden="true" className="size-3.5 animate-spin" />
     <span>{elapsed < 20 ? "Starting" : "Still starting — waiting on the agent's first record"}</span>
@@ -65,13 +88,21 @@ export const TranscriptTurns = memo(function TranscriptTurns({ turns, turnWorker
   startError?: string;
 }) {
   const active = ["working", "waiting", "cancelling"].includes(snapshot.session.status);
+  // Stable across remounts: the session's creation time (never "now", which a remount resets).
+  // If the snapshot carries no createdAt, the FIRST-seen time is remembered per session — the
+  // clock climbed to 1s and fell back on every dock remount (operator 2026-12-01).
+  const startedAt = useMemo(() => {
+    const t = Date.parse(String(snapshot.session.createdAt ?? ""));
+    if (Number.isFinite(t)) return startOrigin(snapshot.session.id, t);
+    return startOrigin(snapshot.session.id, startingOrigins.get(snapshot.session.id));
+  }, [snapshot.session.id]);
   // What comes with this transcript (on mount, or on switching chats) is history: shown, never typed.
-  return <>{turns.length ? turns.map((turn) => { return <article data-chat-turn={turn.id} id={`chat-${turn.id}`} key={turn.id} className="scroll-mt-6 space-y-5">
+  return <>{turns.length ? turns.map((turn, turnIndex) => { const isLastTurn = turnIndex === turns.length - 1; return <article data-chat-turn={turn.id} id={`chat-${turn.id}`} key={turn.id} className="scroll-mt-6 space-y-5">
             {(turn.user.text || turn.user.attachments?.length) && <div className="ml-auto w-fit min-w-0 max-w-[92%] console-message-surface console-user-message px-4 py-3 text-sm break-words [&_p]:whitespace-pre-wrap">{turn.user.author && <p className="mb-1 text-xs text-muted-foreground">{turn.user.author.displayName}</p>}<Markdown text={turn.user.text} />{turn.user.attachments?.filter(item => item.kind === "image").map((item, index) => <InlineImage key={index} src={item.value} alt={item.name || "Attached image"} />)}</div>}
             {/* THE VOID, CLOSED (operator 2026-11-30: "starting with a spinner under the prompt
                 where the responses normally come"): a live turn with nothing from the agent yet
                 shows Starting right there — never blank air. */}
-            {(starting || turn.isWorking) && !(turn.segments ?? []).length && <StartingRow />}
+            {(starting || turn.isWorking) && !(turn.segments ?? []).length && <StartingRow since={Number.isFinite(Date.parse(turn.startedAt ?? "")) ? Date.parse(turn.startedAt!) : startedAt} />}
             <TurnTimeline turn={turn} streaming={turn.isWorking && snapshot.session.status === "working"} paused={Boolean((snapshot.session as { paused?: boolean }).paused)} />
             {turn.decisions.filter((decision) => decision.resolved).map((decision) => <ActivityRow key={decision.id} icon={<ShieldCheck />} title={`${decision.title} · ${decision.approved === undefined ? "closed" : decision.approved ? decision.kind === "operator-question" ? "answered" : "approved" : "declined"}`} status=""><ApprovalPanel decision={decision} busy={workspace.busy || !canWrite} onResolve={(response) => onResolve(decision.id, response)} /></ActivityRow>)}
             {(snapshot.session as { kind?: string }).kind !== "engagement" && <WorkerTree sessionId={snapshot.session.id} workers={turnWorkers.get(turn.id) ?? []} onSelect={onSelectWorker} />}
@@ -80,9 +111,14 @@ export const TranscriptTurns = memo(function TranscriptTurns({ turns, turnWorker
             {collapseNoticeSpam(turn.notices).filter(notice => !notice.startsWith("Cancellation requested.") && !notice.startsWith("Turn cancelled by operator") && !(snapshot.session.status === "waiting" && notice.includes("Waiting for your decision")) && !(turnLimitNotice(turn) && (notice.startsWith("Reached the ") && notice.includes("runaway cap") || notice.startsWith("Token budget for this turn is spent")))).map((notice, index) => <p key={index} className="border-l-2 border-border pl-3 text-xs whitespace-pre-wrap text-muted-foreground">{notice}</p>)}
             {turnLimitNotice(turn) && <p role="status" className="border-l-2 border-border pl-3 text-xs text-muted-foreground">{turnLimitNotice(turn)}</p>}
             {(turn.stopReason === "cancelled" || turn.error?.startsWith("Workbench cancelled")) && <p role="status" className="text-xs text-muted-foreground">Stopped</p>}
-            {turn.error && !turn.error.startsWith("Workbench cancelled") && !isCancellation(turn.error) && !recoveredProviderError(turn.error, workspace.connectionRecovery) && !(needsModelSourceReconnect(turn.error) && workspace.modelSourceRecovery?.healthy) && <div role="alert" className="rounded-[var(--radius-panel)] border border-destructive/30 bg-destructive/5 p-3 text-sm whitespace-pre-wrap text-destructive">{consoleErrorMessage(turn.error)}{needsModelSourceReconnect(turn.error) && workspace.reconnectModelSource && <Button type="button" variant="default" size="sm" className="mt-3 flex w-fit" disabled={!canWrite || workspace.busy || workspace.modelSourceRecovery?.checking || active} onClick={() => void workspace.reconnectModelSource?.()}>{workspace.modelSourceRecovery?.checking ? "Reconnecting…" : "Reconnect model source"}</Button>}{needsProviderSignIn(turn.error) && <Button asChild variant="default" size="sm" className="mt-3 flex w-fit"><Link to={`/models?session=${snapshot.session.id}&return=${encodeURIComponent(`/chats/${snapshot.session.id}`)}`}>Manage connection</Link></Button>}</div>}
+            {/* ONE RED BOX, ON THE TURN IT BELONGS TO (operator 2026-12-01, screenshot 1:
+                "the red fail just hangs at the bottom the whole time"). A failure from an
+                older turn was re-rendered as the transcript's permanent red tail — every
+                reload showed a stale error as if it had just happened. Only the LAST turn
+                carries the red box; older failures stay in the journal where they belong. */}
+            {isLastTurn && turn.error && !turn.isWorking && !turn.error.startsWith("Workbench cancelled") && !isCancellation(turn.error) && !recoveredProviderError(turn.error, workspace.connectionRecovery) && !(needsModelSourceReconnect(turn.error) && workspace.modelSourceRecovery?.healthy) && <div role="alert" className="rounded-[var(--radius-panel)] border border-destructive/30 bg-destructive/5 p-3 text-sm whitespace-pre-wrap text-destructive">{consoleErrorMessage(turn.error)}{needsModelSourceReconnect(turn.error) && workspace.reconnectModelSource && <Button type="button" variant="default" size="sm" className="mt-3 flex w-fit" disabled={!canWrite || workspace.busy || workspace.modelSourceRecovery?.checking || active} onClick={() => void workspace.reconnectModelSource?.()}>{workspace.modelSourceRecovery?.checking ? "Reconnecting…" : "Reconnect model source"}</Button>}{needsProviderSignIn(turn.error) && <Button asChild variant="default" size="sm" className="mt-3 flex w-fit"><Link to={`/models?session=${snapshot.session.id}&return=${encodeURIComponent(`/chats/${snapshot.session.id}`)}`}>Manage connection</Link></Button>}</div>}
             {turn.isWorking && (turn.notices.some(notice => notice.startsWith("Cancellation requested.")) || snapshot.session.status === "waiting") && <ActivityIndicator waiting={snapshot.session.status === "waiting"} label={turn.notices.some(notice => notice.startsWith("Cancellation requested.")) ? "Stopping…" : snapshot.session.status === "waiting" ? "Waiting for your decision" : turn.toolCalls.some((call) => call.isRunning) ? "Running tools…" : turn.assistantText ? "Responding…" : "Thinking…"} />}
-          </article>; }) : startError ? <div role="alert" className="py-4 text-sm text-destructive">Couldn't start the hunt — {startError}</div> : snapshot.session.status === "working" || starting ? <StartingRow /> : <div className="py-4 text-center"><BrandMark className="mb-7" /><h2 className="font-heading text-xl">What would you like to hack and fix today?</h2></div>}</>;
+          </article>; }) : startError ? <div role="alert" className="py-4 text-sm text-destructive">Couldn't start the hunt — {startError}</div> : <StartingRow since={startedAt} />}</>;
 });
 /** NOTICE SPAM (operator screenshot 2026-11-30): one pause produced three lines —
  * "pause requested", "paused — holding", then another "pause requested". One fact,

@@ -642,19 +642,6 @@ class SwarmAgent:
             self._announced.add(_key(turn))
             now = _utc_now()
             records = []
-            if str(say or "").strip():
-                # THE SAY (operator 2026-11-30): one short sentence to the operator —
-                # plain speech in the transcript, between the thinking and the tool.
-                records.append(
-                    {
-                        "kind": "assistant.message",
-                        "phase": "say",
-                        "content": str(say).strip()[:300],
-                        "agent": self._identity,
-                        "seq": turn,
-                        "ts": now,
-                    }
-                )
             if thought and _key(turn) not in self._reasoned:
                 # The kind stays assistant.message: the terminal UIs read an agent's thought from
                 # it. `phase` tells the web console to show it as reasoning.
@@ -663,6 +650,19 @@ class SwarmAgent:
                         "kind": "assistant.message",
                         "phase": "thought",
                         "content": str(thought)[:1500],
+                        "agent": self._identity,
+                        "seq": turn,
+                        "ts": now,
+                    }
+                )
+            if str(say or "").strip():
+                # THE SAY — REASONING → SAY → WORK (operator 2026-11-30): the sentence
+                # comes AFTER the thought and BEFORE the tool.
+                records.append(
+                    {
+                        "kind": "assistant.message",
+                        "phase": "say",
+                        "content": str(say).strip()[:300],
                         "agent": self._identity,
                         "seq": turn,
                         "ts": now,

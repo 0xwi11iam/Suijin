@@ -129,7 +129,7 @@ function ToolDetails({ call }: { call: ToolCallState }) {
 
 function ToolResult({ call, labels }: { call: ToolCallState; labels: ToolLabels }) {
   const status = presentToolCall(call).status;
-  return <ActivityRow icon={call.isRunning ? <ActivityMark compact /> : <ToolIcon name={call.name} />} title={toolTitle(call, labels)} status={status === "Error" || status === "Stopped" ? status : ""} running={call.isRunning} failed={status === "Error"}><ToolDetails call={call} /></ActivityRow>;
+  return <ActivityRow rowKey={call.id} icon={call.isRunning ? <ActivityMark compact /> : <ToolIcon name={call.name} />} title={toolTitle(call, labels)} status={status === "Error" || status === "Stopped" ? status : ""} running={call.isRunning} failed={status === "Error"}><ToolDetails call={call} /></ActivityRow>;
 }
 
 /** How far from the end (px) still counts as "at the end". A few pixels, no more: one line is 24px,
@@ -165,16 +165,20 @@ function ReasoningStream({ text, live }: { text: string; live: boolean }) {
   );
 }
 
+/** The reader's own open/closed choice survives the dock's remounts. Without this the row
+ * reopened itself after every remount ("not hideable", operator screenshot 2026-12-01). */
+const toolOpenMemory = new Map<string, boolean>();
+
 /** One activity row per batch combines live status, latest operation and history. */
 export function ToolActivity({ calls, reasoning, working = false, showLatest = false, startedAt }: { calls: ToolCallState[]; reasoning?: string; working?: boolean; showLatest?: boolean; startedAt?: string; endedAt?: string }) {
-  // OPEN BY DEFAULT WHEN THERE IS A CALL (operator 2026-11-30: "tool call, printed json in
-  // the UI, no truncation or hidden; in a box below show the output") — the JSON and the
-  // output are the point of the row. A reasoning-only batch stays closed.
-  // undefined = the reader has not touched it: open once calls exist, closed while it is
-  // only thinking. (useState(calls.length > 0) froze the first render's empty calls list.)
-  const [touched, setTouched] = useState<boolean | undefined>(undefined);
-  const expanded = touched ?? calls.length > 0;
-  const setExpanded = (value: boolean) => setTouched(value);
+  // CLOSED BY DEFAULT, TOGGLEABLE (operator 2026-12-01: "Json tool calls and responds are not
+  // auto hidden. stay open the entire time and are not hideable") — the row summarises the call;
+  // opening it shows the JSON and the output. A previous ruling made every batch with a call
+  // default-open, which left the transcript walled in visible payload.
+  const rowKey = calls[0]?.id ?? (reasoning ? "reasoning" : "");
+  const [touched, setTouched] = useState<boolean | undefined>(() => (rowKey ? toolOpenMemory.get(rowKey) : undefined));
+  const expanded = touched ?? false;
+  const setExpanded = (value: boolean) => { setTouched(value); if (rowKey) toolOpenMemory.set(rowKey, value); };
   const [labels, setLabels] = useState<ToolLabels>({});
   // THE ELAPSED IN THE HEADER (operator 2026-11-30: thinking hidden by default, "shows how
   // many seconds have elapsed when hidden" — to one decimal, ticking while live)
@@ -225,14 +229,18 @@ export function ToolActivity({ calls, reasoning, working = false, showLatest = f
       {!latest && running.length > 0 && <span role="status">· {running.length} running</span>}
       {sources.length > 0 && <span className="shrink-0 text-muted-foreground/70">· {sources.length} {sources.length === 1 ? "source" : "sources"}</span>}
       {failed > 0 && <span className="shrink-0 text-destructive">· {failed} failed</span>}
-      <ChevronRight aria-hidden="true" className={`console-history-chevron size-3 shrink-0 transition-transform ${expanded ? "rotate-90 opacity-100" : "opacity-0 group-hover/tool-history:opacity-100 group-focus-visible/tool-history:opacity-100 [@media(hover:none)]:opacity-100"}`} />
+      <ChevronRight aria-hidden="true" className={`console-history-chevron size-3 shrink-0 transition-transform ${expanded ? "rotate-90" : ""}`} />
     </>}>
-      <div className="space-y-3 py-2">
+      {/* HIDEABLE, FOR REAL (operator 2026-12-01: "stay open the entire time and are not
+          hideable"): the body is mounted ONLY while expanded. The CSS grid-reveal used to
+          keep it in the DOM, so any stylesheet hiccup left the JSON visible with a trigger
+          that looked dead. No CSS, no state leak — clicking closes, and it stays closed. */}
+      {expanded && <div className="space-y-3 py-2">
         {sources.length > 0 && <div aria-label="Sources" className="flex flex-wrap gap-2">{sources.map(source => <SourceChip key={source} href={source} target="_blank" rel="noopener noreferrer" icon={<Globe aria-hidden="true" />}>{new URL(source).hostname}</SourceChip>)}</div>}
         {reasoning && <ReasoningStream text={reasoning} live={active} />}
         {latest && <ToolDetails call={latest} />}
         {history.length > 0 && <div className="space-y-0.5">{latest && <p className="pb-1 text-[11px] text-muted-foreground">Earlier calls</p>}{history.map(call => <ToolResult key={call.id} call={call} labels={labels} />)}</div>}
-      </div>
+      </div>}
     </Disclosure>
   </section>;
 }

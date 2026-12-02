@@ -1898,10 +1898,17 @@ def sessions_create(body: dict = Body(default={})):
     # RATE LIMIT: the same chat requested within 60s returns the existing
     # session (the frontend re-fires create on poll ticks — server-side
     # dedupe is the only reliable break for that loop)
+    # TIGHTENED (operator 2026-12-01: typing "google" to start a new engagement opened the
+    # old Google one): a minute-long window answered a deliberate new submission with the
+    # old session. It now breaks only the double-fire it exists for — an ECHO returns a
+    # session that has no events yet, within ten seconds. Anything with content is a real
+    # conversation and a new create gets its own name.
+    _events = _eng_dir(name) / "events.jsonl"
     if (
         name in _recent_sessions
-        and time.time() - _recent_sessions[name] < 60
+        and time.time() - _recent_sessions[name] < 10
         and (_eng_dir(name) / "engagement.json").is_file()
+        and not (_events.is_file() and _events.stat().st_size)
     ):
         s = _desk_session(name)
         s.update({"status": "working" if _live_agents(name) else s["status"], "title": title})
@@ -2009,9 +2016,17 @@ def sessions_create(body: dict = Body(default={})):
             # swarm=name: agents register under THIS session's id (the
             # uniquified slug), not a re-slug of the title.
             _meta = _session_engagement_meta(name)
+            # THE COMPOSER'S MODEL RUNS WHAT IT STARTS (operator rule 33, re-proven 2026-12-01:
+            # a hunt spawned with no model fell through the tier table to numes and died 429).
+            # Body first, then the session's own meta, then the live chat runtime — the same
+            # provider:model the composer shows.
+            _m = str(body.get("model") or _meta.get("model") or "").strip()
+            if not _m:
+                _rt = _runtime() or {}
+                _m = str(_rt.get("model") or "")
             rc = run_swarm_hunt(
                 _mission_with_settings(name), host_n=1, boxed_n=0, swarm=name,
-                model=_qualified_model(str(body.get("model") or _meta.get("model") or "")),
+                model=_qualified_model(_m),
                 mode=str(_meta.get("mode") or ""),
                 permissions=str(_meta.get("permissions") or ""),
                 agent_kind="engagement")
@@ -2479,28 +2494,68 @@ def _qualified_model(model: str) -> str:
     raw = str(model or "").strip()
     if not raw:
         return raw
-    sep = ":" if ":" in raw else ("/" if "/" in raw else "")
-    wire = raw
-    if sep:
-        head, wire = raw.split(sep, 1)
+    # NEVER PREFIX WHAT ALREADY CARRIES ITS PROVIDER (operator screenshot 2026-12-01:
+    # "[called numes:numes:deepseek/deepseek-v4.1-flash:free]" — an already-qualified id
+    # went through the listed-owner lookup, matched its own provider head again, and the
+    # wire call asked the registry for a model literally named "numes:…"). The first
+    # colon decides: a known provider key there means the id is complete.
+    if ":" in raw:
+        head, rest = raw.split(":", 1)
         key = _provider_key(head)
-        if key:
-            return f"{key}:{wire}"
-        raw = wire  # an unknown prefix is noise — qualify the tail honestly
+        if key and rest:
+            # the same key stacked twice ("numes:numes:…"): collapse before returning
+            if rest.lower().startswith(f"{key.lower()}:"):
+                return f"{key}:{rest.split(':', 1)[1]}"
+            return f"{key}:{rest}"
+        # A PROVIDER THE REGISTRY DOES NOT LIST (a custom connection, "numes"): the
+        # listed-owner lookup below answered "numes" for "numes:numes:…" because the
+        # head IS that owner — the same id stacked twice. Collapse the repeat.
+        head_clean = re.sub(r"[^a-z0-9]", "", head.lower())
+        if head_clean and rest.lower().startswith(f"{head.lower()}:"):
+            inner = rest.split(":", 1)[1]
+            return f"{head}:{inner}"
+    # A LISTED MODEL IS NEVER MANGLED (operator screenshot 2026-12-01, the numes fallback):
+    # "deepseek/deepseek-v4.1-flash:free" is an aggregator id whose FIRST COLON sits in the
+    # variant suffix — the old split read "deepseek/deepseek-v4.1-flash" as a provider head,
+    # failed to resolve it, and qualified the fragment "free". The owner recorded by the
+    # picker's listing answers first, whatever the id's shape.
     with contextlib.suppress(Exception):
-        from suijin.server.providers.lib.registry import PROVIDER_REGISTRY
         from suijin.server.tools.lib.model_routing import owner_of
 
-        owner = owner_of(raw, "") or next((k for k in PROVIDER_REGISTRY if str(getattr(PROVIDER_REGISTRY[k], "default_model", "") or "") == raw), "")
+        listed_owner = owner_of(raw, "")
+        if listed_owner:
+            # already carrying its owner (exact or vendor spelling): never stack it twice
+            head = raw.split(":", 1)[0] if ":" in raw else ""
+            if raw.lower().startswith(f"{listed_owner.lower()}:") or (
+                head and re.sub(r"[^a-z0-9]", "", head.lower()) == re.sub(r"[^a-z0-9]", "", listed_owner.lower())
+            ):
+                return raw
+            return f"{listed_owner}:{raw}"
+    wire = raw
+    for sep in (":", "/"):
+        if sep in raw:
+            head, tail = raw.split(sep, 1)
+            key = _provider_key(head)
+            if key and tail and not (sep == "/" and "/" in tail):
+                return f"{key}:{tail}"
+    with contextlib.suppress(Exception):
+        from suijin.server.providers.lib.registry import PROVIDER_REGISTRY
+
+        owner = next(
+            (k for k in PROVIDER_REGISTRY if str(getattr(PROVIDER_REGISTRY[k], "default_model", "") or "") == raw),
+            "",
+        )
         if owner:
             return f"{owner}:{raw}"
     with contextlib.suppress(Exception):
         from suijin.modules.platform.lib.config_loader import load_config
+
         cfg = load_config() or {}
         provider = str(cfg.get("provider") or "").strip()
-        if provider:
+        # never prefix what already carries its provider (the double "numes:numes:" call)
+        if provider and not raw.startswith(f"{provider}:"):
             return f"{provider}:{raw}"
-    return raw
+    return wire
 
 
 def _chat_tool(session: str, name: str, args) -> object:

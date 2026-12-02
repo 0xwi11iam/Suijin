@@ -584,7 +584,15 @@ def _work_intent(
                     tier = "planner" if escalate else "worker"
                 doubt = routing_doubt(cfg, tier)
                 routed_model, routed_provider = routing_note(cfg, tier)
-                route = f"{routed_provider}:{routed_model}" if routed_provider else routed_model
+                # NEVER DOUBLE-PREFIX THE ROUTE (operator screenshot 2026-12-01:
+                # "[called numes:numes:deepseek/deepseek-v4.1-flash:free]"): routing_note
+                # returns the model as stored, which already carries "provider:" when the
+                # console qualified it at spawn. Prefixing again produced the nonsense id
+                # and sent it to the wire as part of the model name.
+                if routed_provider and routed_model and not str(routed_model).startswith(f"{routed_provider}:"):
+                    route = f"{routed_provider}:{routed_model}"
+                else:
+                    route = str(routed_model or "")
                 if _route is not None:
                     _route["route"] = route
                 apply_routing(cfg, task=tier)

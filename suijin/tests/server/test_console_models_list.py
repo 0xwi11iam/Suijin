@@ -50,3 +50,13 @@ def test_the_model_id_travels_as_provider_wire_model():
     bare = q("glm-5.3-flash")
     head, _, wire = bare.partition(":")
     assert head and wire == "glm-5.3-flash", f"bare id qualified to a dirty wire model: {bare}"
+
+
+def test_an_already_qualified_id_is_never_double_prefixed():
+    """Operator screenshot 2026-12-01: the blocked error read
+    "[called numes:numes:deepseek/deepseek-v4.1-flash:free]" — the listed-owner lookup
+    re-matched the provider head of an id that was already complete. One prefix, one call."""
+    q = console_api._qualified_model
+    doubled = "numes:deepseek/deepseek-v4.1-flash:free"
+    assert q(doubled) == doubled
+    assert q(f"numes:{doubled}") == doubled
