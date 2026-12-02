@@ -172,8 +172,9 @@ _seqs: dict[str, int] = {}
 _rings: dict[str, deque] = {}
 _ring_lock = threading.Lock()
 MAX_RING = 600
-TOOL_OUTPUT_CAP = 120_000  # NO TRUNCATION IN THE UI (operator 2026-11-30): the box scrolls,
-# the data is whole. 16k still cut long dumps mid-object.
+TOOL_OUTPUT_CAP = 1_000_000  # EXACT OUTPUT (operator 2026-12-02: "no truncation or
+# modification in any way from our part"). One megabyte is an emergency valve for a runaway
+# process, not an editing decision: normal command output arrives whole, whitespace intact.
 _event_offsets: dict[str, int] = {}  # session → byte offset into events.jsonl
 
 # ── chat mode: the operator's conversation with Suijin (never spawns a hunt) ─
@@ -927,7 +928,11 @@ def _agent_views(session: str) -> dict[str, dict]:
         else:
             for tool in turn["tools"]:
                 if tool["call"]["id"] == str(r.get("id") or ""):
-                    tool["result"] = " ".join(str(r.get("output") or "").split())[:TOOL_OUTPUT_CAP]
+                    # EXACTLY WHAT THE TOOL RETURNED (operator 2026-12-02: "no truncation or
+                    # modification in any way from our part"). The old line collapsed every
+                    # run of whitespace with " ".join(split()) — that flattened newlines and
+                    # indentation, which is why command output never looked like a terminal.
+                    tool["result"] = str(r.get("output") or "")[:TOOL_OUTPUT_CAP]
                     tool["running"] = False
     for view in views.values():
         view.pop("_by_turn", None)

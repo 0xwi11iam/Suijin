@@ -10,6 +10,7 @@ import { Link } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { toolLabels, type ToolLabels } from "./tool-labels";
 import { toolCallStatus } from "./tool-call-status";
+import { TerminalOutput } from "./terminal-output";
 import type { ToolCallState } from "./transcript";
 import "./tool-activity.css";
 import { Disclosure } from "@/components/ui/disclosure";
@@ -94,31 +95,34 @@ function ToolDetails({ call }: { call: ToolCallState }) {
   if (path) return <FilePathBody path={path} running={call.isRunning} />;
   const view = presentToolCall(call);
   // THE CALL AND ITS OUTPUT, IN THE OPEN (operator 2026-11-30: "printed json in the UI,
-  // no truncation or hidden. In a box below show the output") — no nested disclosure:
-  // opening the row shows the call's JSON, then the output box beneath it.
+  // no truncation or hidden. In a box below show the output").
+  // OUTPUT IS A TERMINAL (operator 2026-12-02: "the output is just a colored terminal showing
+  // the output directly, exactly what the command brought back, no truncation or modification").
+  // The call's arguments stay a JSON tree; the result is never parsed, re-shaped or capped —
+  // it is the text the tool returned, colours preserved, full length.
+  const output = view.output ?? view.rawResult;
   if (!view.command && !view.source) return (
     <div className="space-y-3 pt-2">
       {view.input && <JsonView key={`${call.id}-input`} label={`${call.name} input`} text={view.input} maxHeight={320} />}
       {view.rawArguments && <JsonView text={view.rawArguments} maxHeight={320} />}
-      {view.output !== undefined
-        ? <JsonView key={`${call.id}-output`} label={`${call.name} output`} text={view.output || (call.isRunning ? "Waiting for output…" : "No output")} maxHeight={360} />
-        : view.rawResult && <JsonView text={view.rawResult} maxHeight={420} />}
+      {output !== undefined
+        ? <TerminalOutput text={output || (call.isRunning ? "Waiting for output…" : "No output")} label={`${call.name} output`} />
+        : call.isRunning && <TerminalOutput text="Waiting for output…" />}
     </div>
   );
   return <div className="space-y-3">
-    {/* The bordered box holds a shell command or a tool's source. An ordinary tool's output is the
-        JSON tree below — an empty "Output" box above it was just noise (seen 2026-11-28). */}
-    {(view.command || view.source) && <div className="overflow-hidden rounded-lg border border-border bg-muted/30 text-xs">
-      <div className="px-3 py-2 text-muted-foreground">{view.command ? "Shell" : view.language || "Output"}</div>
-      <div className="max-h-80 overflow-auto px-3 pb-3 font-mono text-xs leading-6">
-        {view.command && <pre aria-label={`${call.name} command`} className="mb-3 whitespace-pre-wrap break-words">$ {view.command}</pre>}
-        {view.source && view.language && <pre aria-label={`${call.name} source`} className="mb-3 whitespace-pre-wrap break-words">{view.source}</pre>}
-        {view.command && view.output !== undefined && <pre aria-label={`${call.name} output`} className="whitespace-pre-wrap break-words">{view.output || (call.isRunning ? "Waiting for output…" : "No output.")}</pre>}
-        {call.isRunning && view.output === undefined && <span className="text-muted-foreground">Waiting for output…</span>}
-      </div>
+    {/* A shell command reads as $ cmd, then exactly what it printed. No scroll box: a long
+        result takes its space and the page scrolls (operator 2026-12-02). */}
+    {view.command && <div className="overflow-hidden rounded-lg border border-border bg-muted/30 text-xs">
+      <div className="px-3 py-2 text-muted-foreground">Shell</div>
+      <pre aria-label={`${call.name} command`} className="whitespace-pre-wrap break-words px-3 pb-3" style={{ fontFamily: "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" }}>$ {view.command}</pre>
     </div>}
-    {/* A tool's own output is JSON as often as not: show it as a readable tree, never a wall of text. */}
-    {view.output !== undefined && !view.command && <JsonView key={`${call.id}-output`} label={`${call.name} output`} text={view.output || (call.isRunning ? "Waiting for output…" : "No output.")} maxHeight={360} />}
+    {view.source && <div className="overflow-hidden rounded-lg border border-border bg-muted/30 text-xs">
+      <div className="px-3 py-2 text-muted-foreground">{view.language || "Source"}</div>
+      <pre aria-label={`${call.name} source`} className="whitespace-pre-wrap break-words px-3 pb-3" style={{ fontFamily: "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" }}>{view.source}</pre>
+    </div>}
+    {view.command && <TerminalOutput text={output ?? (call.isRunning ? "Waiting for output…" : "No output.")} label="Output" />}
+    {view.output !== undefined && !view.command && !view.source && <TerminalOutput text={view.output || (call.isRunning ? "Waiting for output…" : "No output.")} label={`${call.name} output`} />}
     {view.input && !view.command && !view.source && <JsonView key={`${call.id}-input`} label={`${call.name} input`} text={view.input} maxHeight={256} />}
     {view.metadata.length > 0 && <div className="flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-muted-foreground">{view.metadata.map(item => <span key={item.label}>{item.label}: {item.value}</span>)}</div>}
     <Disclosure summary="Raw details" triggerClassName="py-1 text-[11px] text-muted-foreground">

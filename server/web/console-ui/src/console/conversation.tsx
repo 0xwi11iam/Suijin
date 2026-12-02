@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { consoleErrorMessage } from "./provider-error";
-import { ArrowDown, ArrowUp, Box, Monitor, Pause, ChevronDown, Plus, FolderSearch, ListChecks, ShieldCheck, Users, Wrench, Play } from "lucide-react";
+import { ArrowDown, ArrowUp, Box, Monitor, Pause, ChevronDown, Plus, FolderSearch, ListChecks, ShieldCheck, Wrench, Play } from "lucide-react";
 import type { ConsoleSessionSnapshot, ConsoleWorker, DesktopConsoleDecisionResponse } from "@0/engine/shared";
 import { SLASH_COMMANDS } from "@0/engine/dist/shared/slash-commands.js";
 import { Tooltip } from "@/components/ui/tooltip";
@@ -24,7 +24,7 @@ import { useModelCatalog } from "./use-model-catalog";
 import { backendRouteHref, chatResourceKey } from "./chat-host";
 import { useTeamAccess } from "@/components/team-access";
 import { ComposerPickerSurface, IntegrationPicker, useIntegrationPicker } from "./integration-picker";
-import { ActivityMark, ConversationSkeleton, LoadingDots } from "./loading-state";
+import { ConversationSkeleton, LoadingDots } from "./loading-state";
 import { ApprovalPanel } from "./approvals";
 import { homeSuggestions, selectedWorkspacePath } from "./home-context";
 import type { ProjectResponse } from "@/components/console-control/contracts";
@@ -119,9 +119,13 @@ export function Conversation({ detailsControl, emptyState, composerPlaceholder, 
     // without this, a remount (the dock rebuilds the panel on every session-list change)
     // dropped a live chat back to the TOP (operator: "it snaps back to the top").
     const remembered = scrollMemory.get(conversationKey);
+    // NO AUTOMATIC SCROLLING, FULL STOP (operator 2026-12-02: "there is definitely still a
+    // lot of auto snapping... rest has nothing automatic"). Opening a conversation lands at
+    // the top of it; a place the reader chose is restored. Jumping to the latest is the
+    // reader's own button, never ours.
     if (remembered) node.scrollTop = Math.min(remembered.top, Math.max(0, node.scrollHeight - node.clientHeight));
-    else node.scrollTop = node.scrollHeight;
-    nearBottom.current = remembered ? node.scrollHeight - node.scrollTop - node.clientHeight < 100 : true;
+    else node.scrollTop = 0;
+    nearBottom.current = false;
     updateVisibleTurn();
   }, [conversationKey]);
 
@@ -328,14 +332,16 @@ export function Composer({ onOpenAgents, detailsControl, placeholder, workspace:
   if (workerReadOnly) return <div className="flex items-center justify-between gap-3 px-1 py-2 text-xs text-muted-foreground"><span>{worker?.status === "completed" ? "Complete" : "Stopped"}</span><Button variant="ghost" size="sm" onClick={() => navigate(`/chats/${snapshot.session.id}`)}>Main chat</Button></div>;
   return <div className={`shrink-0 bg-background ${worker ? "p-0" : "p-3 sm:px-6"}`}>
     <div className="mx-auto max-w-3xl">
-      {!worker && feedback?.active && (feedback.waiting || feedback.cancellationTimedOut || snapshot.session.cancellation?.phase === "force_stopping" || snapshot.session.status === "cancelling" || feedback.label === "Stopping…" || feedback.label.startsWith("Starting workspace")) && <div role="status" aria-live="polite" aria-atomic="true" data-chat-run-status className={`mb-2 flex min-w-0 items-center gap-2 px-1 text-xs ${feedback.error ? "text-destructive" : "text-muted-foreground"}`}>
+      {!worker && feedback?.active && !feedback.error && (feedback.waiting || feedback.cancellationTimedOut || snapshot.session.cancellation?.phase === "force_stopping" || snapshot.session.status === "cancelling" || feedback.label === "Stopping…" || feedback.label.startsWith("Starting workspace")) && <div role="status" aria-live="polite" aria-atomic="true" data-chat-run-status className={`mb-2 flex min-w-0 items-center gap-2 px-1 text-xs text-muted-foreground`}>
         {feedback.active && <span className={feedback.waiting ? "opacity-50" : undefined}>{feedback.waiting ? <span aria-hidden="true" className="block size-1.5 rounded-full bg-current" /> : <LoadingDots className="console-loading-dots-compact" />}</span>}
-        <div className="min-w-0 flex-1"><span className="break-words">{feedback.label}{feedback.error ? `: ${consoleErrorMessage(feedback.error)}` : ""}</span>{feedback.detail && <p className="mt-1 leading-5">{feedback.detail}</p>}{feedback.cancellationTimedOut && <div className="mt-2 flex flex-wrap gap-2"><Button size="sm" variant="outline" onClick={() => navigate(`/chats?new=1&host=${encodeURIComponent(client.backendId)}`)}>New chat</Button><ForceStopControl cancellation={snapshot.session.cancellation} canWrite={canWrite} busy={workspace.busy} onForceStop={() => { void workspace.perform(() => chatApi.controlConsoleSession(snapshot.session.id, "force-stop")).then(() => workspace.refresh()); }} />{onOpenAgents && snapshot.workers.length > 0 && <Button size="sm" variant="ghost" onClick={onOpenAgents}>Inspect agents</Button>}</div>}</div>
+        <div className="min-w-0 flex-1"><span className="break-words">{feedback.label}</span>{feedback.detail && <p className="mt-1 leading-5">{feedback.detail}</p>}{feedback.cancellationTimedOut && <div className="mt-2 flex flex-wrap gap-2"><Button size="sm" variant="outline" onClick={() => navigate(`/chats?new=1&host=${encodeURIComponent(client.backendId)}`)}>New chat</Button><ForceStopControl cancellation={snapshot.session.cancellation} canWrite={canWrite} busy={workspace.busy} onForceStop={() => { void workspace.perform(() => chatApi.controlConsoleSession(snapshot.session.id, "force-stop")).then(() => workspace.refresh()); }} />{onOpenAgents && snapshot.workers.length > 0 && <Button size="sm" variant="ghost" onClick={onOpenAgents}>Inspect agents</Button>}</div>}</div>
       </div>}
       <div className="console-composer-stack">
       {!worker && <div className="console-workspace-bar flex items-center justify-between gap-2">
         <div className="flex min-w-0 flex-1 items-center gap-1"></div>
-        {onOpenAgents && snapshot.workers.length > 0 && <Button type="button" variant="ghost" size="sm" className="shrink-0 gap-1.5 px-2 text-xs text-muted-foreground" aria-label={`Open ${snapshot.workers.length} agents`} title={`${snapshot.workers.filter(item => ["running", "queued", "parked"].includes(item.status)).length} active · ${snapshot.workers.filter(item => item.status === "completed").length} complete`} onClick={onOpenAgents}>{snapshot.workers.some(item => ["running", "queued", "parked"].includes(item.status)) ? <ActivityMark compact /> : <Users className="size-3.5" />}<span>{snapshot.workers.length} {snapshot.workers.length === 1 ? "agent" : "agents"}</span></Button>}
+        {/* The "N agents" chip is gone (operator 2026-12-02: "above the input box there is a
+            little layer... it says 1 agent. Remove that layer entirely"). The agents panel is
+            reachable from the sidebar; the composer carries no layer. */}
         {snapshot.todos && snapshot.todos.total > 0 ? <TaskProgress todos={snapshot.todos} active={feedback?.active === true} /> : null}
         {snapshot.execution?.backend === "smolvm" && <Tooltip content="Change environment for new chats"><Link to={environmentSettings} aria-label={`Environment: ${environmentName}${environmentStatus ? ` ${environmentStatus}` : ""}. Change environment for new chats`} className="inline-flex shrink-0 items-center gap-1.5 rounded-[var(--radius-control)] px-2.5 py-1.5 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-primary">{snapshot.execution?.backend === "smolvm" ? <Box aria-hidden="true" className="size-3.5" /> : <Monitor aria-hidden="true" className="size-3.5" />}<span>{environmentName}</span>{environmentStatus && <span className="text-muted-foreground/70">· {environmentStatus}</span>}<ChevronDown aria-hidden="true" className="size-3" /></Link></Tooltip>}
         {stopping ? <span role="status" className="flex items-center gap-2 px-2 text-xs text-muted-foreground"><LoadingDots />Stopping…</span> : startingWorkspace && <WorkspaceStartup message={snapshot.execution?.message} runId={snapshot.execution?.runId} />}
