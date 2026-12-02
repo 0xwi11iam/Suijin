@@ -48,6 +48,13 @@ def spawn(tool_name: str, tool_args: dict, fn, label: str = "") -> str:
 
     def _run():
         from suijin.modules.tools.lib.result import clear_stream_sink, set_stream_sink
+        from suijin.server.tools.lib.scope import get_scope, scope
+
+        # INHERIT THE DISPATCH SCOPE (audit 2026-12-02): a background job is a
+        # new thread, and a new thread starts with the default scope — so a job
+        # spawned by agent B wrote into the shared ledger. Capture the parent's
+        # scope here and run the job under it.
+        _job_scope = get_scope()
 
         def sink(line: str):
             with _job_lock:
@@ -57,7 +64,8 @@ def spawn(tool_name: str, tool_args: dict, fn, label: str = "") -> str:
         set_stream_sink(sink)
         _active_job_id.value = job_id
         try:
-            result = fn(tool_name, tool_args, {})
+            with scope(_job_scope):
+                result = fn(tool_name, tool_args, {})
             with _job_lock:
                 if job_id in _jobs:
                     _jobs[job_id]["output"] = str(result)

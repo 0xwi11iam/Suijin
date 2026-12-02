@@ -168,40 +168,37 @@ core-tier imposters, reports python deps with exact pip commands;
   (`test_audit_regressions.py`): journal atomic drain, event depth
   bound, deep merge, VFS root canonicalization, ...
 
-## Layout (v4.1 — everything is a module)
+## Layout (v7.3.1 — where the code actually is)
+
+The v4.1 promise ("ALL code lives in `modules/`") did not survive the
+client/server split. This is the real tree as of the 2026-12-02 audit:
 
 ```
 suijin/
-├── kernel/          # the OS core (stdlib-pure, frozen)
-├── modules/         # ALL code lives here
-│   ├── platform/    #   workspace, runtime, config, security, infra
-│   ├── tools/       #   recon/intel/http/dispatch/reporting lib
-│   ├── agent/       #   nodes, prompts, skills, the graph brain
-│   ├── providers/   #   LLM layer
-│   ├── knowledge/   #   offline KB + KEV
-│   ├── ops/         #   engagement lifecycle verbs
-│   ├── redteam/     #   offense stack + intel/KG
-│   ├── console/     #   CLI router, TUIs, MCP, gateway (desktop API)
-│   └── <123 snap-in tool packs>    # nmap, sqlmap, encodesk, sslprobe ... (manifest.json bricks)
-├── tests/           # per-slice suites (reorganized per-module next)
+├── kernel/          # OS core: registry, boot, contracts, audit (stdlib-pure, frozen)
+├── server/          # THE CODE (328 files): agent graph, tools dispatch, swarm,
+│                    #   providers, redteam, web API, platform infra
+├── modules/         # two things at once:
+│                    #   a) one-line shims: `sys.modules[__name__] = suijin.server.X`
+│                    #      bridged by server/platform/lib/namespace_unifier.py
+│                    #   b) the 138 tool packs (`<pack>/manifest.json` + main.py + skill.md)
+├── client/tui/      # the Rich console (the engagement view)
+├── tests/           # 3,300+ tests, sandboxed by conftest
 ├── lab/             # vulnerable target apps
 └── main.py          # Docker entrypoint
-suijin_agent/        # THE workspace: all output + caches/ (kb, kev)
 ```
 
-Old import paths (`suijin.tools.*`, `suijin.core.*`, `suijin.helpers`,
-`suijin.security`, `suijin.infra`, `suijin.nodes`, `suijin.prompts`,
-`suijin.skills`, `suijin.intel`) are **gone** — the clean break landed in
-v4.1 with no compatibility shims. Cross-module coupling exists only as
-`requires` in manifests and Context services; the boundary test makes
-the spiderweb structurally impossible.
+Consequences a new contributor must know:
 
-v4.2 adds the extension ladder (skills drops -> addons -> packs ->
-modules), the append-only audit trail on every surface
-(`outputs/audit_trails/`, digested args — never raw values), and the
-outputs consolidation (all artifacts under `outputs/`). See
-`developer.md` for the full developer map.
+- editing `suijin/modules/agent/...` edits a **shim**; the file is under
+  `suijin/server/agent/...`
+- `namespace_unifier.py` makes both names resolve to ONE module object. It is
+  load-bearing: without it the two trees create duplicate module state.
+- packs are still real (`suijin/modules/<pack>/`) and are discovered by
+  `modules/loader.py`; `get_module_tools()` returns what the last scan found.
+- the workspace is `~/.suijin/` (config, engagements, intel, swarm, artifacts).
 
+## History
 ## History
 
 The OS was built strangler-fig over v3.3–v3.13: Phase 0 de-coupled the

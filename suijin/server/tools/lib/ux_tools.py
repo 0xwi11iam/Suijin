@@ -544,8 +544,14 @@ _MAX_CACHE = 200
 
 
 def _cache_key(tool: str, args: dict) -> str:
+    from suijin.server.tools.lib.scope import scoped_key
+
     blob = f"{tool}:{json.dumps(args, sort_keys=True, default=str)}"
-    return hashlib.sha256(blob.encode()).hexdigest()[:16]
+    # SCOPE IN THE KEY (audit 2026-12-02): inline swarm agents are threads of one
+    # process; the key used to be (tool, args) alone, so agent B on target B got
+    # 200 characters of agent A's authenticated result and was told not to call
+    # again. The scope is the working identity (engagement / agent / chat).
+    return hashlib.sha256(scoped_key(blob).encode()).hexdigest()[:16]
 
 
 # LIVE-STATE READS: the browser page changes between calls — a repeat

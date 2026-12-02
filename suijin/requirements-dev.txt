@@ -13,8 +13,10 @@
 # pytest-timeout  — enforces @pytest.mark.timeout (see test_daemon.py)
 # pytest-asyncio  — asyncio marker / auto mode
 # pytest-cov      — the --cov gate in CI
+# hypothesis      — property tests in tests/contracts/test_decision_fuzz.py
 # pytest          — the runner
 pytest
 pytest-asyncio
 pytest-cov
 pytest-timeout
+hypothesis

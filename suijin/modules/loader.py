@@ -1,25 +1,43 @@
 """
 suijin/modules/loader.py
 ========================
-Scans the repo-root Modules/ directory (Modules/Tools/, Modules/Mods/) for
-modular tool packs.
+Scans every pack root for modular tool packs. The roots, in order:
+  1. suijin/modules/            (the vendored packs that ship with the package)
+  2. <workspace>/modules/       (the operator's own extension dir)
+  3. ~/.suijin/modules/         (legacy read-only fallback)
 
-Each module is a folder containing:
+Each pack is a folder containing:
   manifest.json — metadata (name, version, tools, dependencies)
   main.py       — tool implementations (auto-imported)
-  skill.md      — AI usage instructions (auto-injected into system prompt)
+  skill.md      — AI usage instructions (indexed, fetched on demand)
 
-The loader discovers all modules via discover_modules() and makes their tools
+The loader discovers all packs via discover_modules() and makes their tools
 available via get_module_tools() and their skills via get_module_skills().
+discover_modules() is re-entrant and publishes atomically (see its docstring).
 """
 
 _loaded_modules: dict = {}
 _module_tools: dict = {}
 _module_skills: list = []
+
 import importlib.util
 import json
 import sys
+import threading
 from pathlib import Path
+
+# Scan generation + re-entrancy guard (audit 2026-12-02). Consumers that memoize
+# registry-derived data compare against generation() instead of guessing.
+_generation = 0
+_scan_lock = threading.RLock()
+_scan_state = threading.local()
+
+
+def generation() -> int:
+    """Monotonic counter, bumped by every completed pack scan."""
+    return _generation
+
+
 
 BASE_DIR = Path(__file__).resolve().parent.parent  # suijin/ root
 # v4.1: packs are vendored INTO the module home (suijin/modules/<pack>/)
@@ -128,96 +146,116 @@ def load_local_module(mod_name: str):
     )
 
 
-def discover_modules():
+def discover_modules() -> None:
     """Scan the pack roots (vendored suijin/modules + ~/.suijin/modules) and load tool packs.
 
     A pack = a directory with manifest.json (+ main.py / skill.md).
-    Called once at startup. Safe to call multiple times (idempotent).
+
+    RE-ENTRANT, ATOMIC (audit 2026-12-02). The old body emptied the three
+    registries in place and then refilled them, so a scan triggered by a reader
+    while another scan was running — the catalog builder did exactly that,
+    hundreds of times per prompt — left the registries empty on unwind, and
+    every concurrent reader saw a half-built toolbar. The build now happens in
+    fresh objects and is published in one assignment; a nested call returns
+    immediately.
     """
-    global _loaded_modules, _module_tools, _module_skills
+    global _loaded_modules, _module_tools, _module_skills, _generation
 
-    _loaded_modules = {}
-    _module_tools = {}
-    _module_skills = []
-
-    total_modules = 0
-    total_tools = 0
-    total_skills = 0
-
-    pack_dirs: list[Path] = []
-    seen: set[str] = set()
-    for root in PACK_ROOTS:
-        if not root.is_dir():
-            continue
-        for folder in sorted(root.iterdir()):
-            if not folder.is_dir() or folder.name.startswith((".", "__pycache__")):
-                continue
-            if folder.name in seen:
-                continue  # vendored copy wins over a user dir of the same name
-            if (folder / "manifest.json").exists():
-                pack_dirs.append(folder)
-                seen.add(folder.name)
-
-    for folder in pack_dirs:
-        manifest_path = folder / "manifest.json"
+    if getattr(_scan_state, "active", False):
+        return
+    with _scan_lock:
+        if getattr(_scan_state, "active", False):
+            return
+        _scan_state.active = True
         try:
-            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-        except Exception:
-            continue
-        # Optional (additive) manifest fields — documented in context.md:
-        #   platforms     ["macos","linux","kali","windows"] — where the
-        #                 pack runs; the doctor skips deps of packs that
-        #                 don't support the host OS
-        #   prereqs       ["go","gem","pip"] — runtimes its tools need
-        #   tool_install  {tool: {platforms, prereqs, install, verify}} —
-        #                 install metadata for the pack's dependencies,
-        #                 merged into the tool manifest (box + doctor)
-        # Unknown fields are carried through untouched (no schema gate).
+            modules: dict = {}
+            tools: dict = {}
+            skills: list = []
 
-        key = folder.name
-        _loaded_modules[key] = {"manifest": manifest, "tools": {}, "skill": ""}
+            total_modules = 0
+            total_tools = 0
+            total_skills = 0
 
-        py_file = folder / "main.py"
-        tools_found = 0
-        if py_file.exists():
-            try:
-                mod = _force_load_module(f"suijin_pack.{folder.name}", str(py_file))
-                for tool_name in manifest.get("tools") or {}:
-                    func = getattr(mod, tool_name, None)
-                    if callable(func):
-                        if tool_name in _module_tools and _module_tools[tool_name] is not func:
-                            # collision: sorted() order means the LATER pack wins —
-                            # that used to shadow SILENTLY (the openapi/graphql ×2)
-                            import logging as _lg
+            pack_dirs: list[Path] = []
+            seen: set[str] = set()
+            for root in PACK_ROOTS:
+                if not root.is_dir():
+                    continue
+                for folder in sorted(root.iterdir()):
+                    if not folder.is_dir() or folder.name.startswith((".", "__pycache__")):
+                        continue
+                    if folder.name in seen:
+                        continue  # vendored copy wins over a user dir of the same name
+                    if (folder / "manifest.json").exists():
+                        pack_dirs.append(folder)
+                        seen.add(folder.name)
 
-                            _lg.getLogger("suijin").warning(
-                                f"tool '{tool_name}' declared by multiple packs — {key} shadows the previous one"
-                            )
-                        _module_tools[tool_name] = func
-                        _loaded_modules[key]["tools"][tool_name] = func
-                        tools_found += 1
-            except Exception as e:
-                if _verbose:
-                    print(f"[ModuleLoader] FAILED {key}: {e}")
-                continue
+            for folder in pack_dirs:
+                manifest_path = folder / "manifest.json"
+                try:
+                    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+                except Exception:
+                    continue
+                # Optional (additive) manifest fields — documented in context.md:
+                #   platforms     ["macos","linux","kali","windows"] — where the
+                #                 pack runs; the doctor skips deps of packs that
+                #                 don't support the host OS
+                #   prereqs       ["go","gem","pip"] — runtimes its tools need
+                #   tool_install  {tool: {platforms, prereqs, install, verify}} —
+                #                 install metadata for the pack's dependencies,
+                #                 merged into the tool manifest (box + doctor)
+                # Unknown fields are carried through untouched (no schema gate).
 
-        skill_path = folder / "skill.md"
-        if skill_path.exists():
-            try:
-                skill_text = skill_path.read_text(encoding="utf-8", errors="ignore")
-                _loaded_modules[key]["skill"] = skill_text
-                _module_skills.append((manifest.get("name", key), skill_text))
-            except Exception:
-                pass
+                key = folder.name
+                modules[key] = {"manifest": manifest, "tools": {}, "skill": ""}
 
-        if tools_found > 0 or _loaded_modules[key]["skill"]:
-            total_modules += 1
-            total_tools += tools_found
-            if _loaded_modules[key]["skill"]:
-                total_skills += 1
+                py_file = folder / "main.py"
+                tools_found = 0
+                if py_file.exists():
+                    try:
+                        mod = _force_load_module(f"suijin_pack.{folder.name}", str(py_file))
+                        for tool_name in manifest.get("tools") or {}:
+                            func = getattr(mod, tool_name, None)
+                            if callable(func):
+                                if tool_name in tools and tools[tool_name] is not func:
+                                    # collision: sorted() order means the LATER pack wins —
+                                    # that used to shadow SILENTLY (the openapi/graphql ×2)
+                                    import logging as _lg
 
-    if _verbose and total_modules > 0:
-        print(f"[ModuleLoader] {total_modules} modules ({total_tools} tools, {total_skills} skills)")
+                                    _lg.getLogger("suijin").warning(
+                                        f"tool '{tool_name}' declared by multiple packs — {key} shadows the previous one"
+                                    )
+                                tools[tool_name] = func
+                                modules[key]["tools"][tool_name] = func
+                                tools_found += 1
+                    except Exception as e:
+                        if _verbose:
+                            print(f"[ModuleLoader] FAILED {key}: {e}")
+                        continue
+
+                skill_path = folder / "skill.md"
+                if skill_path.exists():
+                    try:
+                        skill_text = skill_path.read_text(encoding="utf-8", errors="ignore")
+                        modules[key]["skill"] = skill_text
+                        skills.append((manifest.get("name", key), skill_text))
+                    except Exception:
+                        pass
+
+                if tools_found > 0 or modules[key]["skill"]:
+                    total_modules += 1
+                    total_tools += tools_found
+                    if modules[key]["skill"]:
+                        total_skills += 1
+
+            # PUBLISH: one assignment, no half-built window.
+            _loaded_modules, _module_tools, _module_skills = modules, tools, skills
+            _generation += 1
+            if _verbose and total_modules > 0:
+                print(f"[ModuleLoader] {total_modules} modules ({total_tools} tools, {total_skills} skills)")
+        finally:
+            _scan_state.active = False
+
 
 
 def _force_load_module(module_name, file_path):

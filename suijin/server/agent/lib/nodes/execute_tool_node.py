@@ -26,6 +26,24 @@ def _jr():
     return job_registry
 
 
+def _tool_scope(state: dict) -> str:
+    """Dispatch scope for this graph turn.
+
+    The repeat guard and the action cache are process-wide ledgers; the scope
+    keys them to the engagement that asked (audit 2026-12-02).
+    """
+    sid = str(state.get("session_id") or state.get("project_id") or "").strip()
+    return f"eng:{sid or 'local'}"
+
+
+def _scoped_tool(route_tool_fn, tool_name: str, tool_args: dict, scope_name: str):
+    """Run one dispatch call under ``scope_name``."""
+    from suijin.server.tools.lib.scope import scope
+
+    with scope(scope_name):
+        return route_tool_fn(tool_name, tool_args, {})
+
+
 def _classify_error_class(*a, **k):
     from suijin.modules.platform.lib.helpers.error_class import classify_error_class
 
@@ -313,7 +331,7 @@ async def execute_tool_node(state: dict, *, route_tool_fn) -> dict:
             with contextlib.suppress(Exception):
                 tool_args["timeout"] = min(max(float(tool_args.get("timeout", 30) or 30), 1.0), 120.0)
         _t0_sync = _time.monotonic()
-        result = await _asyncio.to_thread(route_tool_fn, tool_name, tool_args, {})
+        result = await _asyncio.to_thread(_scoped_tool, route_tool_fn, tool_name, tool_args, _tool_scope(state))
         output, _ = _maybe_offload(tool_name, str(result))
         output = _satiation_tag(state, tool_name, str(output))
         with contextlib.suppress(Exception):
@@ -383,7 +401,7 @@ async def execute_tool_node(state: dict, *, route_tool_fn) -> dict:
 
     def _run_tool():
         try:
-            result_container["result"] = route_tool_fn(tool_name, tool_args, {})
+            result_container["result"] = _scoped_tool(route_tool_fn, tool_name, tool_args, _tool_scope(state))
         except Exception as e:
             result_container["result"] = f"Tool error: {e}"
         finally:

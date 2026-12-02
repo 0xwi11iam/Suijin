@@ -21,8 +21,14 @@ Layout:
 from __future__ import annotations
 
 import contextlib
+import json
 import os
 import time
+
+# Per-agent ledger scope: the repeat guard, the action cache and the
+# fetched-auth-page set must never cross engagements inside one
+# multi-agent process (audit 2026-12-02).
+from suijin.server.tools.lib.scope import get_scope, scoped_key
 
 # report_finding writer, resolved lazily in route_tool (boundary rule)
 _vuln_report = None
@@ -432,21 +438,31 @@ def _TOOL_DESCRIPTIONS() -> dict[str, str]:
         return _TOOL_DESC_CACHE
     import re as _re_desc
 
+    # PUBLISH THE CACHE BEFORE READING THE CATALOG. get_tool_catalog() calls
+    # this function on its tail (via catalog_budget_line); the old order
+    # recursed catalog -> descriptions -> catalog until Python raised, and the
+    # suppression hid it. Audit 2026-12-02 measured 661 pack rescans, ~9s, and
+    # a pack-tool registry left empty — every pack tool then answered
+    # TOOL NOT FOUND.
     desc: dict[str, str] = {}
+    _TOOL_DESC_CACHE = desc
     with contextlib.suppress(Exception):
         src = get_tool_catalog()
         for m in _re_desc.finditer(r"- \*\*([a-z0-9_]+)\*\* [—-] (.+)", src):
             desc[m.group(1)] = m.group(2).strip()
-    _TOOL_DESC_CACHE = desc
     return desc
 
 
 def catalog_budget_line() -> str:
     """The agent-visible budget (CyberStrike lazy-registry adaptation):
     one line telling the model what the catalog costs and that
-    tool_search exists for the rest."""
+    tool_search exists for the rest.
+
+    Counts from the description cache or the route table — NEVER by calling
+    get_tool_catalog(), which is what made the catalog builder re-enter
+    itself (audit 2026-12-02)."""
     with contextlib.suppress(Exception):
-        n = len(_TOOL_DESCRIPTIONS()) or len(_TOOL_DESCRIPTIONS())
+        n = len(_TOOL_DESC_CACHE or {}) or len(list_route_tools())
         return (
             f"[tool catalog: {n} tools indexed — find any by keyword with tool_search(query); "
             "usage docs ride the result]"
@@ -470,6 +486,8 @@ def _usage_doc(name: str) -> str:
 
 
 _TOOL_DESC_CACHE: dict[str, str] | None = None
+#: get_tool_catalog() memo, invalidated by loader.generation() (audit 2026-12-02).
+_CATALOG_CACHE: dict = {"gen": -1, "text": ""}
 
 
 def _completion_status() -> str:
@@ -683,6 +701,45 @@ def _chain_fn():
     from suijin.server.tools.lib import chain_engine
 
     return chain_engine
+
+
+#: route tables memoized by their config fingerprint (audit 2026-12-02):
+#: `_build_routes` constructs ~400 closures and imports a dozen modules, and
+#: route_tool called it on EVERY tool call. Keyed by content, not identity,
+#: because callers pass a fresh {} or a fresh load_config() dict each time.
+_ROUTE_CACHE: dict[str, dict] = {}
+_MAX_ROUTE_CACHE = 8
+
+
+def _config_fingerprint(config) -> str:
+    try:
+        return json.dumps(config or {}, sort_keys=True, default=str)
+    except Exception:  # noqa: BLE001 — unserializable config still needs a key
+        return repr(sorted((config or {}).items(), key=lambda kv: str(kv[0])))
+
+
+def _routes_for(config) -> dict:
+    """The route table for this config, built at most once per distinct config."""
+    fingerprint = _config_fingerprint(config)
+    if os.environ.get("PYTEST_CURRENT_TEST") or os.environ.get("SUIJIN_NO_ROUTE_CACHE"):
+        # The suite monkeypatches symbols (d.http_request, d.search_kb) and
+        # expects the table built from them. A cached table would keep the
+        # original functions and make those tests lie. Same escape hatch for a
+        # live operator debugging a patched tool.
+        return _build_routes(config)
+    cached = _ROUTE_CACHE.get(fingerprint)
+    if cached is not None:
+        return cached
+    table = _build_routes(config)
+    if len(_ROUTE_CACHE) >= _MAX_ROUTE_CACHE:
+        _ROUTE_CACHE.clear()
+    _ROUTE_CACHE[fingerprint] = table
+    return table
+
+
+def reset_route_cache() -> None:
+    """Test/operator seam: drop memoized route tables."""
+    _ROUTE_CACHE.clear()
 
 
 def _build_routes(config):
@@ -1244,7 +1301,7 @@ def _build_routes(config):
 
 def list_route_tools():
     """Return the names of every dispatchable tool (explicit + module tools)."""
-    return sorted(_build_routes(None).keys())
+    return sorted(_routes_for(None).keys())
 
 
 # ── Self-healing execution (transient failures only) ──────────────────
@@ -1301,7 +1358,10 @@ _FETCHED_AUTH_TARGETS: set[str] = set()
 def _fetch_auth_page(target, url):
     from suijin.modules.ops.lib.authorizations import fetch_page
 
-    _key = str(target or url or "").strip().lower()
+    # Engagement-scoped (audit 2026-12-02): "already fetched" was true for the
+    # whole process, so a second engagement was told to search a history that
+    # belonged to someone else.
+    _key = scoped_key(str(target or url or "").strip().lower())
     if _key and _key in _FETCHED_AUTH_TARGETS:
         return (
             "ALREADY FETCHED — the authorization page for this target was retrieved "
@@ -1318,7 +1378,9 @@ def _fetch_auth_page(target, url):
 
 def reset_fetched_auth_pages() -> None:
     """Engagement scope: a new engagement re-fetches legitimately."""
-    _FETCHED_AUTH_TARGETS.clear()
+    _prefix = f"{get_scope()}|"
+    for _k in [k for k in _FETCHED_AUTH_TARGETS if k.startswith(_prefix)]:
+        _FETCHED_AUTH_TARGETS.discard(_k)
 
 
 # ── H3: dispatch-layer anti-repeat ─────────────────────────────────────
@@ -1360,7 +1422,9 @@ def _repeat_key(tool_name, args) -> str:
         canon = _json.dumps(args or {}, sort_keys=True, default=str)
     except Exception:  # noqa: BLE001 — unserializable args fall back to repr
         canon = repr(args)
-    return hashlib.sha1(f"{tool_name}|{canon}".encode()).hexdigest()[:16]
+    # SCOPE IN THE KEY (audit 2026-12-02): one agent's three failures used to
+    # block the identical call for every other agent in the process.
+    return hashlib.sha1(f"{get_scope()}|{tool_name}|{canon}".encode()).hexdigest()[:16]
 
 
 def _repeat_guard_check(tool_name, args) -> str | None:
@@ -1529,10 +1593,14 @@ def route_tool(tool_name, args, config):
                 return _cached
 
     result = None  # for the cache record below
-    routes = _build_routes(config)
+    routes = _routes_for(config)
 
-    # Safety-mode backstop (mode_hitl / mode_guardrail). The modes are also
-    # described in the system prompt; this makes them impossible to bypass.
+    # Safety-mode backstop (mode_hitl / mode_guardrail). HONEST SCOPE (audit
+    # 2026-12-02): the gate reads its flags from the `config` argument, so it
+    # only applies on paths that pass the live config — the engagement graph
+    # does, the swarm worker and the chat tool door pass {}. Operator ruling
+    # 2026-12-02: no command restrictions are added for now; this comment says
+    # so instead of claiming an impossible-to-bypass gate.
     blocked = check_mode_restrictions(tool_name, args, config)
     if blocked:
         return blocked
@@ -1618,6 +1686,16 @@ def get_tool_catalog():
     """
 
     catalog = ""
+    # MEMO PER DISCOVERY GENERATION (audit 2026-12-02): building the catalog
+    # costs a pack scan plus a route-table build; the console, the gateway, the
+    # swarm worker and the module SDK all ask for it, so a single prompt build
+    # used to pay it several times. The generation bump invalidates the memo
+    # when a pack is installed or removed.
+    with contextlib.suppress(Exception):
+        from suijin.modules.loader import generation as _loader_generation
+
+        if _CATALOG_CACHE["gen"] == _loader_generation() and _CATALOG_CACHE["text"]:
+            return _CATALOG_CACHE["text"]
 
     # PHANTOM TOOL MARKING (operator 2026-11-07: "why does AI think it
     # has tools that it doesn't"): tools whose binary deps are missing
@@ -1908,6 +1986,11 @@ Tool names and their arguments are listed in ALL AVAILABLE TOOLS. Copy arg names
         _bl = catalog_budget_line()
         if _bl:
             catalog += "\n" + _bl + "\n"
+    with contextlib.suppress(Exception):
+        from suijin.modules.loader import generation as _loader_generation
+
+        _CATALOG_CACHE["gen"] = _loader_generation()
+        _CATALOG_CACHE["text"] = catalog
     return catalog
 
 

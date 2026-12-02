@@ -18,7 +18,7 @@ TOPICS (the topic IS the routing):
   /swarm/status                   → agent join/leave
   /swarm/steer/<agent_id>         → operator correction (real-time)
 
-PROTOCOL: msgpack frames over TCP.
+PROTOCOL: length-prefixed JSON frames over TCP (4-byte big-endian length).
   Client → Broker:  SUB <pattern>\n  |  PUB <topic> <payload>\n
   Broker → Client:  MSG <topic> <payload>\n
 
