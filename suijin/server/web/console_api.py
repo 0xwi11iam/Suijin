@@ -783,6 +783,23 @@ def _eng_meta_created(session: str) -> str:
     return ""
 
 
+def _classify_request(text: str) -> str:
+    """Sort a request BEFORE the model speaks (operator 2026-12-02: name it and classify it
+    first, not after). Deterministic and free — no second model call, no added latency:
+    'engagement' when the words ask for a hunt, 'question' when it asks something, 'chat'
+    otherwise. Stored on the session so the prompt and the page can both see it."""
+    t = (text or "").strip().lower()
+    hunt = ("hunt", "scan", "recon", "enumerate", "bug bounty", "pentest", "subdomain",
+            "vuln", "exploit", "engagement", "target ", "start a hunt", "attack surface")
+    if any(w in t for w in hunt):
+        return "engagement"
+    first = t.split(" ", 1)[0] if t else ""
+    if t.endswith("?") or first in ("what", "why", "how", "who", "when", "where", "which",
+                                    "can", "could", "should", "is", "are", "do", "does", "did"):
+        return "question"
+    return "chat"
+
+
 def _desk_session(session: str) -> dict:
     """DesktopConsoleSession shape."""
     agents = _live_agents(session)
@@ -1793,9 +1810,9 @@ def _mission_with_settings(session: str, text: str | None = None) -> str:
         lines.append("VDP: catalog valid findings, including smaller ones the program wants.")
     elif mode == "ctf":
         lines.append("CTF: hunt flags; reporting format is secondary.")
-    if permissions == "recon":
-        lines.append("RECON ONLY: passive/read-only actions; no state changes, logins or submissions.")
-    elif permissions == "maximum":
+    # No RECON read-only restriction (operator 2026-12-02: no restrictions on what commands
+    # the AI runs). Mode still shapes what gets catalogued; permissions no longer forbid work.
+    if permissions == "maximum":
         lines.append("MAXIMUM: everything except denial-of-service.")
     return "\n".join(lines)
 
@@ -2206,6 +2223,17 @@ def _chat_state_note(session: str) -> str:
     if runtime:
         lines.append(f"- model you are running on: {runtime.get('providerId')}/{runtime.get('model')}")
     meta = _session_engagement_meta(session)
+    _rk = str(meta.get("request_kind") or "")
+    if _rk in ("engagement", "question", "chat"):
+        # SORTED BEFORE THE MODEL SPOKE (operator 2026-12-02). The classification is made
+        # deterministically when the first message lands; the prompt is told what it is so
+        # the model acts on the sort instead of re-deriving it (or ignoring it).
+        _rules = {
+            "engagement": "this asks for a hunt — confirm the target in ONE short question if it is unclear, then start_engagement",
+            "question": "this is a question — answer briefly and directly; a tool only when the answer needs live state",
+            "chat": "this is a conversation — answer or act briefly; no research",
+        }
+        lines.append(f"- sorted before you spoke: {_rk}. {_rules[_rk]}.")
     attached = [str(name) for name in (meta.get("files") or [])]
     if attached:
         where = str(meta.get("inbox") or (_eng_dir(session) / "inbox"))
@@ -2685,7 +2713,23 @@ def _chat_turn(session: str, text: str) -> None:
         return write(kind, **fields)
 
     try:
-        history = history_from_records(_ev_records(session))
+        _records = _ev_records(session)
+        history = history_from_records(_records)
+        # SORTED AND NAMED BEFORE THE FIRST WORD (operator 2026-12-02: the chat "doesn't give a
+        # name and does not classify either"). A chat created empty kept "New chat" until the
+        # model happened to emit [[name:]] — and the model often never classified at all.
+        # Both now happen here, deterministically and for free, on the first turn.
+        if not any(r.get("kind") == "assistant.message" for r in _records):
+            with contextlib.suppress(Exception):
+                _m = _session_engagement_meta(session)
+                _current = str(_m.get("name") or "").strip()
+                if not _current or _current.lower() in ("new chat", "new swarm", "untitled"):
+                    _chat_rename(session, _short_title(text))
+            with contextlib.suppress(Exception):
+                _p = _eng_dir(session) / "engagement.json"
+                _m = json.loads(_p.read_text()) if _p.is_file() else {}
+                _m["request_kind"] = _classify_request(text)
+                _p.write_text(json.dumps(_m, indent=2))
         _chat_say(session, record, text)
         run_turn(
             text,

@@ -316,31 +316,9 @@ export function ModelsPage() {
       </div>
     </section>
 
-    {/* diagnostics — honest: key saved ≠ verified working */}
-    <section className="space-y-1 rounded-xl border border-border p-4">
-      <div className="flex items-center justify-between gap-2">
-        <h3 className="text-sm font-semibold">Diagnostics</h3>
-        <Button size="sm" variant="ghost" onClick={() => void verifyAll()} disabled={verifying}>{verifying ? "verifying…" : "Verify all"}</Button>
-      </div>
-      <p className="text-xs text-muted-foreground">"connected" means a key is saved. Verify pings each provider once (uses 1 token).</p>
-      {(catalog.data?.providers ?? []).slice(0, 15).map(pr => {
-        const h = health[pr.key];
-        const state = !pr.configured ? "idle" : h ? (h.ok ? "ok" : "fail") : "untested";
-        const badge = state === "ok" ? "verified"
-          : state === "fail" ? `failing${h?.status ? ` (${h.status})` : ""}`
-          : state === "untested" ? "key saved · untested"
-          : "not configured";
-        const color = state === "ok" ? "text-emerald-500"
-          : state === "fail" ? "text-red-500"
-          : state === "untested" ? "text-amber-500"
-          : "text-muted-foreground";
-        return <div key={pr.key} className="flex items-center justify-between gap-2 text-xs">
-          <span className="flex min-w-0 items-center gap-2"><ProviderGlyph src={iconUrl(pr)} label={pr.label} /><span className="truncate">{pr.label}</span></span>
-          <span className={color} title={h?.error ?? undefined}>{badge}</span>
-        </div>;
-      })}
-      {providersDev.isError && <p className="text-xs text-amber-500">models.dev unreachable — using registry defaults</p>}
-    </section>
+    {/* Diagnostics removed (operator 2026-12-02: "delete the health page for models, it is
+        just dispensing bullshit, including key-saved-untested because it is worthless").
+        A saved key is either used successfully or it fails in the transcript where it matters. */}
   </div>;
 }
 
@@ -349,6 +327,5 @@ function ProviderRow({ p, selected, onClick }: { p: ProviderSpec; selected: bool
   return <button className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-sm hover:bg-muted" data-ui-selected={selected || undefined} onClick={onClick}>
     <ProviderGlyph src={src} label={p.label} />
     <span className="min-w-0 flex-1 truncate">{p.label}</span>
-    {p.configured && <span className="text-[10px] text-amber-500">key saved</span>}
   </button>;
 }

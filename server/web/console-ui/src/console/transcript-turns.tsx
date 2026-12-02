@@ -98,7 +98,7 @@ export const TranscriptTurns = memo(function TranscriptTurns({ turns, turnWorker
   }, [snapshot.session.id]);
   // What comes with this transcript (on mount, or on switching chats) is history: shown, never typed.
   return <>{turns.length ? turns.map((turn, turnIndex) => { const isLastTurn = turnIndex === turns.length - 1; return <article data-chat-turn={turn.id} id={`chat-${turn.id}`} key={turn.id} className="scroll-mt-6 space-y-5">
-            {(turn.user.text || turn.user.attachments?.length) && <div className="ml-auto w-fit min-w-0 max-w-[92%] console-message-surface console-user-message px-4 py-3 text-sm break-words [&_p]:whitespace-pre-wrap">{turn.user.author && <p className="mb-1 text-xs text-muted-foreground">{turn.user.author.displayName}</p>}<Markdown text={turn.user.text} />{turn.user.attachments?.filter(item => item.kind === "image").map((item, index) => <InlineImage key={index} src={item.value} alt={item.name || "Attached image"} />)}</div>}
+            {(turn.user.text || turn.user.attachments?.length) && <div className="ml-auto w-fit min-w-0 max-w-[78%] rounded-2xl bg-white/[0.07] px-4 py-2.5 text-sm text-foreground break-words [&_p]:whitespace-pre-wrap">{turn.user.author && <p className="mb-1 text-xs text-muted-foreground">{turn.user.author.displayName}</p>}<Markdown text={turn.user.text} />{turn.user.attachments?.filter(item => item.kind === "image").map((item, index) => <InlineImage key={index} src={item.value} alt={item.name || "Attached image"} />)}</div>}
             {/* THE VOID, CLOSED (operator 2026-11-30: "starting with a spinner under the prompt
                 where the responses normally come"): a live turn with nothing from the agent yet
                 shows Starting right there — never blank air. */}

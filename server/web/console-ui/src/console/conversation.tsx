@@ -113,18 +113,10 @@ export function Conversation({ detailsControl, emptyState, composerPlaceholder, 
     setShowJump(false);
     const node = scroller.current;
     if (!node) return;
-    // NO AUTOMATIC SCROLLING WHILE READING (operator 2026-12-01). The transcript never
-    // follows the stream; it only decides where a FRESH mount starts. A place the reader
-    // chose is restored; otherwise a conversation with content opens at its latest —
-    // without this, a remount (the dock rebuilds the panel on every session-list change)
-    // dropped a live chat back to the TOP (operator: "it snaps back to the top").
-    const remembered = scrollMemory.get(conversationKey);
-    // NO AUTOMATIC SCROLLING, FULL STOP (operator 2026-12-02: "there is definitely still a
-    // lot of auto snapping... rest has nothing automatic"). Opening a conversation lands at
-    // the top of it; a place the reader chose is restored. Jumping to the latest is the
-    // reader's own button, never ours.
-    if (remembered) node.scrollTop = Math.min(remembered.top, Math.max(0, node.scrollHeight - node.clientHeight));
-    else node.scrollTop = 0;
+    // ZERO SCROLLING, ZERO SNAPPING (operator 2026-12-02, final: "ZERO SCROLLING AND ZERO
+    // SNAPPING AT ALL. DATA ARRIVES AND JUST SHOWS MORE CONTENT AS IT COMES."). We never
+    // write scrollTop, never scrollIntoView, never follow the stream — not on mount, not on
+    // remount, not on rename. The browser keeps whatever place the reader left the page in.
     nearBottom.current = false;
     updateVisibleTurn();
   }, [conversationKey]);
@@ -337,11 +329,12 @@ export function Composer({ onOpenAgents, detailsControl, placeholder, workspace:
         <div className="min-w-0 flex-1"><span className="break-words">{feedback.label}</span>{feedback.detail && <p className="mt-1 leading-5">{feedback.detail}</p>}{feedback.cancellationTimedOut && <div className="mt-2 flex flex-wrap gap-2"><Button size="sm" variant="outline" onClick={() => navigate(`/chats?new=1&host=${encodeURIComponent(client.backendId)}`)}>New chat</Button><ForceStopControl cancellation={snapshot.session.cancellation} canWrite={canWrite} busy={workspace.busy} onForceStop={() => { void workspace.perform(() => chatApi.controlConsoleSession(snapshot.session.id, "force-stop")).then(() => workspace.refresh()); }} />{onOpenAgents && snapshot.workers.length > 0 && <Button size="sm" variant="ghost" onClick={onOpenAgents}>Inspect agents</Button>}</div>}</div>
       </div>}
       <div className="console-composer-stack">
-      {!worker && <div className="console-workspace-bar flex items-center justify-between gap-2">
+      {!worker && (stopping || startingWorkspace || (snapshot.todos?.total ?? 0) > 0 || snapshot.execution?.backend === "smolvm") && <div className="console-workspace-bar flex items-center justify-between gap-2">
+        {/* The "N agents" chip is gone, and so is the empty bar itself (operator 2026-12-02:
+            "in engagements above the input box there is a layer — delete that"). The bar now
+            renders only when it actually carries something: a todo count, a workspace starting,
+            a stop in flight, or the environment picker. */}
         <div className="flex min-w-0 flex-1 items-center gap-1"></div>
-        {/* The "N agents" chip is gone (operator 2026-12-02: "above the input box there is a
-            little layer... it says 1 agent. Remove that layer entirely"). The agents panel is
-            reachable from the sidebar; the composer carries no layer. */}
         {snapshot.todos && snapshot.todos.total > 0 ? <TaskProgress todos={snapshot.todos} active={feedback?.active === true} /> : null}
         {snapshot.execution?.backend === "smolvm" && <Tooltip content="Change environment for new chats"><Link to={environmentSettings} aria-label={`Environment: ${environmentName}${environmentStatus ? ` ${environmentStatus}` : ""}. Change environment for new chats`} className="inline-flex shrink-0 items-center gap-1.5 rounded-[var(--radius-control)] px-2.5 py-1.5 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-primary">{snapshot.execution?.backend === "smolvm" ? <Box aria-hidden="true" className="size-3.5" /> : <Monitor aria-hidden="true" className="size-3.5" />}<span>{environmentName}</span>{environmentStatus && <span className="text-muted-foreground/70">· {environmentStatus}</span>}<ChevronDown aria-hidden="true" className="size-3" /></Link></Tooltip>}
         {stopping ? <span role="status" className="flex items-center gap-2 px-2 text-xs text-muted-foreground"><LoadingDots />Stopping…</span> : startingWorkspace && <WorkspaceStartup message={snapshot.execution?.message} runId={snapshot.execution?.runId} />}

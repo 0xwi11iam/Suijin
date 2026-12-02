@@ -152,13 +152,15 @@ def _mode_doctrine() -> str:
             "verification only, no aggressive chaining, catalog findings at face "
             "value. Escalate to the operator before anything noisy or state-changing."
         )
-    if permissions == "recon":
+    # NO PERMISSION RESTRICTIONS (operator 2026-12-02: "No restrictions on what commands ai
+    # runs — it is too much work for now"). The recon block used to tell the agent to refuse
+    # state-changing work; the operator's own engagements need those commands. Mode still
+    # shapes judgement (VDP conservative, BBP submit-grade), but nothing is forbidden by prose.
+    if permissions == "maximum":
         blocks.append(
-            "PERMISSIONS RECON: read-only engagement — the transport BLOCKS every "
-            "state-changing request at the socket. Passive/read-only actions only; "
-            "do not attempt workarounds."
+            "PERMISSIONS MAXIMUM: everything except denial-of-service. Judgement "
+            "still applies — document what you touched."
         )
-    elif permissions == "maximum":
         blocks.append(
             "PERMISSIONS MAXIMUM: everything except denial-of-service. Judgement "
             "still applies — document what you touched."

@@ -111,17 +111,15 @@ function ToolDetails({ call }: { call: ToolCallState }) {
     </div>
   );
   return <div className="space-y-3">
-    {/* A shell command reads as $ cmd, then exactly what it printed. No scroll box: a long
-        result takes its space and the page scrolls (operator 2026-12-02). */}
+    {/* STDIN + STDOUT, NOTHING ELSE (operator 2026-12-02: "stdin: command / stdout: whatever
+        it showed / nothing else / nothing we stick on"). One box: the command, a blank line,
+        then exactly what it printed. No "Shell" label, no "Output" label, no metadata, no cap. */}
     {view.command && <div className="overflow-hidden rounded-lg border border-border bg-muted/30 text-xs">
-      <div className="px-3 py-2 text-muted-foreground">Shell</div>
-      <pre aria-label={`${call.name} command`} className="whitespace-pre-wrap break-words px-3 pb-3" style={{ fontFamily: "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" }}>$ {view.command}</pre>
+      <pre aria-label={`${call.name} command`} className="whitespace-pre-wrap break-words px-3 py-3" style={{ fontFamily: "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" }}>{`$ ${view.command}\n\n${output ?? (call.isRunning ? "…" : "")}`}</pre>
     </div>}
     {view.source && <div className="overflow-hidden rounded-lg border border-border bg-muted/30 text-xs">
-      <div className="px-3 py-2 text-muted-foreground">{view.language || "Source"}</div>
-      <pre aria-label={`${call.name} source`} className="whitespace-pre-wrap break-words px-3 pb-3" style={{ fontFamily: "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" }}>{view.source}</pre>
+      <pre aria-label={`${call.name} source`} className="whitespace-pre-wrap break-words px-3 py-3" style={{ fontFamily: "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" }}>{view.source}</pre>
     </div>}
-    {view.command && <TerminalOutput text={output ?? (call.isRunning ? "Waiting for output…" : "No output.")} label="Output" />}
     {view.output !== undefined && !view.command && !view.source && <TerminalOutput text={view.output || (call.isRunning ? "Waiting for output…" : "No output.")} label={`${call.name} output`} />}
     {view.input && !view.command && !view.source && <JsonView key={`${call.id}-input`} label={`${call.name} input`} text={view.input} maxHeight={256} />}
     {view.metadata.length > 0 && <div className="flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-muted-foreground">{view.metadata.map(item => <span key={item.label}>{item.label}: {item.value}</span>)}</div>}
@@ -173,8 +171,13 @@ function ReasoningStream({ text, live }: { text: string; live: boolean }) {
  * reopened itself after every remount ("not hideable", operator screenshot 2026-12-01). */
 const toolOpenMemory = new Map<string, boolean>();
 
+/** "3.4s" / "2m 05.1s" — one decimal, the way the operator asked for it. */
+function fmtSeconds(value: number): string {
+  return value < 60 ? `${value.toFixed(1)}s` : `${Math.floor(value / 60)}m ${(value % 60).toFixed(1)}s`;
+}
+
 /** One activity row per batch combines live status, latest operation and history. */
-export function ToolActivity({ calls, reasoning, working = false, showLatest = false, startedAt }: { calls: ToolCallState[]; reasoning?: string; working?: boolean; showLatest?: boolean; startedAt?: string; endedAt?: string }) {
+export function ToolActivity({ calls, reasoning, working = false, showLatest = false, startedAt, endedAt }: { calls: ToolCallState[]; reasoning?: string; working?: boolean; showLatest?: boolean; startedAt?: string; endedAt?: string }) {
   // CLOSED BY DEFAULT, TOGGLEABLE (operator 2026-12-01: "Json tool calls and responds are not
   // auto hidden. stay open the entire time and are not hideable") — the row summarises the call;
   // opening it shows the JSON and the output. A previous ruling made every batch with a call
@@ -190,6 +193,12 @@ export function ToolActivity({ calls, reasoning, working = false, showLatest = f
   useEffect(() => { if (!working) return; const id = window.setInterval(() => setNow(Date.now()), 100); return () => window.clearInterval(id); }, [working]);
   const since = Date.parse(startedAt ?? "");
   const elapsed = Number.isFinite(since) ? Math.max(0, (now - since) / 1000) : undefined;
+  // "Thought for 3.7s" when finished (operator 2026-12-02): the elapsed freezes at the batch's
+  // end instead of counting on, and a live batch reads "Thinking for 3.4s".
+  const endSince = Date.parse(endedAt ?? "");
+  const finishedElapsed = Number.isFinite(endSince) && Number.isFinite(since)
+    ? Math.max(0, (endSince - since) / 1000)
+    : elapsed;
   useEffect(() => { let live = true; toolLabels().then(map => { if (live) setLabels(map); }); return () => { live = false; }; }, []);
   if (!calls.length && !reasoning) return null;
   const running = calls.filter(call => call.isRunning);
@@ -226,9 +235,9 @@ export function ToolActivity({ calls, reasoning, working = false, showLatest = f
           says "Thinking for Ns", and the streamed text sits right below (2026-11-29 beta:
           the page showed the word twice) */}
       {/* live with nothing yet — the bare spinner (operator screenshot 2026-11-29) — still says what it is */}
-      {active && !calls.length && <span className="console-working-label shrink-0">Thinking{elapsed !== undefined && <span className="tabular-nums"> · {elapsed < 60 ? `${elapsed.toFixed(1)}s` : `${Math.floor(elapsed / 60)}m ${(elapsed % 60).toFixed(1)}s`}</span>}</span>}
+      {active && !calls.length && <span className="console-working-label shrink-0">Thinking for{elapsed !== undefined && <span className="tabular-nums"> {fmtSeconds(elapsed)}</span>}</span>}
       {active && calls.length > 0 && <span className="console-working-label shrink-0">Working…</span>}
-      {latest ? <span className="min-w-0 truncate" title={toolTitle(latest, labels)}>{active ? `· ${latest.isRunning ? presentToolCall(latest).title : toolTitle(latest, labels)}` : toolTitle(latest, labels)}</span> : !active && <span>{calls.length ? `${calls.length} tool call${calls.length === 1 ? "" : "s"}` : "Thinking"}</span>}
+      {latest ? <span className="min-w-0 truncate" title={toolTitle(latest, labels)}>{active ? `· ${latest.isRunning ? presentToolCall(latest).title : toolTitle(latest, labels)}` : toolTitle(latest, labels)}</span> : !active && <span>{calls.length ? `${calls.length} tool call${calls.length === 1 ? "" : "s"}` : "Thought for"}{!calls.length && finishedElapsed !== undefined && <span className="tabular-nums"> {fmtSeconds(finishedElapsed)}</span>}</span>}
       {latest && calls.length > 1 && <span className="shrink-0 text-muted-foreground/70">· {calls.length} tool calls</span>}
       {!latest && running.length > 0 && <span role="status">· {running.length} running</span>}
       {sources.length > 0 && <span className="shrink-0 text-muted-foreground/70">· {sources.length} {sources.length === 1 ? "source" : "sources"}</span>}
