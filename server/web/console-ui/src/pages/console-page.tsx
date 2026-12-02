@@ -650,7 +650,9 @@ function ConsolePageContent({embeddedSessionId,embeddedBackendId,onOpenDockChat,
   // command now goes out, the optimistic paused flag flips on the next poll, and the transcript
   // keeps arriving. Errors surface in the transcript like everything else.
   const pauseNow = (action: "pause" | "resume" | "cancel") => {
-    void controlConsoleSession(snapshot.session.id, action).then(() => workspace.refresh()).catch(() => undefined);
+    const id = workspace.snapshot?.session.id;
+    if (!id) return;
+    void controlConsoleSession(id, action).then(() => workspace.refresh()).catch(() => undefined);
   };
 
   const conversation = snapshot ? <Conversation detailsControl={<ChatDetailsPopover open={inspectOpen} onOpenChange={setInspectOpen} contextPercent={snapshot.contextInputTokens !== undefined && (snapshot.contextWindowTokens ?? snapshot.runtime?.contextWindowTokens) ? Math.round(snapshot.contextInputTokens / (snapshot.contextWindowTokens ?? snapshot.runtime?.contextWindowTokens)! * 100) : undefined}>{inspector}</ChatDetailsPopover>} onSubmitRoot={() => void submit(true)} onStopRoot={() => pauseNow("pause")} onDrainAgents={() => setConfirm({ kind: "drain", id: snapshot.session.id, title: snapshot.title })} onOpenDetails={() => { closeAgents(); setBrowserOpen(false); setInspectOpen(true); }} agentsOpen={agentsOpen} onCloseAgents={closeAgents} onSelectWorker={selectWorker} sendBehavior={mode} workspace={workspace} worker={worker} onSubmit={() => void submit()} onStop={() => void workspace.perform(() => worker ? stopConsoleWorker(snapshot.session.id, worker.id) : controlConsoleSession(snapshot.session.id, "pause"))} onResolve={(id, response) => void workspace.perform(() => resolveConsoleDecision(snapshot.session.id, id, response))} resumeCap={() => setCapOpen(true)} /> : null;

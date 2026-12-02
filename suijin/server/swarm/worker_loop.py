@@ -674,6 +674,16 @@ def _work_intent(
                 if _route is not None:
                     _route["route"] = route
                 apply_routing(cfg, task=tier)
+                # EFFORT PER TIER (operator 2026-12-02): m1/m2/m3 each carry their own effort,
+                # because the levels differ per model and a wrong one crashes the call. Unset
+                # means "leave the config's effort alone".
+                with contextlib.suppress(Exception):
+                    _tier_name = str(tier_env).lower() if tier_env else ""
+                    _eff_key = {"leader": "model_1_effort", "supervisor": "model_2_effort",
+                                "worker": "model_3_effort"}.get(_tier_name, "model_1_effort")
+                    _tier_effort = str(cfg.get(_eff_key) or "").strip().lower()
+                    if _tier_effort:
+                        cfg["reasoning_effort"] = _tier_effort
             # REQUEST SETTINGS COME FROM CONFIG (operator standing rule: no
             # hardcoded defaults). The old block floored max_tokens at 8000 and
             # forced intelligence="medium" over whatever the operator set
@@ -853,8 +863,13 @@ def _work_intent(
         # --- execute -----------------------------------------------------
         try:
             from suijin.modules.tools.lib import dispatch
+            from suijin.server.tools.lib.scope import scope
 
-            result = dispatch.route_tool(tool_name, tool_args, config={})
+            # DISPATCH UNDER THIS AGENT'S SCOPE (audit 2026-12-02): the repeat
+            # guard and the action cache are process-wide ledgers; without a scope
+            # this agent's blocked calls and cached results reached the other agents.
+            with scope(_scope_name):
+                result = dispatch.route_tool(tool_name, tool_args, config={})
             # TWO VIEWS OF ONE RESULT (operator 2026-11-30, "no truncation or hidden"):
             # the journal keeps the WHOLE output (the UI box scrolls), the model's
             # conversation gets the bounded view — context economy is why the cap exists,

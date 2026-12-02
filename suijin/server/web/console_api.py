@@ -79,6 +79,30 @@ def _eng_dir(name: str) -> Path:
     return _ws() / "engagements" / slug
 
 
+def _registry_default_model(provider_key: str) -> str:
+    """A provider's own default model, from its registry spec (one source)."""
+    with contextlib.suppress(Exception):
+        from suijin.server.providers.lib.registry import PROVIDER_REGISTRY
+
+        return str(getattr(PROVIDER_REGISTRY.get(provider_key), "default_model", "") or "")
+    return ""
+
+
+def _active_model_id(cfg: dict) -> str:
+    """The model the operator actually configured — never a guessed literal.
+
+    Three surfaces used to fall back to "glm-5.3" (audit 2026-12-02), so the
+    Models page reported a Z.ai model as running while the composer showed a
+    different provider's. Empty means "nothing configured", which the UI can
+    state honestly instead of inventing an id.
+    """
+    with contextlib.suppress(Exception):
+        from suijin.modules.platform.lib.config_loader import active_model
+
+        return str(active_model(cfg or {}) or "")
+    return ""
+
+
 def _cfg() -> dict:
     with contextlib.suppress(Exception):
         from suijin.modules.platform.lib.config_loader import load_config
@@ -2673,7 +2697,13 @@ def _chat_tool(session: str, name: str, args) -> object:
         return _chat_doctor()
     from suijin.modules.tools.lib import dispatch
 
-    return dispatch.route_tool(name, clean, config={})
+    from suijin.server.tools.lib.scope import scope
+
+    # CHAT SCOPE (audit 2026-12-02): the repeat guard and action cache key on
+    # the working identity; a chat's tool calls belong to that chat, not to
+    # whatever engagement happened to share the process.
+    with scope(f"chat:{session}"):
+        return dispatch.route_tool(name, clean, config={})
 
 
 def _chat_take_pending(session: str, record) -> str | None:
@@ -2689,10 +2719,26 @@ def _chat_take_pending(session: str, record) -> str | None:
     return text
 
 
+def _clean_chat_title(title: str) -> str:
+    """A model-proposed chat title, made safe to persist.
+
+    The first reply may name the chat with [[name: …]]; until audited
+    (2026-12-02) the tag was persisted verbatim, so any string the model
+    emitted became the operator's sidebar label — markdown, URLs, control
+    characters included. Keep one printable line, no URL, ≤60 chars.
+    """
+    text = " ".join(str(title or "").split())
+    text = "".join(ch for ch in text if ch.isprintable())
+    text = text.strip(" \t\"'`*_#-:;,.!?()[]{}<>")
+    if not text or "://" in text or text.lower().startswith(("http", "www.")):
+        return ""
+    return text[:60].rstrip()
+
+
 def _chat_rename(session: str, title: str) -> None:
     """The model named the chat (first-reply [[name: …]] doctrine). Update the on-disk metadata
     and the title caches so the sidebar row changes with it."""
-    title = title.strip().rstrip(".")[:60]
+    title = _clean_chat_title(title)
     if not title:
         return
     with contextlib.suppress(Exception):
@@ -3331,7 +3377,7 @@ def providers():
 @router.get("/api/console/models")
 def models():
     cfg = _cfg()
-    primary = cfg.get("zai_model") or "glm-5.3"
+    primary = _active_model_id(cfg)
     routing = cfg.get("model_routing") or {}
     cat = [
         {"id": primary, "provider": "z-ai", "price": "coding plan", "contextWindowTokens": 200000, "source": "account"},
@@ -3339,7 +3385,7 @@ def models():
         {"id": "glm-4.6", "provider": "z-ai", "price": "coding plan", "contextWindowTokens": 200000, "source": "public-catalog"},
     ]
     return {"models": cat, "providerId": "z-ai", "diagnostics": [],
-            "roles": [routing.get("planner") or "planner", routing.get("worker") or "glm-5.3"]}
+            "roles": [routing.get("planner") or "planner", routing.get("worker") or primary]}
 
 
 # ── settings (real config keys — the pills flip real behavior) ───
@@ -3355,8 +3401,11 @@ _SETTING_DEFS = [
     {"key": "ledger_retest_days", "label": "Retest window", "description": "Stale verdicts invite retesting after this many days.", "kind": "enum", "default": "90", "choices": ["30", "90", "180"], "group": "ledger"},
     {"key": "routing_worker_model", "label": "Worker model", "description": "Volume model for engagements.", "kind": "enum", "default": "", "choices": [], "group": "models"},
     {"key": "model_1", "label": "M1 · Leader model", "description": "REQUIRED for structured mode — the strongest brain.", "kind": "enum", "default": "", "choices": [], "group": "models"},
+    {"key": "model_1_effort", "label": "M1 effort", "description": "Only the levels that model accepts (xhigh/max/high/medium/low differ per model).", "kind": "enum", "default": "", "choices": [], "group": "models"},
     {"key": "model_2", "label": "M2 · Supervisor model", "description": "Defaults to M1 when unset.", "kind": "enum", "default": "", "choices": [], "group": "models"},
+    {"key": "model_2_effort", "label": "M2 effort", "description": "Options come from the M2 model's own list.", "kind": "enum", "default": "", "choices": [], "group": "models"},
     {"key": "model_3", "label": "M3 · Worker model", "description": "Defaults to M2 when unset. Cascade m3→m2→m1.", "kind": "enum", "default": "", "choices": [], "group": "models"},
+    {"key": "model_3_effort", "label": "M3 effort", "description": "Options come from the M3 model's own list.", "kind": "enum", "default": "", "choices": [], "group": "models"},
     {"key": "memory_preflight_guard", "label": "Memory guard", "description": "Refuse spawn plans exceeding the RAM budget.", "kind": "boolean", "default": True, "group": "swarm"},
 ]
 
@@ -4889,7 +4938,7 @@ def provider_catalog():
 
     _add("zai", {
         "key": "zai", "label": "Z.ai", "baseUrl": "https://api.z.ai/api/coding/paas/v4",
-        "keyEnv": "ZAI_API_KEY", "defaultModel": "glm-5.3",
+        "keyEnv": "ZAI_API_KEY", "defaultModel": _registry_default_model("zai"),
         "configured": _env_key_value("ZAI_API_KEY"), "local": False,
         "schema": [{"key": "endpoint_style", "label": "Endpoint", "kind": "select",
                     "options": ["coding plan", "paas"], "default": "coding plan"}],
@@ -5226,29 +5275,60 @@ def provider_icon(domain: str):
 
 @router.get("/api/console/runtime")
 def runtime_get():
-    return {"runtime": _runtime(), "effort": str(load_config_safe().get("reasoning_effort") or "medium")}
+    cfg = load_config_safe()
+    return {"runtime": _runtime(), "effort": str(cfg.get("model_1_effort") or cfg.get("reasoning_effort") or "medium")}
+
+
+@router.get("/api/console/model-efforts")
+def model_efforts(provider: str = "", model: str = ""):
+    """THE EFFORT VALUES THIS MODEL REALLY ACCEPTS (operator 2026-12-02: "some models have
+    xhigh, some have max... if you try a call with xhigh to glm it will crash"). Read from
+    models.dev via model_meta; empty means "no effort switch" — the caller keeps the default."""
+    with contextlib.suppress(Exception):
+        from suijin.server.providers.lib.model_meta import supported_effort_levels
+
+        levels = supported_effort_levels(provider, model, load_config_safe())
+        if levels:
+            return {"efforts": levels, "default": levels[len(levels) // 2]}
+    return {"efforts": [], "default": ""}
 
 
 @router.patch("/api/console/runtime")
 def runtime_patch(body: dict = Body(default={})):
     """Persist the selected provider/model/effort to config.json — the ONE
-    source the snapshot's runtime reads, so the choice reflects everywhere."""
+    source the snapshot's runtime reads, so the choice reflects everywhere.
+
+    EFFORT IS CHECKED AGAINST THE MODEL (operator 2026-12-02): an effort the model does not
+    accept is refused here with the list it does accept, instead of crashing the first call."""
     cfg = load_config_safe()
     provider = str(body.get("providerId") or "").strip()
     model = str(body.get("model") or "").strip()
-    effort = str(body.get("effort") or "").strip()
+    effort = str(body.get("effort") or "").strip().lower()
+    if effort:
+        target_provider = provider or str(cfg.get("provider") or "")
+        target_model = model or str(cfg.get("model_1") or _active_model_id(cfg))
+        with contextlib.suppress(Exception):
+            from suijin.server.providers.lib.model_meta import supported_effort_levels
+
+            allowed = supported_effort_levels(target_provider, target_model, cfg)
+            if allowed and effort not in allowed:
+                return JSONResponse(
+                    {"error": f"{target_model} accepts {', '.join(allowed)} — not {effort}."},
+                    status_code=400,
+                )
     if provider:
         cfg["provider"] = "zai" if provider == "z-ai" else provider
     if model:
         key = "zai_model" if provider in ("z-ai", "zai") else f"{provider}_model"
         cfg[key] = model
         cfg["model_1"] = model  # the leader/primary — reflects everywhere
-    routing = dict(cfg.get("model_routing") or {})
     if effort:
-        routing["planner"] = model or routing.get("planner", "glm-5.3")
+        cfg["model_1_effort"] = effort  # what m1 runs at; the hero writes here
+    routing = dict(cfg.get("model_routing") or {})
+    if effort and model:
+        routing["planner"] = model
         cfg["model_routing"] = routing
-        cfg["reasoning_effort"] = effort
-    with contextlib.suppress(Exception) if False else contextlib.suppress(OSError):
+    with contextlib.suppress(OSError):
         import json as _json
 
         from suijin.modules.platform.lib.config_loader import CONFIG_PATH
@@ -5256,7 +5336,7 @@ def runtime_patch(body: dict = Body(default={})):
         CONFIG_PATH.write_text(_json.dumps(cfg, indent=2))
     # The reader caches for 30s: answer with what was just written, never with what was cached before.
     _runtime_cache.update(value=None, at=0.0)
-    return {"ok": True, "runtime": _runtime(), "effort": str(cfg.get("reasoning_effort") or "medium")}
+    return {"ok": True, "runtime": _runtime(), "effort": str(cfg.get("model_1_effort") or cfg.get("reasoning_effort") or "medium")}
 
 
 @router.get("/api/console/provider-override/{key}")
