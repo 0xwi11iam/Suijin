@@ -329,16 +329,9 @@ export function Composer({ onOpenAgents, detailsControl, placeholder, workspace:
         <div className="min-w-0 flex-1"><span className="break-words">{feedback.label}</span>{feedback.detail && <p className="mt-1 leading-5">{feedback.detail}</p>}{feedback.cancellationTimedOut && <div className="mt-2 flex flex-wrap gap-2"><Button size="sm" variant="outline" onClick={() => navigate(`/chats?new=1&host=${encodeURIComponent(client.backendId)}`)}>New chat</Button><ForceStopControl cancellation={snapshot.session.cancellation} canWrite={canWrite} busy={workspace.busy} onForceStop={() => { void workspace.perform(() => chatApi.controlConsoleSession(snapshot.session.id, "force-stop")).then(() => workspace.refresh()); }} />{onOpenAgents && snapshot.workers.length > 0 && <Button size="sm" variant="ghost" onClick={onOpenAgents}>Inspect agents</Button>}</div>}</div>
       </div>}
       <div className="console-composer-stack">
-      {!worker && (stopping || startingWorkspace || (snapshot.todos?.total ?? 0) > 0 || snapshot.execution?.backend === "smolvm") && <div className="console-workspace-bar flex items-center justify-between gap-2">
-        {/* The "N agents" chip is gone, and so is the empty bar itself (operator 2026-12-02:
-            "in engagements above the input box there is a layer — delete that"). The bar now
-            renders only when it actually carries something: a todo count, a workspace starting,
-            a stop in flight, or the environment picker. */}
-        <div className="flex min-w-0 flex-1 items-center gap-1"></div>
-        {snapshot.todos && snapshot.todos.total > 0 ? <TaskProgress todos={snapshot.todos} active={feedback?.active === true} /> : null}
-        {snapshot.execution?.backend === "smolvm" && <Tooltip content="Change environment for new chats"><Link to={environmentSettings} aria-label={`Environment: ${environmentName}${environmentStatus ? ` ${environmentStatus}` : ""}. Change environment for new chats`} className="inline-flex shrink-0 items-center gap-1.5 rounded-[var(--radius-control)] px-2.5 py-1.5 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-primary">{snapshot.execution?.backend === "smolvm" ? <Box aria-hidden="true" className="size-3.5" /> : <Monitor aria-hidden="true" className="size-3.5" />}<span>{environmentName}</span>{environmentStatus && <span className="text-muted-foreground/70">· {environmentStatus}</span>}<ChevronDown aria-hidden="true" className="size-3" /></Link></Tooltip>}
-        {stopping ? <span role="status" className="flex items-center gap-2 px-2 text-xs text-muted-foreground"><LoadingDots />Stopping…</span> : startingWorkspace && <WorkspaceStartup message={snapshot.execution?.message} runId={snapshot.execution?.runId} />}
-      </div>}
+      {/* THE LAYER IS GONE ENTIRELY (operator 2026-12-02, final: "delete the layer entirely").
+          No workspace bar, no todo chip, no environment line, no stop spinner above the input.
+          The composer is the composer: the text field and its two buttons. */}
       <div onDrop={attachmentUI.onDrop} onDragOver={attachmentUI.onDragOver} className="relative console-composer flex flex-col gap-2 p-3 focus-within:ring-2 focus-within:ring-primary/10">
         {attachmentUI.controls}
         <IntegrationPicker picker={integrations} />
