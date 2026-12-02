@@ -236,8 +236,7 @@ export function ToolActivity({ calls, reasoning, working = false, showLatest = f
           the page showed the word twice) */}
       {/* live with nothing yet — the bare spinner (operator screenshot 2026-11-29) — still says what it is */}
       {active && !calls.length && <span className="console-working-label shrink-0">Thinking for{elapsed !== undefined && <span className="tabular-nums"> {fmtSeconds(elapsed)}</span>}</span>}
-      {active && calls.length > 0 && <span className="console-working-label shrink-0">Working…</span>}
-      {latest ? <span className="min-w-0 truncate" title={toolTitle(latest, labels)}>{active ? `· ${latest.isRunning ? presentToolCall(latest).title : toolTitle(latest, labels)}` : toolTitle(latest, labels)}</span> : !active && <span>{calls.length ? `${calls.length} tool call${calls.length === 1 ? "" : "s"}` : "Thought for"}{!calls.length && finishedElapsed !== undefined && <span className="tabular-nums"> {fmtSeconds(finishedElapsed)}</span>}</span>}
+      {latest ? <span className="min-w-0 truncate" title={toolTitle(latest, labels)}>{active && latest.isRunning ? presentToolCall(latest).title : toolTitle(latest, labels)}</span> : !active && <span>{calls.length ? `${calls.length} tool call${calls.length === 1 ? "" : "s"}` : "Thought for"}{!calls.length && finishedElapsed !== undefined && <span className="tabular-nums"> {fmtSeconds(finishedElapsed)}</span>}</span>}
       {latest && calls.length > 1 && <span className="shrink-0 text-muted-foreground/70">· {calls.length} tool calls</span>}
       {!latest && running.length > 0 && <span role="status">· {running.length} running</span>}
       {sources.length > 0 && <span className="shrink-0 text-muted-foreground/70">· {sources.length} {sources.length === 1 ? "source" : "sources"}</span>}

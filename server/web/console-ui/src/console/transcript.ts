@@ -24,10 +24,10 @@ export interface DecisionState extends DesktopConsoleDecision {
 }
 
 export type TurnSegment =
-  | { type: "assistant"; text: string }
-  | { type: "reasoning"; text: string }
-  | { type: "say"; text: string }
-  | { type: "tools"; toolIds: string[] };
+  | { type: "assistant"; text: string; startedAt?: string; endedAt?: string }
+  | { type: "reasoning"; text: string; startedAt?: string; endedAt?: string }
+  | { type: "say"; text: string; startedAt?: string; endedAt?: string }
+  | { type: "tools"; toolIds: string[]; startedAt?: string; endedAt?: string };
 
 export interface ReducedTurn {
   id: string;
@@ -72,8 +72,13 @@ function appendTextSegment(turn: ReducedTurn, type: "assistant" | "reasoning" | 
   if (!text) return;
   const segments = turn.segments ??= [];
   const last = segments.at(-1);
-  if (!forceNew && last?.type === type) last.text += text;
-  else segments.push({ type, text });
+  if (!forceNew && last?.type === type) { last.text += text; return; }
+  // A THOUGHT'S TIMER IS ITS OWN (operator 2026-12-02: "THE THOUGHT is not a CUMULATIVE BAR...
+  // A thought is for a few seconds"). Each segment records when it began, so the row can count
+  // from that moment instead of the turn's start (which read 1m47s for a 3-second thought).
+  const startedAt = new Date().toISOString();
+  if (last) last.endedAt = startedAt;
+  segments.push({ type, text, startedAt });
 }
 
 function appendToolSegment(turn: ReducedTurn, id: string) {

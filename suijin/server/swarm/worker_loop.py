@@ -17,6 +17,7 @@ from __future__ import annotations
 import contextlib
 import os
 import re
+import time
 
 SYSTEM_TEMPLATE = (
     "You are a worker agent on an authorized bug bounty engagement. "
@@ -402,6 +403,85 @@ def _reasoning_tap(turn: int, on_reasoning):
     return on_delta
 
 
+# ── per-turn operator stop check, cached ──────────────────────────────
+# The loop used to open the swarm DB on EVERY turn of EVERY agent
+# (`if turn % 1 == 0:`) just to read one status column, while the DB runs
+# journal_mode=DELETE and writers contend for the same file. A stop request
+# does not need sub-second latency; 2s of cache removes the poll storm
+# (audit 2026-12-02).
+_STOP_CACHE: dict[str, tuple[float, bool]] = {}
+_STOP_TTL_S = 2.0
+
+
+def _stopped_by_operator(identity: str) -> bool:
+    now = time.time()
+    hit = _STOP_CACHE.get(identity)
+    if hit and now - hit[0] < _STOP_TTL_S:
+        return hit[1]
+    stopped = False
+    with contextlib.suppress(Exception):
+        import sqlite3 as _sq3
+
+        from suijin.server.swarm.coordinator import swarm_db_path
+
+        _stop_db = _sq3.connect(str(swarm_db_path()), timeout=2)
+        try:
+            _row = _stop_db.execute(
+                "SELECT status FROM agents WHERE id = ?", (identity,)
+            ).fetchone()
+        finally:
+            _stop_db.close()
+        stopped = bool(_row and str(_row[0] or "").lower() == "stopped")
+    _STOP_CACHE[identity] = (now, stopped)
+    return stopped
+
+
+# ── transient provider failures get the same retry the graph path has ─
+# think_node retried provider errors three times with backoff; the worker
+# returned `blocked` after ONE failure, so a briefly overloaded provider
+# killed an intent that would have succeeded on the next attempt
+# (audit 2026-12-02: divergent failure policy between the two loops).
+_PROVIDER_ATTEMPTS = 3
+_PROVIDER_BACKOFF_S = (2.0, 5.0)
+_TRANSIENT_MARKERS = (
+    "timeout",
+    "timed out",
+    "temporarily",
+    "overloaded",
+    "rate limit",
+    "429",
+    "500",
+    "502",
+    "503",
+    "504",
+    "connection reset",
+    "connection aborted",
+    "remote end closed",
+)
+
+
+def _is_transient_provider_error(exc: BaseException) -> bool:
+    text = f"{type(exc).__name__}: {exc}".lower()
+    return any(m in text for m in _TRANSIENT_MARKERS)
+
+
+def _generate_with_retry(generate_fn, messages, cfg, tap):
+    """Call the provider, retrying only failures a retry can fix."""
+    last: BaseException | None = None
+    for attempt in range(_PROVIDER_ATTEMPTS):
+        try:
+            return generate_fn(messages, cfg, on_delta=tap)
+        except Exception as e:  # noqa: BLE001 — classified below
+            last = e
+            if not _is_transient_provider_error(e) or attempt == _PROVIDER_ATTEMPTS - 1:
+                raise
+            time.sleep(_PROVIDER_BACKOFF_S[attempt])
+        finally:
+            if tap is not None:
+                tap.flush()
+    raise last if last else RuntimeError("provider call failed without an exception")
+
+
 def execute_intent(
     identity: str,
     intent: dict,
@@ -487,9 +567,13 @@ def _work_intent(
         {"role": "user", "content": f"INTENT: {intent['text']}\n\nExecute this intent."},
     ]
 
+    _scope_name = f"swarm:{intent.get('engagement') or '_default'}:{identity}"
     facts: list[dict] = []
     parse_fails = 0
-    execute_intent._asks = 0  # the ask_operator budget resets every pass
+    # ASK BUDGET IS PER INTENT (audit 2026-12-02): the counter lived on the
+    # execute_intent FUNCTION object, shared by every agent thread in the
+    # process — agent A asking twice exhausted agent B's budget.
+    ask_budget = {"used": 0}
     tool_calls_made = 0      # real dispatches this intent (never-done gate)
     complete_rejections = 0  # premature completes rejected by the gate
     recent_results: list[str] = []  # fixation guard input
@@ -526,20 +610,12 @@ def _work_intent(
     for turn in range(max_turns):
         # OPERATOR STOP (2026-11-15): the console's stop sets agents.status
         # = 'stopped' — honor it at every turn boundary. Process agents get
-        # /cmd/**; in-process (inline) agents only see the db.
-        if turn % 1 == 0:
-            with contextlib.suppress(Exception):
-                import sqlite3 as _sq3
-                from suijin.server.swarm.coordinator import swarm_db_path
-
-                _stop_db = _sq3.connect(str(swarm_db_path()), timeout=2)
-                _row = _stop_db.execute(
-                    "SELECT status FROM agents WHERE id = ?", (identity,)
-                ).fetchone()
-                _stop_db.close()
-                if _row and str(_row[0] or "").lower() == "stopped":
-                    return {"state": "stopped", "facts": facts,
-                            "note": "stopped by operator"}
+        # /cmd/**; in-process (inline) agents only see the db. Read through a
+        # 2s cache: the DB is journal_mode=DELETE and every agent hit it every
+        # turn for one column (audit 2026-12-02).
+        if _stopped_by_operator(identity):
+            return {"state": "stopped", "facts": facts,
+                    "note": "stopped by operator"}
         # operator interjection (swarm say) — lands mid-conversation
         if on_turn is not None:
             with contextlib.suppress(Exception):
@@ -598,20 +674,24 @@ def _work_intent(
                 if _route is not None:
                     _route["route"] = route
                 apply_routing(cfg, task=tier)
-            cfg["max_tokens_per_request"] = max(
-                int(cfg.get("max_tokens_per_request") or 0), 8000
-            )  # long shell payloads truncated mid-JSON = the dominant
-            # unparseable-reply cause; 4k cut real probes off
-            cfg["intelligence"] = "medium"  # workers don't need max thinking
-            cfg["response_format_json"] = True  # proven accepted by z.ai
-            # (2026-11-06 probe) — worker replies are always ONE JSON
-            # decision; enforcement kills the strike class at the source
+            # REQUEST SETTINGS COME FROM CONFIG (operator standing rule: no
+            # hardcoded defaults). The old block floored max_tokens at 8000 and
+            # forced intelligence="medium" over whatever the operator set
+            # (audit 2026-12-02). max_tokens_per_request is already in the
+            # config file; the floor is gone.
+            _mt = int(cfg.get("max_tokens_per_request") or cfg.get("max_tokens") or 0)
+            if _mt > 0:
+                cfg["max_tokens_per_request"] = _mt
+            _intel = str(cfg.get("swarm_intelligence") or "").strip().lower()
+            if _intel:
+                cfg["intelligence"] = _intel
+            else:
+                cfg.pop("intelligence", None)  # provider default, not a guess
+            # Wire-protocol flag, not a tunable: worker replies are ONE JSON
+            # decision. On unless the operator sets swarm_json_mode=false.
+            cfg["response_format_json"] = bool(cfg.get("swarm_json_mode", True))
             tap = _reasoning_tap(turn, on_reasoning)
-            try:
-                response = generate(messages, cfg, on_delta=tap)
-            finally:
-                if tap is not None:
-                    tap.flush()  # the reasoning that was still buffered when the call returned
+            response = _generate_with_retry(generate, messages, cfg, tap)
         except Exception as e:  # noqa: BLE001 — provider errors become 'blocked'
             return {"state": "blocked", "facts": facts, "note": _failure_note(f"provider error: {e}", route, doubt)}
 
@@ -730,10 +810,8 @@ def _work_intent(
                 # your decision" — the operator never watches mid-hunt). The doctrine
                 # answers the question and the loop keeps working; a model that asks
                 # twice in one pass is burning the pass — count it a strike.
-                asks = int(globals().get("_ASK_COUNT", 0))
-                globals()["__f"] = None  # keep the module dict clean
-                asks = getattr(execute_intent, "_asks", 0) + 1
-                setattr(execute_intent, "_asks", asks)
+                ask_budget["used"] += 1
+                asks = ask_budget["used"]
                 if asks <= 2:
                     q = str(decision.get("question") or decision.get("reason") or "")[:200]
                     messages.append({"role": "assistant", "content": response})

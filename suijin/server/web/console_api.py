@@ -171,7 +171,9 @@ def _db():
 _seqs: dict[str, int] = {}
 _rings: dict[str, deque] = {}
 _ring_lock = threading.Lock()
-MAX_RING = 600
+MAX_RING = 600  # events kept per session — plenty for a live view on a normal laptop; the
+# journal on disk is the archive. (Memory pass 2026-12-02: no unbounded growth, but no
+# aggressive trimming either — operator: "don't be too crazy with truncation and ringing".)
 TOOL_OUTPUT_CAP = 1_000_000  # EXACT OUTPUT (operator 2026-12-02: "no truncation or
 # modification in any way from our part"). One megabyte is an emergency valve for a runaway
 # process, not an editing decision: normal command output arrives whole, whitespace intact.
@@ -1175,8 +1177,28 @@ def _prime_ring(session: str) -> None:
             ring.append(payload)
 
 
+_messages_cache: dict[str, tuple[tuple[int, int], list[dict]]] = {}
+_messages_lock = threading.Lock()
+
+
 def _messages_from(session: str) -> list[dict]:
-    """Full transcript rebuild → ConsolePublicMessage[]."""
+    """Full transcript rebuild → ConsolePublicMessage[].
+
+    CACHED BY THE FILE'S OWN STATE (efficiency pass 2026-12-02). This is called on every
+    snapshot poll (350ms while streaming); rebuilding the whole transcript each time was
+    O(events) per request per session — fine for one engagement, ruinous for tens of parallel
+    ones. The cache key is (size, mtime_ns) of events.jsonl, so any new record invalidates it
+    and nothing else does. The returned list is shared: callers must not mutate it."""
+    f = _eng_dir(session) / "events.jsonl"
+    try:
+        st = f.stat()
+        key = (st.st_size, st.st_mtime_ns)
+    except OSError:
+        key = (0, 0)
+    with _messages_lock:
+        hit = _messages_cache.get(session)
+        if hit and hit[0] == key:
+            return hit[1]
     out: list[dict] = []
     for r in _ev_records(session):
         kind = r.get("kind")
@@ -1209,6 +1231,13 @@ def _messages_from(session: str) -> list[dict]:
                     ],
                 }
             )
+    # BOUNDED ON PURPOSE (operator 2026-12-02: "kill massive memory use or any kind of massive
+    # cache"). Eight sessions' transcripts at most; the oldest is evicted first. A cache that can
+    # grow without a ceiling is how a long-running console eats a machine.
+    with _messages_lock:
+        if session not in _messages_cache and len(_messages_cache) >= 8:
+            _messages_cache.pop(next(iter(_messages_cache)), None)
+        _messages_cache[session] = (key, out)
     return out
 
 

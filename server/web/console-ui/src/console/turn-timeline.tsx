@@ -33,8 +33,8 @@ function AssistantText({ turnId, text, live }: { turnId: string; text: string; l
 }
 
 /** The model's thinking, whole. */
-function ReasoningText({ turnId, text, live, startedAt }: { turnId: string; text: string; live: boolean; startedAt?: string }) {
-  return <ToolActivity calls={[]} reasoning={text} working={live} startedAt={startedAt} />;
+function ReasoningText({ turnId, text, live, startedAt, endedAt }: { turnId: string; text: string; live: boolean; startedAt?: string; endedAt?: string }) {
+  return <ToolActivity calls={[]} reasoning={text} working={live} startedAt={startedAt} endedAt={endedAt} />;
 }
 
 /** Render each tool batch beside the commentary that introduced it. */
@@ -60,7 +60,7 @@ export const TurnTimeline = memo(function TurnTimeline({ turn, streaming, paused
       const segmentKey = segment.type === "tools" ? `tools-${segment.toolIds.join(",")}` : String(index);
       if (segment.type === "say") return <div key={segmentKey} data-say-line className="text-sm leading-6 text-foreground/90 [&_p]:whitespace-pre-wrap"><Markdown text={segment.text} /></div>;
       if (segment.type === "assistant") return <AssistantText key={segmentKey} turnId={turn.id} text={segment.text} live={streaming && index === segments.length - 1} />;
-      if (segment.type === "reasoning") return <ReasoningText key={segmentKey} turnId={turn.id} text={segment.text} live={streaming && index === segments.length - 1} startedAt={turn.startedAt} />;
+      if (segment.type === "reasoning") return <ReasoningText key={segmentKey} turnId={turn.id} text={segment.text} live={streaming && index === segments.length - 1} startedAt={segment.startedAt ?? turn.startedAt} endedAt={segment.endedAt} />;
       const calls = segment.toolIds.flatMap(id => { const call = callsById.get(id); return call ? [call] : []; });
       return <Fragment key={segmentKey}>
         <ToolActivity calls={calls} showLatest={index === latestToolIndex} working={turn.isWorking && index === latestToolIndex} />

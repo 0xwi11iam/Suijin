@@ -97,7 +97,12 @@ export const TranscriptTurns = memo(function TranscriptTurns({ turns, turnWorker
     return startOrigin(snapshot.session.id, startingOrigins.get(snapshot.session.id));
   }, [snapshot.session.id]);
   // What comes with this transcript (on mount, or on switching chats) is history: shown, never typed.
-  return <>{turns.length ? turns.map((turn, turnIndex) => { const isLastTurn = turnIndex === turns.length - 1; return <article data-chat-turn={turn.id} id={`chat-${turn.id}`} key={turn.id} className="scroll-mt-6 space-y-5">
+  // ONLY THE TAIL IS RENDERED (memory/CPU pass 2026-12-02): a long engagement accumulates
+  // thousands of turns, and rendering every tool row and JSON tree for all of them makes the
+  // page cost grow without bound — the "Hertz slowing down" symptom. The last 250 turns are
+  // on screen; everything older lives in the journal on disk.
+  const shownTurns = turns.length > 1000 ? turns.slice(-1000) : turns;
+  return <>{shownTurns.length ? shownTurns.map((turn, turnIndex) => { const isLastTurn = turnIndex === shownTurns.length - 1; return <article data-chat-turn={turn.id} id={`chat-${turn.id}`} key={turn.id} className="scroll-mt-6 space-y-5">
             {(turn.user.text || turn.user.attachments?.length) && <div className="ml-auto w-fit min-w-0 max-w-[78%] rounded-2xl bg-white/[0.07] px-4 py-2.5 text-sm text-foreground break-words [&_p]:whitespace-pre-wrap">{turn.user.author && <p className="mb-1 text-xs text-muted-foreground">{turn.user.author.displayName}</p>}<Markdown text={turn.user.text} />{turn.user.attachments?.filter(item => item.kind === "image").map((item, index) => <InlineImage key={index} src={item.value} alt={item.name || "Attached image"} />)}</div>}
             {/* THE VOID, CLOSED (operator 2026-11-30: "starting with a spinner under the prompt
                 where the responses normally come"): a live turn with nothing from the agent yet
