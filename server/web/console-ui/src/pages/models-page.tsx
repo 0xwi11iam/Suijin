@@ -209,7 +209,7 @@ export function ModelsPage() {
 
   return <div className="mx-auto w-full max-w-3xl space-y-5 p-6">
     <div className="flex justify-end"><Button variant="ghost" size="sm" onClick={() => { window.history.length > 1 ? window.history.back() : window.location.assign("/chats"); }}>← Back</Button></div>
-    <PageHeader title="Models" summary="Pick the model that runs your engagements. Keys stay in your local .env — they never leave this machine." />
+    <PageHeader title="Connect" summary="Connect providers and save their keys. The model that runs engagements is chosen in Settings. Keys stay in your local .env — they never leave this machine." />
 
     {/* provider selector */}
     <section className="space-y-2">

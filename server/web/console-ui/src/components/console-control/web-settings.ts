@@ -25,6 +25,12 @@ const sharedSettings = {
   model_1: { category: "conversation", label: "M1 · Leader model", description: "Structured mode: the leader's brain. Required." },
   model_2: { category: "conversation", label: "M2 · Supervisor model", description: "Structured mode: supervisors. Defaults to M1." },
   model_3: { category: "conversation", label: "M3 · Worker model", description: "Structured mode: workers. Cascade m3→m2→m1." },
+  // EFFORT LIVES WITH ITS MODEL (operator 2026-12-02): the options are the model's own levels,
+  // so the picker sits beside m1/m2/m3 and reads them live. Missing from this map meant the
+  // rows rendered nowhere — the selector "did not exist".
+  model_1_effort: { category: "conversation", label: "M1 · Leader effort", description: "Only the levels the M1 model accepts." },
+  model_2_effort: { category: "conversation", label: "M2 · Supervisor effort", description: "Only the levels the M2 model accepts." },
+  model_3_effort: { category: "conversation", label: "M3 · Worker effort", description: "Only the levels the M3 model accepts." },
 } as const satisfies Record<string, WebSetting>;
 const terminalSettings = new Set([
   "showStatusBar", "showComposerHints", "composerSuggestions", "mouseSupport", "showLogo", "showRuntimeNotices", "showTurnSummary", "showSubagents", "showTimestamps", "showObjective", "showScope", "density", "composerStyle", "transcriptStyle", "roleLabelStyle", "toolCardStyle", "richToolCards", "transcriptDetail", "theme", "allowDevSourceUpdates", "autoEvolveFinderLenses", "autoPromoteFinderLenses", "showTokenUsage", "showCost", "showContextMeter", "modelDisplay", "elapsedTimer", "logoAnimation", "symbolPreset", "rosterSort", "leaderKey",

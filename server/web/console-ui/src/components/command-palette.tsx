@@ -164,7 +164,7 @@ export function CommandPalette({
       },
       ...[
         ["onboarding", "Onboarding", "Connect a model and pick a project"],
-        ["models", "Models", "Choose which models 0 uses"],
+        ["models", "Connect", "Connect providers and keys"],
         ["engagements", "Reports", "Assessment reports and handoff notes"],
         ["doctor", "Diagnostics", "Check that everything works"],
         ["tools", "Tools", "What 0 can use"],
