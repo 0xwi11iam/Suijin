@@ -5316,15 +5316,34 @@ def runtime_get():
 @router.get("/api/console/model-efforts")
 def model_efforts(provider: str = "", model: str = ""):
     """THE EFFORT VALUES THIS MODEL REALLY ACCEPTS (operator 2026-12-02: "some models have
-    xhigh, some have max... if you try a call with xhigh to glm it will crash"). Read from
-    models.dev via model_meta; empty means "no effort switch" — the caller keeps the default."""
+    xhigh, some have max... if you try a call with xhigh to glm it will crash").
+
+    models.dev indexes the WIRE model, not our qualified id (operator 2026-12-03: "it is not
+    numes/deepseek/deepseek-v4.1-flash:free, it is the model itself"). The provider comes from
+    the request or the config, and a leading `<provider>:` is stripped before the lookup.
+    An empty list is honest — models.dev had nothing or could not be reached — and the UI then
+    offers the manual levels instead of pretending the model has no switch."""
+    cfg = load_config_safe()
+    prov = str(provider or cfg.get("provider") or "").strip()
+    wire = str(model or cfg.get("model_1") or "").strip()
+    if ":" in wire:
+        head, rest = wire.split(":", 1)
+        if _provider_key(head) and rest:
+            prov = prov or _provider_key(head)
+            wire = rest
+    elif "/" in wire and not prov:
+        head, rest = wire.split("/", 1)
+        if _provider_key(head) and rest:
+            wire = rest
+    levels: list[str] = []
     with contextlib.suppress(Exception):
         from suijin.server.providers.lib.model_meta import supported_effort_levels
 
-        levels = supported_effort_levels(provider, model, load_config_safe())
-        if levels:
-            return {"efforts": levels, "default": levels[len(levels) // 2]}
-    return {"efforts": [], "default": ""}
+        levels = supported_effort_levels(prov, wire, cfg)
+    if levels:
+        return {"efforts": levels, "default": levels[len(levels) // 2], "source": "models.dev", "model": wire}
+    return {"efforts": [], "default": "", "source": "unavailable", "model": wire,
+            "note": "models.dev has no effort list for this model (or was unreachable) — pick a level manually."}
 
 
 @router.patch("/api/console/runtime")

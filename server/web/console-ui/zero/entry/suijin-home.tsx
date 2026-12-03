@@ -91,6 +91,8 @@ const STUDIO_BACKGROUND: StudioBackgroundOptions = {
  * moves over the composer reach its hover field. The template pauses itself when the tab is
  * hidden, under reduced motion, or when the hero is off-screen.
  */
+const MANUAL_EFFORTS = ["low", "medium", "high", "xhigh", "max", "ultracode"] as const;
+
 function StudioBackdrop() {
   const canvas = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
@@ -718,11 +720,12 @@ export function SuijinHome() {
                       </DropdownMenu.Trigger>
                     </Tooltip>
                     <DropdownMenu.Content side="bottom" align="start" sideOffset={4} collisionPadding={12} className="w-40">
-                      {efforts.map((level) => (
+                      {(efforts.length ? efforts : MANUAL_EFFORTS).map((level) => (
                         <DropdownMenu.Item key={level} onSelect={() => void pickEffort(level)}>
                           {level === effort ? `${level} ✓` : level}
                         </DropdownMenu.Item>
                       ))}
+                      {!efforts.length && <p className="px-2 py-1.5 text-[11px] leading-4 text-muted-foreground">models.dev had no effort list for this model — pick one manually.</p>}
                     </DropdownMenu.Content>
                   </DropdownMenu>
                 </div>

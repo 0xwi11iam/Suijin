@@ -122,6 +122,10 @@ function ModelSelect({ definition, value, disabled, onChange }: { definition: Se
   </div>;
 }
 
+/** The manual levels when models.dev cannot answer (operator 2026-12-03). Always available,
+ *  never a silent empty switch. The write path still refuses a level the model rejects when
+ *  models.dev DOES know the model — manual only fills the unknown. */
+export const MANUAL_EFFORTS = ["low", "medium", "high", "xhigh", "max", "ultracode"] as const;
 const EFFORT_KEYS: Record<string, string> = { model_1_effort: "model_1", model_2_effort: "model_2", model_3_effort: "model_3" };
 
 /** EFFORT IS READ FROM THE MODEL (operator 2026-12-02): each model accepts a different set
@@ -138,11 +142,15 @@ function EffortSelect({ modelKey, allValues, value, disabled, onChange }: { mode
     staleTime: 300_000,
     retry: 1,
   });
-  const efforts = options.data?.efforts ?? [];
   if (!model) return <span className="text-xs text-muted-foreground">Pick a model first</span>;
-  if (!efforts.length) return <span className="text-xs text-muted-foreground">{options.isPending ? "Checking…" : "No effort switch for this model"}</span>;
-  return <Select aria-label="Effort" className="w-full" value={value} onValueChange={onChange} disabled={disabled}
-    options={[{ value: "", label: "Default" }, ...efforts.map(e => ({ value: e, label: e }))]} />;
+  const known = options.data?.efforts ?? [];
+  const levels = known.length ? known : [...MANUAL_EFFORTS];
+  return <div className="space-y-1">
+    <Select aria-label="Effort" className="w-full" value={value} onValueChange={onChange} disabled={disabled}
+      options={[{ value: "", label: "Default" }, ...levels.map(e => ({ value: e, label: e }))]} />
+    {!known.length && !options.isPending && <p className="text-[11px] leading-4 text-muted-foreground">models.dev had no effort list for this model — pick one manually.</p>}
+    {options.isPending && <p className="text-[11px] leading-4 text-muted-foreground">Checking models.dev…</p>}
+  </div>;
 }
 
 function SettingRow({ definition, value, scope, pending, apply, allValues }: { definition: SettingDefinition; value: unknown; scope: "global" | "project"; pending: boolean; apply: (key: string, value: unknown, scope: "global" | "project") => void; allValues?: Record<string, unknown> }) {
