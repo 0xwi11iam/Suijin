@@ -1138,8 +1138,12 @@ def _context_window() -> int:
     if model:
         with contextlib.suppress(Exception):
             from suijin.server.providers.lib.model_meta import resolve_context_window
+            from suijin.server.providers.lib.registry import PROVIDER_REGISTRY
 
-            return int(resolve_context_window(provider, model, cfg) or 0) or 0
+            for candidate in [provider, *[k for k in PROVIDER_REGISTRY if k != provider]]:
+                window = int(resolve_context_window(candidate, model, cfg) or 0)
+                if window:
+                    return window
     return 0
 
 
@@ -5356,8 +5360,16 @@ def model_efforts(provider: str = "", model: str = ""):
     levels: list[str] = []
     with contextlib.suppress(Exception):
         from suijin.server.providers.lib.model_meta import supported_effort_levels
+        from suijin.server.providers.lib.registry import PROVIDER_REGISTRY
 
-        levels = supported_effort_levels(prov, wire, cfg)
+        # the config provider is a guess; models.dev is organised by VENDOR. Sweep the registry
+        # so "glm-5.3-flash" finds zai even when the active provider is something else.
+        seen = [prov, *[k for k in PROVIDER_REGISTRY if k != prov]]
+        for candidate in seen:
+            levels = supported_effort_levels(candidate, wire, cfg)
+            if levels:
+                prov = candidate
+                break
     if levels:
         return {"efforts": levels, "default": levels[len(levels) // 2], "source": "models.dev", "model": wire}
     return {"efforts": [], "default": "", "source": "unavailable", "model": wire,
