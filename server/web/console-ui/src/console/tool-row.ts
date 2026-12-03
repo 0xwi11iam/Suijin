@@ -24,15 +24,14 @@ function plain(name: string): string {
 /** The one row line: verb + name, white, no colour, no icons beyond the one glyph. */
 export function toolRowTitle(call: Pick<ToolCallState, "name" | "arguments" | "result"> & { isRunning?: boolean; status?: string }, labels: ToolLabels): string {
   const name = short(call.name);
-  if (call.isRunning) return `Running ${labels[name] ?? name}`;
+  // NO VERB PREFIXES (operator 2026-12-03: "never use tool call. it should always be held open…
+  // show it"). The row names the call itself; the body underneath always shows the JSON and the
+  // output. Status is a suffix, never a replacement for the name.
   const status = call.status ?? "";
-  if (status === "Error") return `Failed ${labels[name] ?? name}`;
-  if (status === "Stopped") return `Stopped ${labels[name] ?? name}`;
-  if (/^(execute_terminal|bash|shell|terminal|run_command|exec_command)$/.test(name)) return "Executed Terminal";
-  if (/^(read_file|read|file_read)$/.test(name)) return "Read file";
-  if (/^(write_file|file_write)$/.test(name)) return "Wrote file";
-  if (name === "catalog_exploit") return "Catalogued exploit";
-  return `Used ${labels[name] ?? plain(name)}`;
+  const title = labels[name] ?? plain(name);
+  if (status === "Error") return `${title} — failed`;
+  if (status === "Stopped") return `${title} — stopped`;
+  return title;
 }
 
 /** The file tools' dropdown: the path, nothing else. */

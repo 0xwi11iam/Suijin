@@ -695,17 +695,33 @@ class SwarmAgent:
             # SELF-NAME + SELF-HOME (operator 2026-11-30): the model's first decision
             # titles the engagement and files it under its target — the sidebar row
             # renames and re-folds itself, no operator housekeeping. Once.
-            if (name or home) and not getattr(self, "_meta_applied", False):
+            # HARD RULE: A HUNT NAMES AND HOMES ITSELF ON ITS FIRST DECISION (operator 2026-12-03:
+            # "force hard rule to home itself"). This runs once, on turn 0, whether or not the
+            # model remembered the fields — when it forgets, the name and target are derived here
+            # from the mission instead of leaving the engagement unnamed under General.
+            if not getattr(self, "_meta_applied", False):
                 self._meta_applied = True
                 with contextlib.suppress(Exception):
+                    import re as _re2
+
                     from suijin.server.platform.lib.workspace import engagements_root
 
                     meta_path = engagements_root() / self._swarm / "engagement.json"
                     meta = {}
                     if meta_path.exists():
                         meta = json.loads(meta_path.read_text(encoding="utf-8"))
+                    if not str(name or "").strip() and not meta.get("name"):
+                        mission = str((intent or {}).get("text") or meta.get("description") or "")
+                        words = " ".join(mission.split()[:6]).strip(" .,:;")
+                        if words:
+                            meta["name"] = words[:80]
                     if name.strip():
                         meta["name"] = name.strip()[:80]
+                    if not str(home or "").strip() and not meta.get("target"):
+                        mission = str((intent or {}).get("text") or meta.get("description") or "")
+                        host = _re2.search(r"\b((?:[a-z0-9-]+\.)+[a-z]{2,24})\b", mission, _re2.I)
+                        meta["target"] = (host.group(1).lower() if host else "general")[:60]
+                        meta["targetLabel"] = str(meta.get("targetLabel") or meta["target"])[:60]
                     if home.strip():
                         # THE MODEL'S HOME IS OFTEN ITS OWN SLUG ("immutable-hunt"); the target
                         # is the program ("immutable"). Strip the mission suffix before filing.
