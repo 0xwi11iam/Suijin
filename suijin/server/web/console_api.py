@@ -1105,16 +1105,43 @@ def _runtime() -> dict | None:
     return None
 
 
-def _context_window() -> int:
-    """The active model's context window, from the model catalog."""
-    with contextlib.suppress(Exception):
-        cfg = load_config_safe()
-        model = str((cfg or {}).get("model_1") or "")
-        if model:
-            from suijin.server.providers.lib.model_meta import model_context_window
 
-            return int(model_context_window(model) or 200000)
-    return 200000
+def _wire_model(model: str, provider: str = "") -> str:
+    """The id models.dev indexes: no provider prefix, no ":variant" suffix (operator 2026-12-03:
+    "remove the :free, some providers do that — anything with : on the end is sanitised").
+    "numes:deepseek/deepseek-v4.1-flash:free" → "deepseek/deepseek-v4.1-flash"."""
+    wire = str(model or "").strip()
+    if ":" in wire:
+        head, rest = wire.split(":", 1)
+        key = _provider_key(head)
+        if key and rest:
+            provider = provider or key
+            wire = rest
+    # trailing variant, whatever it is ("free", "latest", "beta"…) — never part of the id
+    if ":" in wire:
+        wire = wire.rsplit(":", 1)[0].strip() or wire
+    if "/" in wire and not provider:
+        head, rest = wire.split("/", 1)
+        if _provider_key(head) and rest:
+            wire = rest
+        provider = _provider_key(head) or provider
+    return wire
+
+
+def _context_window() -> int:
+    """The active model's context window, fetched from models.dev (operator 2026-12-03: "make
+    sure context window is also remote fetched"). The old call used a function that does not
+    exist and fell back to a hardcoded 200k for every model."""
+    cfg = load_config_safe()
+    provider = str(cfg.get("provider") or "")
+    model = _wire_model(str(cfg.get("model_1") or cfg.get("final_model_id") or ""), provider)
+    if model:
+        with contextlib.suppress(Exception):
+            from suijin.server.providers.lib.model_meta import resolve_context_window
+
+            return int(resolve_context_window(provider, model, cfg) or 0) or 0
+    return 0
+
 
 
 def load_config_safe() -> dict:
@@ -5325,16 +5352,7 @@ def model_efforts(provider: str = "", model: str = ""):
     offers the manual levels instead of pretending the model has no switch."""
     cfg = load_config_safe()
     prov = str(provider or cfg.get("provider") or "").strip()
-    wire = str(model or cfg.get("model_1") or "").strip()
-    if ":" in wire:
-        head, rest = wire.split(":", 1)
-        if _provider_key(head) and rest:
-            prov = prov or _provider_key(head)
-            wire = rest
-    elif "/" in wire and not prov:
-        head, rest = wire.split("/", 1)
-        if _provider_key(head) and rest:
-            wire = rest
+    wire = _wire_model(str(model or cfg.get("model_1") or ""), prov)
     levels: list[str] = []
     with contextlib.suppress(Exception):
         from suijin.server.providers.lib.model_meta import supported_effort_levels
