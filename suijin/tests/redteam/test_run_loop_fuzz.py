@@ -106,7 +106,13 @@ def isolated(monkeypatch, tmp_path):
 
 
 def _run():
-    return asyncio.run(rt.run_red_team_async({"provider": "deepseek", "max_iterations": 5}, "fuzz target"))
+    # No real provider sleeps: the restart latch is what is under test, not the
+    # 30/60/120s backoff (which made this module look hung — audit 2026-12-03).
+    return asyncio.run(
+        rt.run_red_team_async(
+            {"provider": "deepseek", "max_iterations": 5, "provider_restart_backoff_s": 0}, "fuzz target"
+        )
+    )
 
 
 class TestRestartLatch:

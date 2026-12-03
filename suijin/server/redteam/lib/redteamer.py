@@ -1832,7 +1832,12 @@ async def run_red_team_async(config, objective, api_key=None, resume_state=None,
                         _MAX_PROVIDER_RESTARTS = 3
                         if _provider_restarts < _MAX_PROVIDER_RESTARTS:
                             _provider_restarts += 1
-                            _wait_s = 30 * (2 ** (_provider_restarts - 1))  # 30, 60, 120
+                            # INJECTABLE BACKOFF (audit 2026-12-03): the
+                            # 30/60/120s waits are right for a live provider
+                            # blip and wrong for a test — the restart-latch
+                            # tests spent 210s asleep and looked hung.
+                            _backoff_base = int(config.get("provider_restart_backoff_s", 30) or 0)
+                            _wait_s = _backoff_base * (2 ** (_provider_restarts - 1))
                             # THE ACTUAL ERROR (2026-11-03, operator: 'make
                             # it show error message'): the final_summary
                             # carries the provider's real error — show it,
@@ -1851,53 +1856,63 @@ async def run_red_team_async(config, objective, api_key=None, resume_state=None,
 
                             await _aio.sleep(_wait_s)
                             ui.flush_open()
-                        _carry = {}
-                        with contextlib.suppress(Exception):
-                            _carry = agent.get_state(thread_id) or {}
-                        agent = _agent_graph_cls()(
-                            generate_fn=_generate_with_stream,
-                            route_tool_fn=_dispatch_mod().route_tool,
-                            max_iterations=config.get("max_iterations", 100000),  # operator: infinite by default
-                            run_config=config,
-                        )
-                        _register_state_mirror(config)
-                        thread_id = f"redteam_{int(time.time())}"
-                        langgraph_config = {
-                            "configurable": {"thread_id": thread_id},
-                            "recursion_limit": 100000,
-                        }  # operator: infinite (250 killed real engagements)
-                        agent._build()
-                        if _carry:
-                            # restart as a RESUME, not a reboot: the carried
-                            # snapshot keeps the conversation, board, chains,
-                            # queue and foothold — scrub the failure state
-                            for _bad in (
-                                "completion_reason",
-                                "_consecutive_failures",
-                                "_current_step",
-                                "final_summary",
-                            ):
-                                _carry.pop(_bad, None)
+                            _carry = {}
                             with contextlib.suppress(Exception):
-                                agent._graph.update_state(langgraph_config, _carry)
-                            first_run = False  # continue from the checkpoint
-                            console.print("[green]  state carried — resuming from the checkpoint[/green]")
-                        else:
-                            first_run = True  # nothing to carry — fresh objective turn
-                        _pause_live.update({"agent": agent, "thread_id": thread_id})
-                        _pause_ctx.agent = agent
-                        _pause_ctx.thread_id = thread_id
-                        # RE-WIRE the run box onto the NEW thread — /compact
-                        # and any state write kept the boot-time wiring and
-                        # silently wrote into the dead thread's checkpoint
-                        # (a forced compact after a provider restart was a
-                        # no-op the operator could not see)
-                        with contextlib.suppress(Exception):
-                            _ag, _lc = agent, langgraph_config  # bind NOW (B023)
-                            run_box._set_state = lambda k, v, _a=_ag, _c=_lc: _a._graph.update_state(_c, {k: v})
-                        ui.waiting(True)
-                        _restart_stream = True
-                        break  # exit the INNER loop — the outer loop re-streams
+                                _carry = agent.get_state(thread_id) or {}
+                            agent = _agent_graph_cls()(
+                                generate_fn=_generate_with_stream,
+                                route_tool_fn=_dispatch_mod().route_tool,
+                                max_iterations=config.get("max_iterations", 100000),  # operator: infinite by default
+                                run_config=config,
+                            )
+                            _register_state_mirror(config)
+                            thread_id = f"redteam_{int(time.time())}"
+                            langgraph_config = {
+                                "configurable": {"thread_id": thread_id},
+                                "recursion_limit": 100000,
+                            }  # operator: infinite (250 killed real engagements)
+                            agent._build()
+                            if _carry:
+                                # restart as a RESUME, not a reboot: the carried
+                                # snapshot keeps the conversation, board, chains,
+                                # queue and foothold — scrub the failure state
+                                for _bad in (
+                                    "completion_reason",
+                                    "_consecutive_failures",
+                                    "_current_step",
+                                    "final_summary",
+                                ):
+                                    _carry.pop(_bad, None)
+                                with contextlib.suppress(Exception):
+                                    agent._graph.update_state(langgraph_config, _carry)
+                                first_run = False  # continue from the checkpoint
+                                console.print("[green]  state carried — resuming from the checkpoint[/green]")
+                            else:
+                                first_run = True  # nothing to carry — fresh objective turn
+                            _pause_live.update({"agent": agent, "thread_id": thread_id})
+                            _pause_ctx.agent = agent
+                            _pause_ctx.thread_id = thread_id
+                            # RE-WIRE the run box onto the NEW thread — /compact
+                            # and any state write kept the boot-time wiring and
+                            # silently wrote into the dead thread's checkpoint
+                            # (a forced compact after a provider restart was a
+                            # no-op the operator could not see)
+                            with contextlib.suppress(Exception):
+                                _ag, _lc = agent, langgraph_config  # bind NOW (B023)
+                                run_box._set_state = lambda k, v, _a=_ag, _c=_lc: _a._graph.update_state(_c, {k: v})
+                            ui.waiting(True)
+                            # STOP THE OLD READER BEFORE A NEW QUEUE EXISTS (audit
+                            # 2026-12-03): the restart created a fresh queue while
+                            # the previous reader was still draining its graph. Its
+                            # sentinel could land in the new queue, or its events in
+                            # the dead one — with an instant restart the new loop
+                            # then waits on a reader that will never speak. The
+                            # 30s backoff used to hide this by accident.
+                            _reader_task.cancel()
+                            with contextlib.suppress(Exception):
+                                await _reader_task
+                            _restart_stream = True
+                            break  # exit the INNER loop — the outer loop re-streams
                     ui.flush_open()
                     final_state = node_output
                     _stream_completion = final_state.get("completion_reason") or ""

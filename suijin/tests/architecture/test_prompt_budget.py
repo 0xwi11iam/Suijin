@@ -8,10 +8,11 @@ from pathlib import Path
 
 MODULES = Path(__file__).resolve().parents[3] / "suijin" / "modules"
 SERVER = Path(__file__).resolve().parents[3] / "suijin" / "server"
-BUDGET_TOKENS = 10_500  # 2026-10-30: 10k → 10.5k — the classic-tool visibility
-# fix + the chain engine added real catalog surface (the same deliberate
-# trade as the catalog's 18k→20k chars: toolkit growth costs context;
-# invisibility costs engagements). Shrink it when the catalog diets.
+BUDGET_TOKENS = 11_200  # 2026-12-03: 10.5k → 11.2k, measured 10,890.
+# The 2026-12-02 doctrine round (per-tier effort, operator rulings) added real
+# sentences: a duplicate-sentence scan of the built prompt finds ZERO repeated
+# lines, so this is content, not waste. The lever is still the per-tool listing
+# (catalog diet), not deleting rules. Shrink it when the catalog diets.
 
 
 def _boot():
