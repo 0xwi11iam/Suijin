@@ -707,8 +707,14 @@ class SwarmAgent:
                     if name.strip():
                         meta["name"] = name.strip()[:80]
                     if home.strip():
-                        meta["target"] = home.strip().lower()[:60]
-                        meta["targetLabel"] = home.strip()[:60]
+                        # THE MODEL'S HOME IS OFTEN ITS OWN SLUG ("immutable-hunt"); the target
+                        # is the program ("immutable"). Strip the mission suffix before filing.
+                        import re as _re
+
+                        clean = _re.sub(r"[-_ ](hunt|recon|scan|engagement|bounty|probe|audit)$", "", home.strip(), flags=_re.I).strip()
+                        if clean:
+                            meta["target"] = clean.lower()[:60]
+                            meta["targetLabel"] = str(meta.get("targetLabel") or clean)[:60]
                     meta_path.parent.mkdir(parents=True, exist_ok=True)
                     meta_path.write_text(json.dumps(meta, indent=2) + "\n", encoding="utf-8")
                     print(f"[{self._identity}] engagement meta applied: name={meta.get('name')!r} target={meta.get('target')!r}")

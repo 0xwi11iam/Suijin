@@ -187,7 +187,7 @@ export function Conversation({ detailsControl, emptyState, composerPlaceholder, 
   return (
     <div className="flex min-h-0 min-w-0 flex-1">
     <div className={`console-chat-column relative flex min-h-0 min-w-0 flex-1 flex-col ${empty ? "justify-center pb-20" : ""}`}>
-      <div ref={scroller} data-scrolled={scrolled} data-more-below={moreBelow} className={`console-transcript-scroller min-h-0 overflow-y-auto overscroll-contain px-3 py-5 sm:px-6 ${empty ? "flex-none" : "flex-1"}`} onScroll={() => {
+      <div ref={scroller} data-scrolled={scrolled} data-more-below={moreBelow} style={{ overflowAnchor: "none" }} className={`console-transcript-scroller min-h-0 overflow-y-auto overscroll-contain px-3 py-5 sm:px-6 ${empty ? "flex-none" : "flex-1"}`} onScroll={() => {
         const node = scroller.current;
         if (!node) return;
         updateVisibleTurn();

@@ -250,11 +250,15 @@ const HostChatGroup = memo(function HostChatGroup({ host, navigationVersion, onS
         return <Disclosure key={folder.key} open={open} onOpenChange={value => setFolderState(current => ({ ...current, [folder.key]: value }))} className="mb-0.5" triggerClassName="group flex h-7 w-full items-center gap-1.5 rounded-[var(--radius-control)] px-2 text-xs text-muted-foreground hover:bg-muted/50" summary={<>{folder.chat ? <MessageSquare className="size-3.5 shrink-0" /> : <Folder className="size-3.5 shrink-0" />}<span className="min-w-0 flex-1 truncate text-left font-medium text-foreground/80">{folder.label}</span><span className="shrink-0 rounded-full bg-muted px-1.5 py-0.5 font-mono text-[10px] tabular-nums">{folder.rows.length}</span><ChevronDown className="size-3 shrink-0 transition-transform group-aria-expanded:rotate-180" /></>}>
           <div className="mb-1 flex flex-col gap-0.5 pl-2">
             {folder.rows.map(row => renderRow(row))}
-            {!folder.chat && swarmRows.filter(swarm => swarm.target === folder.label.toLowerCase()).map(swarm => <Fragment key={swarm.id}>
+            {!folder.chat && swarmRows.filter(swarm => swarm.target === folder.label.toLowerCase()
+              // AN ENGAGEMENT IS NOT ALSO A SWARM ROW (operator 2026-12-03: "why did it make a
+              // new swarm, I just asked for an engagement"). A hunt spawns under the session's
+              // own id; the chat row already represents it, so the folder must not list both.
+              && !(history.data?.live ?? []).some(session => session.id === swarm.id)).map(swarm => <Fragment key={swarm.id}>
               <Link to={`/swarm?swarm=${encodeURIComponent(swarm.id)}`} className="group flex h-7 items-center gap-1.5 rounded-[var(--radius-control)] px-2 pl-5 text-xs text-muted-foreground hover:bg-muted/50">
                 <Layers className="size-3 shrink-0" />
                 <span className="min-w-0 flex-1 truncate">{swarm.title || swarm.id}</span>
-                {swarm.status === "running" && <span aria-label="running" className="size-1.5 shrink-0 translate-y-[2px] rounded-full bg-emerald-500 animate-pulse" />}
+                {swarm.status === "running" && <span aria-label="running" className="size-1.5 shrink-0 translate-y-[4px] rounded-full bg-emerald-500 animate-pulse" />}
                 <span className="shrink-0 rounded-full bg-muted px-1.5 py-0.5 font-mono text-[10px]">{swarm.status}</span>
               </Link>
               {(swarm.agentsInFolder || []).map(agentId => (

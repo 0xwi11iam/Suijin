@@ -173,6 +173,8 @@ const toolOpenMemory = new Map<string, boolean>();
 
 /** "3.4s" / "2m 05.1s" — one decimal, the way the operator asked for it. */
 function fmtSeconds(value: number): string {
+  // never 0.0s (operator 2026-12-03: "if under 100ms just say 0.1s")
+  value = Math.max(0.1, value);
   return value < 60 ? `${value.toFixed(1)}s` : `${Math.floor(value / 60)}m ${(value % 60).toFixed(1)}s`;
 }
 
