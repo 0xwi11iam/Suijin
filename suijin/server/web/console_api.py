@@ -1742,6 +1742,7 @@ def engagements_create(body: dict = Body(default={})):
     display = str(body.get("name") or "").strip() or name
     d = _eng_dir(name)
     (d / "reports").mkdir(parents=True, exist_ok=True)
+    (d / "inbox").mkdir(parents=True, exist_ok=True)  # the prompt names this folder; it must exist
     (d / "engagement.json").write_text(json.dumps({
         "name": display, "description": str(body.get("description") or ""),
         "createdAt": _now_iso(), "revision": 1,
@@ -1916,9 +1917,12 @@ def _mission_with_settings(session: str, text: str | None = None) -> str:
         title,
         "",
         f"ENGAGEMENT SETTINGS: permissions={permissions}; mode={mode}.",
-        f"Operator-provided files are in {inbox} (also visible as ~/inbox). Read them before acting.",
     ]
+    # ONLY MENTION THE INBOX WHEN IT HAS FILES (operator 2026-12-03: "what the fuck is operator
+    # inbox, it is always showing that"). The line was printed unconditionally, so every agent
+    # opened the conversation by announcing a folder that did not exist.
     if files:
+        lines.append(f"Operator-provided files are in {inbox} (also visible as ~/inbox). Read them first.")
         lines.append("Inbox files: " + ", ".join(files) + ".")
     if mode == "pentest":
         lines.append("PENTEST: the uploaded scope document is authoritative; do not test outside it.")

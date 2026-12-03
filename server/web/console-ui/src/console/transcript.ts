@@ -68,17 +68,16 @@ function createTurn(id: string, text: string, sequence: number): ReducedTurn {
   };
 }
 
-function appendTextSegment(turn: ReducedTurn, type: "assistant" | "reasoning" | "say", text: string, forceNew = false) {
+function appendTextSegment(turn: ReducedTurn, type: "assistant" | "reasoning" | "say", text: string, forceNew = false, at?: string) {
   if (!text) return;
   const segments = turn.segments ??= [];
   const last = segments.at(-1);
-  if (!forceNew && last?.type === type) { last.text += text; return; }
-  // A THOUGHT'S TIMER IS ITS OWN (operator 2026-12-02: "THE THOUGHT is not a CUMULATIVE BAR...
-  // A thought is for a few seconds"). Each segment records when it began, so the row can count
-  // from that moment instead of the turn's start (which read 1m47s for a 3-second thought).
-  const startedAt = new Date().toISOString();
-  if (last) last.endedAt = startedAt;
-  segments.push({ type, text, startedAt });
+  const stamp = at || new Date().toISOString();
+  if (!forceNew && last?.type === type) { last.text += text; last.endedAt = stamp; return; }
+  // A THOUGHT'S TIMER IS ITS OWN and comes from the EVENT's clock, not the reducer's: every
+  // record in one poll was stamped with the same Date.now(), so every thought read 0.1s.
+  if (last && !last.endedAt) last.endedAt = stamp;
+  segments.push({ type, text, startedAt: stamp });
 }
 
 function appendToolSegment(turn: ReducedTurn, id: string) {
@@ -242,7 +241,7 @@ export function reduceTurns(
           turn.reasoningText += event.text;
           // a thought after a tool result is a NEW block — merged blocks read as the
           // model repeating itself (beta test 2026-11-30)
-          appendTextSegment(turn, "reasoning", event.text, newThought);
+          appendTextSegment(turn, "reasoning", event.text, newThought, event.occurredAt);
           separateReasoning = false;
         }
         break;
@@ -262,7 +261,7 @@ export function reduceTurns(
         const echoed = text && lastReasoning && lastReasoning.text.trim().endsWith(text);
         if (text && !already && !echoed) {
           turn.sayLines.push(text);
-          appendTextSegment(turn, "say", text);
+          appendTextSegment(turn, "say", text, false, event.occurredAt);
         }
         break;
       }
@@ -337,7 +336,10 @@ export function reduceTurns(
         break;
       }
       case "turn-complete": {
-        ensureTurn(event.sequence).endedAt = event.occurredAt;
+        const done = ensureTurn(event.sequence);
+        done.endedAt = event.occurredAt;
+        const tail = (done.segments ?? []).at(-1);
+        if (tail && !tail.endedAt) tail.endedAt = event.occurredAt;
         applyOutcome(ensureTurn(event.sequence), event);
         break;
       }

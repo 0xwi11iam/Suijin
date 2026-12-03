@@ -183,9 +183,11 @@ export function ToolActivity({ calls, reasoning, working = false, showLatest = f
   // auto hidden. stay open the entire time and are not hideable") — the row summarises the call;
   // opening it shows the JSON and the output. A previous ruling made every batch with a call
   // default-open, which left the transcript walled in visible payload.
-  // ALWAYS OPEN, NEVER HIDEABLE (operator 2026-12-03: "it should always stay open / never hiding
-  // or hideable"). The row is a record of what ran and what came back: it is not a toggle.
-  const expanded = true;
+  // TOOL CALLS: ALWAYS OPEN, NOT HIDEABLE (operator 2026-12-03). THINKING: a real toggle,
+  // closed by default, opened per chunk — "I can hide and unhide the thinking".
+  const isToolBatch = calls.length > 0;
+  const [reasoningOpen, setReasoningOpen] = useState(false);
+  const expanded = isToolBatch ? true : reasoningOpen;
   const [labels, setLabels] = useState<ToolLabels>({});
   // THE ELAPSED IN THE HEADER (operator 2026-11-30: thinking hidden by default, "shows how
   // many seconds have elapsed when hidden" — to one decimal, ticking while live)
@@ -229,7 +231,7 @@ export function ToolActivity({ calls, reasoning, working = false, showLatest = f
         </div>
       ) : null;
     })()}
-    <Disclosure open triggerClassName="group/tool-history inline-flex w-full min-w-0 items-center gap-2 rounded-[var(--radius-control)] py-1 text-left text-xs text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring" summary={<>
+    <Disclosure open={expanded} onOpenChange={isToolBatch ? undefined : setReasoningOpen} triggerClassName="group/tool-history inline-flex w-full min-w-0 items-center gap-2 rounded-[var(--radius-control)] py-1 text-left text-xs text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring" summary={<>
       {active ? <ActivityMark compact /> : <GroupIcon aria-hidden="true" className="size-3.5 shrink-0" />}
       {/* reasoning-only batches skip the label: the turn's status row above already
           says "Thinking for Ns", and the streamed text sits right below (2026-11-29 beta:
