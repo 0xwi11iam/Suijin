@@ -152,34 +152,10 @@ _DECISION_KEYS = ("action", "tool_name", "tool", "reply", "thought")
 
 
 def _balanced_objects(text: str) -> list[str]:
-    """Every top-level {...} block, brace-balanced and string-aware (the hunt loop's own)."""
-    with contextlib.suppress(Exception):
-        from suijin.server.swarm.worker_loop import _balanced_objects as upstream
+    """Every top-level {...} block (the shared implementation)."""
+    from suijin.server.platform.lib.helpers.json_utils import balanced_objects
 
-        return upstream(text)
-    objects: list[str] = []
-    depth, start, in_str, esc = 0, None, False, False
-    for index, char in enumerate(text):
-        if in_str:
-            if esc:
-                esc = False
-            elif char == "\\":
-                esc = True
-            elif char == '"':
-                in_str = False
-            continue
-        if char == '"':
-            in_str = True
-        elif char == "{":
-            if depth == 0:
-                start = index
-            depth += 1
-        elif char == "}" and depth:
-            depth -= 1
-            if depth == 0 and start is not None:
-                objects.append(text[start : index + 1])
-                start = None
-    return objects
+    return balanced_objects(text)
 
 
 def _loads(text: str) -> dict | None:
@@ -191,31 +167,19 @@ def _loads(text: str) -> dict | None:
 
 
 def _decision_object(text: str) -> dict | None:
-    """The model's decision: a fenced ```json block wins, else the LAST balanced object that
-    parses AND looks like a decision. None when the reply carries no decision — then it is prose."""
-    fenced: list[str] = []
-    inside = False
-    for line in text.splitlines():
-        if line.strip().startswith("```"):
-            inside = not inside
-            if inside:
-                fenced.append("")
-            continue
-        if inside and fenced:
-            fenced[-1] += line + "\n"
-    for block in fenced:
-        obj = _loads(block.strip())
-        if obj and any(key in obj for key in _DECISION_KEYS):
-            return obj
+    """The model's decision: fenced block wins, else the LAST balanced object that
+    looks like a decision. None when the reply carries no decision — then it is prose.
+    A broken object is salvaged by key (the model's unescaped quote class)."""
+    from suijin.server.platform.lib.helpers.json_utils import extract_decision_object
+
+    obj = extract_decision_object(text, _DECISION_KEYS)
+    if obj is not None:
+        return obj
     for raw in reversed(_balanced_objects(text)):
-        obj = _loads(raw)
-        if obj and any(key in obj for key in _DECISION_KEYS):
-            return obj
-    for raw in reversed(_balanced_objects(text)):  # broken JSON: salvage the fields by key
         if '"reply"' in raw or '"thought"' in raw:
-            obj = _salvage_decision(raw)
-            if obj:
-                return obj
+            salvaged = _salvage_decision(raw)
+            if salvaged:
+                return salvaged
     return _salvage_decision(text)
 
 

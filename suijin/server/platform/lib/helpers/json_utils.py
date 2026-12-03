@@ -77,6 +77,63 @@ def extract_first_object(text: str) -> Optional[str]:
     return None  # unbalanced — caller repairs
 
 
+def balanced_objects(text: str) -> list[str]:
+    """Every top-level {...} block, brace-balanced and string-aware."""
+    objects: list[str] = []
+    depth = 0
+    start = None
+    in_string = escaped = False
+    for i, ch in enumerate(text):
+        if in_string:
+            if escaped:
+                escaped = False
+            elif ch == "\\":
+                escaped = True
+            elif ch == '"':
+                in_string = False
+            continue
+        if ch == '"':
+            in_string = True
+        elif ch == "{":
+            if depth == 0:
+                start = i
+            depth += 1
+        elif ch == "}" and depth:
+            depth -= 1
+            if depth == 0 and start is not None:
+                objects.append(text[start : i + 1])
+                start = None
+    return objects
+
+
+def extract_decision_object(text, decision_keys=("action", "tool_name", "tool"), *, fallback_any=False):
+    """The decision object in a reply: fenced blocks win, else the LAST balanced one."""
+    import re as _re
+
+    def load(raw):
+        try:
+            value = json.loads(raw)
+        except Exception:  # noqa: BLE001 — candidate screening, not control flow
+            return None
+        return value if isinstance(value, dict) else None
+
+    for block in _re.findall(r"```[a-zA-Z]*\s*(.*?)\s*```", text, _re.S):
+        obj = load(block)
+        if obj and any(k in obj for k in decision_keys):
+            return obj
+    candidates = list(reversed(balanced_objects(text)))
+    for raw in candidates:
+        obj = load(raw)
+        if obj and any(k in obj for k in decision_keys):
+            return obj
+    if fallback_any:
+        for raw in candidates:
+            obj = load(raw)
+            if obj:
+                return obj
+    return None
+
+
 def extract_json(response_text: str) -> Optional[str]:
     """Extract JSON from LLM response (may be wrapped in markdown).
 

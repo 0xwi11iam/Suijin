@@ -253,36 +253,13 @@ def _load_catalog() -> str:
 def _balanced_objects(text: str) -> list[str]:
     """Every top-level {...} block, brace-balanced and string-aware.
 
-    A regex cannot do this: a pattern like brace-class-nesting collapses
-    to an inner object when args nest two levels deep (e.g.
-    {"headers": {"a": {"b": 1}}}) — the model's real output shape.
+    ONE implementation lives in platform/lib/helpers/json_utils (audit
+    2026-12-03: the worker and the chat loop each carried a private copy, and
+    the copies disagreed about which object wins).
     """
-    objs: list[str] = []
-    depth = 0
-    start: int | None = None
-    in_str = False
-    esc = False
-    for i, ch in enumerate(text):
-        if in_str:
-            if esc:
-                esc = False
-            elif ch == "\\":
-                esc = True
-            elif ch == '"':
-                in_str = False
-            continue
-        if ch == '"':
-            in_str = True
-        elif ch == "{":
-            if depth == 0:
-                start = i
-            depth += 1
-        elif ch == "}" and depth:
-            depth -= 1
-            if depth == 0 and start is not None:
-                objs.append(text[start : i + 1])
-                start = None
-    return objs
+    from suijin.server.platform.lib.helpers.json_utils import balanced_objects
+
+    return balanced_objects(text)
 
 
 def _looks_like_decision(obj: dict) -> bool:
@@ -292,39 +269,16 @@ def _looks_like_decision(obj: dict) -> bool:
 def _parse_decision(response: str) -> dict | None:
     """Extract the model's decision JSON.
 
-    Fenced ```json blocks win; otherwise the LAST balanced object that
-    parses AND looks like a decision (a prose preamble followed by a
-    decision object is common — an inline EXAMPLE earlier in the reply
-    must not win over the real decision at the end).
-    Returns None when nothing parses — the caller re-prompts, it NEVER
-    treats None as completion.
+    Delegates shape extraction to the shared parser (fenced blocks win; else
+    the LAST balanced object that looks like a decision — an inline EXAMPLE
+    earlier in the reply must not beat the real decision at the end).
+    Returns None when nothing parses — the caller re-prompts, it NEVER treats
+    None as completion.
     """
-    import json as _json
-    import re as _re
+    from suijin.server.platform.lib.helpers.json_utils import extract_decision_object
 
-    def _loads(s: str) -> dict | None:
-        try:
-            parsed = _json.loads(s)
-            return parsed if isinstance(parsed, dict) else None
-        except Exception:  # noqa: BLE001 — candidate screening, not control flow
-            return None
-
-    m = _re.search(r"```json\s*(.*?)\s*```", response, _re.S)
-    if m:
-        obj = _loads(m.group(1))
-        if obj is not None and _looks_like_decision(obj):
-            obj = _normalize(obj)
-            if obj is not None:
-                return obj
-
-    candidates = [_loads(c) for c in _balanced_objects(response)]
-    for obj in reversed(candidates):
-        if obj is not None and _looks_like_decision(obj):
-            return _normalize(obj)
-    for obj in reversed(candidates):
-        if obj is not None:
-            return _normalize(obj)
-    return None
+    obj = extract_decision_object(str(response or ""), fallback_any=True)
+    return _normalize(obj) if obj is not None else None
 
 
 def _normalize(obj: dict) -> dict | None:
