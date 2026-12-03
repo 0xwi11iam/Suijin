@@ -488,6 +488,33 @@ export function SuijinHome() {
   const modelKey = current?.providerId && current.model ? `${current.providerId}:${current.model}` : "";
   const modelLabel = (modelKey && catalog.labels.get(modelKey)) || current?.model || "";
   const effort = runtime?.effort && runtime.effort !== "off" ? runtime.effort : "";
+  // EFFORT FOR M1, HERE (operator 2026-12-02: "make sure there is an effort selector in the
+  // hero and it just changes the m1 model"). The list is the model's own — glm accepts low/high/
+  // max, others differ, and an unsupported level crashes the first call.
+  const [efforts, setEfforts] = useState<string[]>([]);
+  useEffect(() => {
+    const model = runtime?.runtime?.model;
+    if (!model) { setEfforts([]); return; }
+    let alive = true;
+    requestJson<{ efforts: string[] }>(`/api/console/model-efforts?model=${encodeURIComponent(model)}`)
+      .then((data) => { if (alive) setEfforts(data.efforts ?? []); })
+      .catch(() => { if (alive) setEfforts([]); });
+    return () => { alive = false; };
+  }, [runtime?.runtime?.model]);
+  const pickEffort = async (level: string) => {
+    setModelError(undefined);
+    try {
+      const next = await requestJson<RuntimePatchResponse>("/api/console/runtime", {
+        method: "PATCH",
+        body: JSON.stringify({ effort: level }),
+      });
+      if (next.ok === false) throw new Error("refused");
+      setRuntime((previous) => (previous ? { runtime: previous.runtime ?? null, effort: level } : previous));
+      refocusComposer();
+    } catch {
+      setModelError(`Couldn't set ${level} for this model.`);
+    }
+  };
   const PermissionsIcon = (PERMISSIONS.find((option) => option.id === permissions) ?? PERMISSIONS[0]).icon;
   const chooseSuggestion = (prompt: string, send = false) => {
     // A complete prompt asks for itself (2026-11-29 beta: the chat chips only
@@ -676,51 +703,26 @@ export function SuijinHome() {
                       <Choices label="Permissions" value={permissions} options={PERMISSIONS} onChange={choosePermissions} disabled={closed} />
                     </DropdownMenu>
                   )}
-                  <DropdownMenu onOpenChange={(open) => open && setModelError(undefined)}>
-                    <Tooltip content="Choose model">
-                      <DropdownMenu.Trigger aria-label="Choose model" data-suijin-home-model="" disabled={closed || !modelLabel}>
+                  {/* READ-ONLY MODEL (operator 2026-12-02): Settings owns the model choice — this shows M1. */}
+                  <span data-suijin-home-model="" aria-label={`Model ${modelLabel}`} className={`${CONTROL_TRIGGER} inline-flex items-center gap-1.5 px-2 text-[13px]`}>
+                    {modelLabel && <ModelIcon modelId={current?.model ?? ""} providerId={current?.providerId ?? ""} className="size-4 shrink-0 text-icon-muted" />}
+                    <span className="truncate">{catalogPending && !modelLabel ? "Loading" : displayName(modelLabel)}</span>
+                  </span>
+                  <DropdownMenu>
+                    <Tooltip content="Effort (M1)">
+                      <DropdownMenu.Trigger aria-label="Effort" disabled={closed || !current?.model || !efforts.length}>
                         <Button type="button" variant="ghost" size="sm" className={CONTROL_TRIGGER}>
-                          {modelLabel && (
-                            <ModelIcon modelId={current?.model ?? ""} providerId={current?.providerId ?? ""} className="size-4 shrink-0 text-icon-muted" />
-                          )}
-                          <span className="truncate">{catalogPending && !modelLabel ? "Loading" : displayName(modelLabel)}</span>
-                          {effort && <span className="shrink-0 text-muted-foreground-2">· {effort}</span>}
+                          <span className="truncate">{effort || "Effort"}</span>
                           <ChevronDown className="size-4 shrink-0 text-icon-muted" strokeWidth={1.5} />
                         </Button>
                       </DropdownMenu.Trigger>
                     </Tooltip>
-                    <DropdownMenu.Content
-                      side="bottom"
-                      align="start"
-                      sideOffset={4}
-                      collisionPadding={12}
-                      className="max-w-[calc(100vw-24px)] max-h-[min(360px,var(--available-height,calc(100dvh-24px)))] overscroll-contain p-1 [&>.overflow-y-auto]:flex-1 [&>.overflow-y-auto]:scroll-py-1 flex w-[26rem] min-w-0 flex-col overflow-hidden font-sans"
-                    >
-                      {modelError && (
-                        <p role="alert" className="px-2 py-1.5 text-xs text-destructive">
-                          {modelError}
-                        </p>
-                      )}
-                      <ModelCatalog
-                        models={catalog.models}
-                        providers={catalog.providers}
-                        selected={{ providerId: current?.providerId, model: current?.model }}
-                        backendId="suijin"
-                        onSelect={(model) => void pickModel(model)}
-                        pending={catalogPending}
-                        error={catalogError ? `Could not load models (${catalogError}).` : undefined}
-                        connections={catalog.providers.map((provider) => ({ id: provider.id, label: provider.label, connected: true }))}
-                        emptyMessage="No models available. Open Model settings to connect a provider."
-                        footer={
-                          <DropdownMenu.Item
-                            icon={<Settings className="size-3.5 shrink-0 text-icon-muted" strokeWidth={1.5} />}
-                            className="text-[13px] font-[450] tracking-[-0.01em]"
-                            onClick={() => window.parent.postMessage({ type: "suijin:hero:navigate", to: "/models" }, window.location.origin)}
-                          >
-                            Model settings
-                          </DropdownMenu.Item>
-                        }
-                      />
+                    <DropdownMenu.Content side="bottom" align="start" sideOffset={4} collisionPadding={12} className="w-40">
+                      {efforts.map((level) => (
+                        <DropdownMenu.Item key={level} onSelect={() => void pickEffort(level)}>
+                          {level === effort ? `${level} ✓` : level}
+                        </DropdownMenu.Item>
+                      ))}
                     </DropdownMenu.Content>
                   </DropdownMenu>
                 </div>

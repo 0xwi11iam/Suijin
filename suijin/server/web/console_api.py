@@ -194,7 +194,7 @@ def _db():
 
 _seqs: dict[str, int] = {}
 _rings: dict[str, deque] = {}
-_ring_lock = threading.Lock()
+_ring_lock = threading.RLock()  # reentrant: _ring_append runs inside the lock too
 MAX_RING = 600  # events kept per session — plenty for a live view on a normal laptop; the
 # journal on disk is the archive. (Memory pass 2026-12-02: no unbounded growth, but no
 # aggressive trimming either — operator: "don't be too crazy with truncation and ringing".)
@@ -202,6 +202,40 @@ TOOL_OUTPUT_CAP = 1_000_000  # EXACT OUTPUT (operator 2026-12-02: "no truncation
 # modification in any way from our part"). One megabyte is an emergency valve for a runaway
 # process, not an editing decision: normal command output arrives whole, whitespace intact.
 _event_offsets: dict[str, int] = {}  # session → byte offset into events.jsonl
+# ── ring memory ceiling (operator 2026-12-03: a 22 GB python process) ────────────────────
+# The leak was not one session: every engagement ever opened kept a 600-event ring, and each
+# tool result in a ring may hold up to a megabyte. Dozens of sessions × hundreds of megabytes
+# = the RAM the machine lost. Two ceilings, both generous: 12 live rings, 8 MB per ring.
+RING_MAX_BYTES = 8_000_000
+RING_MAX_SESSIONS = 12
+_ring_bytes: dict[str, int] = {}
+
+
+def _ring_append(session: str, payload: dict) -> None:
+    """Append one shaped event to a session's ring, honouring both ceilings. Never raises."""
+    with _ring_lock:
+        while len(_rings) >= RING_MAX_SESSIONS and session not in _rings:
+            oldest = next(iter(_rings))
+            _rings.pop(oldest, None)
+            _seqs.pop(oldest, None)
+            _event_offsets.pop(oldest, None)
+            _ring_bytes.pop(oldest, None)
+        ring = _rings.setdefault(session, deque(maxlen=MAX_RING))
+        ring.append(payload)
+        try:
+            _ring_bytes[session] = _ring_bytes.get(session, 0) + len(str(payload))
+        except Exception:  # noqa: BLE001 — a size estimate must never break delivery
+            _ring_bytes[session] = _ring_bytes.get(session, 0)
+        while ring and _ring_bytes[session] > RING_MAX_BYTES:
+            removed = ring.popleft()
+            try:
+                _ring_bytes[session] -= len(str(removed))
+            except Exception:  # noqa: BLE001
+                _ring_bytes[session] = 0
+        if not ring:
+            _ring_bytes[session] = 0
+
+
 
 # ── chat mode: the operator's conversation with Suijin (never spawns a hunt) ─
 # A turn is one thread per session. Its finished records are appended to events.jsonl like any
@@ -2185,7 +2219,7 @@ def _chat_ring(session: str, record: dict) -> None:
             n = _seqs.get(session, 0) + 1
             _seqs[session] = n
             payload["sequence"] = n
-            _rings.setdefault(session, deque(maxlen=MAX_RING)).append(payload)
+            _ring_append(session, payload)
 
 
 def _chat_recorder(session: str, log):
@@ -2896,7 +2930,7 @@ def session_events(session_id: str, after: int = 0):
                 n = _seqs.get(session_id, 0) + 1
                 _seqs[session_id] = n
                 payload["sequence"] = n
-                _rings.setdefault(session_id, deque(maxlen=MAX_RING)).append(payload)
+                _ring_append(session_id, payload)
     with _ring_lock:
         cursor = _seqs.get(session_id, 0)
         ring = list(_rings.get(session_id) or [])
