@@ -169,7 +169,6 @@ function ReasoningStream({ text, live }: { text: string; live: boolean }) {
 
 /** The reader's own open/closed choice survives the dock's remounts. Without this the row
  * reopened itself after every remount ("not hideable", operator screenshot 2026-12-01). */
-const toolOpenMemory = new Map<string, boolean>();
 
 /** "3.4s" / "2m 05.1s" — one decimal, the way the operator asked for it. */
 function fmtSeconds(value: number): string {
@@ -184,10 +183,11 @@ export function ToolActivity({ calls, reasoning, working = false, showLatest = f
   // auto hidden. stay open the entire time and are not hideable") — the row summarises the call;
   // opening it shows the JSON and the output. A previous ruling made every batch with a call
   // default-open, which left the transcript walled in visible payload.
-  const rowKey = calls[0]?.id ?? (reasoning ? "reasoning" : "");
-  const [touched, setTouched] = useState<boolean | undefined>(() => (rowKey ? toolOpenMemory.get(rowKey) : undefined));
-  const expanded = touched ?? false;
-  const setExpanded = (value: boolean) => { setTouched(value); if (rowKey) toolOpenMemory.set(rowKey, value); };
+  // COLLAPSED, ALWAYS, ON EVERY RENDER AND EVERY RELOAD (operator 2026-12-03: "executed terminal,
+  // json and the output — it is not hideable, it stays open in the chat all the time"). The
+  // remembered-open map kept rows open across visits; the body is now driven by this click only,
+  // and the shared Disclosure mounts children only while expanded.
+  const [expanded, setExpanded] = useState(false);
   const [labels, setLabels] = useState<ToolLabels>({});
   // THE ELAPSED IN THE HEADER (operator 2026-11-30: thinking hidden by default, "shows how
   // many seconds have elapsed when hidden" — to one decimal, ticking while live)
