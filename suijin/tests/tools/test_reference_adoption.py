@@ -161,7 +161,7 @@ class TestRepeatEcho:
         ld.record_tool_output("http_request", args, "403 Forbidden — cloudflare WAF present")
         v = det.feed("http_request", args)  # 3rd call → nudge
         assert v.level == "nudge"
-        assert "403 Forbidden" in v.message and "will NOT change" in v.message
+        assert "403 Forbidden" in v.message and "LAST OUTPUT (for reference)" in v.message
         ld._LAST_OUTPUTS.clear()
 
 

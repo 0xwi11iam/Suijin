@@ -94,17 +94,35 @@ class TestSessionFiles:
         p = save_session("example.com", state)
         from playwright.sync_api import sync_playwright
 
-        try:
-            pw = sync_playwright().start()
-            browser = pw.chromium.launch(headless=True)
-        except Exception:  # noqa: BLE001 — test HOME has no browser cache
-            pytest.skip("playwright browsers not installed under this HOME")
-        try:
-            ctx = browser.new_context(storage_state=str(p))
-            jar = {c["name"]: c["value"] for c in ctx.cookies("https://example.com/")}
-        finally:
-            browser.close()
-            pw.stop()
+        # RUN IN ITS OWN THREAD (audit 2026-12-03): the sync API starts an
+        # asyncio loop on the calling thread and does not reliably clear it on
+        # stop(). Left on the main thread, every later `asyncio.run(...)` test
+        # in the session died with "cannot be called from a running loop".
+        result: dict = {}
+
+        def _drive() -> None:
+            try:
+                pw = sync_playwright().start()
+                try:
+                    browser = pw.chromium.launch(headless=True)
+                    try:
+                        ctx = browser.new_context(storage_state=str(p))
+                        result["jar"] = {c["name"]: c["value"] for c in ctx.cookies("https://example.com/")}
+                    finally:
+                        browser.close()
+                finally:
+                    pw.stop()
+            except Exception as error:  # noqa: BLE001 — no browser cache in the test HOME
+                result["skip"] = f"playwright unavailable: {error}"
+
+        import threading
+
+        worker = threading.Thread(target=_drive, name="playwright-rehydrate-test", daemon=True)
+        worker.start()
+        worker.join(60)
+        if result.get("skip") or worker.is_alive():
+            pytest.skip(result.get("skip") or "playwright hung")
+        jar = result["jar"]
         assert jar.get("SID") == "a" and jar.get("__Secure-X") == "b"
 
 

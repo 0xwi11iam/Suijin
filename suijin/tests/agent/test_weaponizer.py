@@ -39,7 +39,10 @@ class TestFoothold:
         r = {"_current_step": {"tool_output": "uid=0(root)"}}
         assert update_foothold(st, r) is False
 
-    def test_foothold_forces_post_exploit(self):
+    def test_foothold_recommends_post_exploit(self):
+        # MODEL-OWNED TRANSITIONS (operator ruling 2026-10-30): the governor
+        # recommends once, the model emits transition_phase itself. The old
+        # assertion pinned the forced phase the operator removed.
         st = _st(
             phase="exploitation",
             _foothold_at=True,
@@ -47,8 +50,9 @@ class TestFoothold:
         )
         d = govern(st, {})
         assert d is not None
-        assert d["current_phase"] == "post_exploitation"
-        assert d["attack_path_type"] == "post_exploit"
+        assert d["_post_exploit_recommended"] is True
+        assert "current_phase" not in d
+        assert "post_exploitation" in d["messages"][0]["content"]
         # idempotent: second call with _post_exploit_done returns None
         st["_post_exploit_done"] = True
         assert govern(st, {}) is None

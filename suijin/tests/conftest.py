@@ -24,6 +24,15 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspa
 # config.json and .env, and could write into their live workspace. That
 # made results depend on the machine, which is how an order-dependent
 # flake in the red-team console tests survived for so long.
+# The user site-packages path is computed from HOME, and this file moves HOME a
+# few lines down. Capturing it first keeps packages installed with --user
+# importable in the tests AND in the lab's child processes (audit 2026-12-03:
+# the northbridge suite failed 50 times with "No module named 'starlette'").
+import site as _site
+
+_REAL_USER_SITE = _site.getusersitepackages()
+_REAL_USER_BASE = _site.USER_BASE
+
 _SANDBOX = Path(tempfile.mkdtemp(prefix="suijin-tests-"))
 (_SANDBOX / "home").mkdir()
 (_SANDBOX / "workspace").mkdir()
@@ -41,6 +50,12 @@ os.environ["USERPROFILE"] = os.environ["HOME"]  # windows Path.home()
 os.environ["SUIJIN_WORKSPACE"] = str(_SANDBOX / "workspace")
 os.environ["SUIJIN_CONFIG"] = str(_SANDBOX_CONFIG)
 os.environ["SUIJIN_ENV"] = str(_SANDBOX_ENV)
+
+# HOME is now the sandbox. Keep the REAL user base visible so a --user install
+# survives the redirect: site.py inserts it after the stdlib, where it cannot
+# shadow a stdlib module (a raw sys.path prepend did exactly that: the user
+# site's asyncio broke the lab's children with a SyntaxError).
+os.environ["PYTHONUSERBASE"] = _REAL_USER_BASE
 
 # The empty sandbox .env already means load_env() injects nothing; this is
 # belt-and-braces for keys inherited from the developer's own shell. The

@@ -401,7 +401,10 @@ class TestProviderRecovery:
         # is _provider_restarts (plural: it is not a one-shot retry)
         assert "provider_failure" in src and "_provider_restarts" in src
         assert "_MAX_PROVIDER_RESTARTS" in src  # bounded, not forever
-        assert "30, 60, 120" in src  # progressive backoff documented in code
+        # The waits are injectable now (audit 2026-12-03): the source must
+        # carry the config seam and the doubling, not a frozen comment.
+        assert "provider_restart_backoff_s" in src
+        assert "_backoff_base * (2 **" in src
 
     def test_parse_failure_banner_names_the_cause(self):
         from rich.console import Console

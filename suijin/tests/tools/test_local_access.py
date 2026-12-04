@@ -7,6 +7,7 @@ one config key away.
 """
 
 import pytest
+from pathlib import Path
 
 from suijin.server.confinement import is_system_path, jail_path
 

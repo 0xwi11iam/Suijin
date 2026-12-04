@@ -17,9 +17,12 @@ class TestEnvironmentContract:
         p = build_agent_system_prompt(
             {"current_phase": "informational", "original_objective": "test https://t.example"}
         )
-        assert "ENVIRONMENT — the machine contract" in p
-        assert "NOT in a container" in p
-        assert "$TMPDIR" in p and "/var/tmp" in p
+        # The contract's WORDING changed (2026-12-03): it now names the host
+        # explicitly and states /var/tmp is denied by design, where the old
+        # assertion still expected the pre-rename heading and a shared $TMPDIR.
+        assert "ENVIRONMENT — the host" in p
+        assert "LOCAL ACCESS" in p
+        assert "$HOME" in p and "/var/tmp" in p
         assert "background=true" in p
 
     def test_tmp_warning_never_fires_on_var_tmp(self):

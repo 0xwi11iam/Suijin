@@ -489,8 +489,10 @@ class TestFormatContractFraming:
         from suijin.modules.agent.lib.prompts.base import _static_prompt_core
 
         core = _static_prompt_core("recon")
-        assert "This contract is automatic for you" in core
-        assert "never need to think about it" in core
+        # The contract is a GATE now (2026-12-02): "protocol violation" and
+        # "ONE JSON object", with no softening sentence to re-acknowledge.
+        assert "protocol violation" in core
+        assert "ONE JSON object" in core
         assert "EXACTLY ONE JSON" not in core, "warning framing invites per-turn compliance checks"
         assert "Four required fields" not in core
 

@@ -140,9 +140,10 @@ class TestSpeedDials:
         from suijin.modules.agent.lib.mode_governor import govern
 
         state = {"current_phase": "exploitation", "_foothold_at": True}
-        # operator behavior unchanged: forced post_exploit
+        # operator ruling 2026-10-30: the governor RECOMMENDS, never forces
         patch = govern(state, {"posture": "assertive"})
-        assert patch and patch.get("current_phase") == "post_exploitation"
+        assert patch and patch.get("_post_exploit_recommended") is True
+        assert "current_phase" not in patch
         # the QA profile: no forced transition — creds are a finding, not a foothold
         patch = govern(state, {"posture": "assertive", "adversary_profile": "qa_verifier"})
         assert patch is None or patch.get("current_phase") != "post_exploitation"

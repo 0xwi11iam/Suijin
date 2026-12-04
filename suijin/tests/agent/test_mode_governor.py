@@ -132,8 +132,12 @@ class TestDoctrine:
         s = _state(queue=[{"surface": "http://t/profile/avatar upload", "cls": "web", "tried": False}] * 3)
         assert best_skill_for(s) == "file_upload"
 
-    def test_empty_defaults_to_rce(self):
-        assert best_skill_for(_state()) == "rce"
+    def test_empty_has_no_default_doctrine(self):
+        # Operator directive 2026-11-06: a past engagement showed
+        # "Attack Path: sql_injection" from a hardcoded default. Empty state
+        # returns "" — no doctrine is bolted on. This test pinned the old
+        # fallback and passed a behavior the operator rejected.
+        assert best_skill_for(_state()) == ""
 
 
 class TestScoreboard:

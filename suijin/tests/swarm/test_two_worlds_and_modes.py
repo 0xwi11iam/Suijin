@@ -135,9 +135,13 @@ def test_the_mode_doctrine_is_standing_orders(monkeypatch):
     doctrine = _mode_doctrine()
     assert "CONSERVATIVE" in doctrine.upper(), "unspecified mode = conservative standing orders"
 
+    # Operator ruling 2026-12-02 ("no restrictions on what commands ai runs"):
+    # the recon permissions block that refused state-changing work is GONE.
+    # Permissions now shape nothing by prose; the mode line still applies.
     monkeypatch.setenv("SUIJIN_ENGAGEMENT_PERMISSIONS", "recon")
     doctrine = _mode_doctrine()
-    assert "RECON" in doctrine.upper() and "read-only" in doctrine.lower()
+    assert "CONSERVATIVE" in doctrine.upper()
+    assert "read-only" not in doctrine.lower()
 
 
 def test_brain_tiers_resolve_the_live_config(monkeypatch):

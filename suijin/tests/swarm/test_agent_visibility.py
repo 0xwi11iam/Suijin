@@ -21,6 +21,28 @@ import pytest
 
 from suijin.server.platform.lib import workspace
 from suijin.server.swarm import agent as agent_module
+
+
+def _patch_sleep(monkeypatch, fake_sleep) -> None:
+    """Route ONLY this module's ``time.sleep`` through ``fake_sleep``.
+
+    ``agent_module.time`` IS the stdlib module: patching its ``sleep`` made
+    every thread's sleep a no-op for the duration of the test, which is how a
+    passing-alone test failed inside the full suite (audit 2026-12-04). The
+    proxy delegates everything else to the real module.
+    """
+
+    class _TimeProxy:
+        def __init__(self) -> None:
+            self._real = __import__("time")
+
+        def sleep(self, seconds):
+            fake_sleep(seconds)
+
+        def __getattr__(self, name):
+            return getattr(self._real, name)
+
+    monkeypatch.setattr(agent_module, "time", _TimeProxy())
 from suijin.server.swarm import worker_loop
 from suijin.server.tools.lib import model_routing
 
@@ -132,7 +154,7 @@ def rig(tmp_path, monkeypatch):
                 if seen["n"] >= n:
                     agent._running = False
 
-            monkeypatch.setattr(agent_module.time, "sleep", fake_sleep)
+            _patch_sleep(monkeypatch, fake_sleep)
 
     return Rig()
 
@@ -273,7 +295,7 @@ def test_pause_and_resume_are_states_the_console_can_see(rig, monkeypatch):
     def fake_sleep(_seconds):
         holding.set()
 
-    monkeypatch.setattr(agent_module.time, "sleep", fake_sleep)
+    _patch_sleep(monkeypatch, fake_sleep)
     rig.agent._paused.set()
     holder = threading.Thread(target=rig.agent._wait_if_paused, daemon=True)
     holder.start()
