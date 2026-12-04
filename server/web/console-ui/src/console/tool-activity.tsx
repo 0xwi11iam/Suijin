@@ -129,11 +129,6 @@ function ToolDetails({ call }: { call: ToolCallState }) {
   </div>;
 }
 
-function ToolResult({ call, labels }: { call: ToolCallState; labels: ToolLabels }) {
-  const status = presentToolCall(call).status;
-  return <ActivityRow rowKey={call.id} icon={call.isRunning ? <ActivityMark compact /> : <ToolIcon name={call.name} />} title={toolTitle(call, labels)} status={status === "Error" || status === "Stopped" ? status : ""} running={call.isRunning} failed={status === "Error"}><ToolDetails call={call} /></ActivityRow>;
-}
-
 /** How far from the end (px) still counts as "at the end". A few pixels, no more: one line is 24px,
  *  and a reader who scrolls back by a line has scrolled back (a 24px tolerance pulled them straight
  *  back down — measured 2026-11-28). */
@@ -177,86 +172,51 @@ function fmtSeconds(value: number): string {
   return value < 60 ? `${value.toFixed(1)}s` : `${Math.floor(value / 60)}m ${(value % 60).toFixed(1)}s`;
 }
 
-/** One activity row per batch combines live status, latest operation and history. */
-export function ToolActivity({ calls, reasoning, working = false, showLatest = false, startedAt, endedAt }: { calls: ToolCallState[]; reasoning?: string; working?: boolean; showLatest?: boolean; startedAt?: string; endedAt?: string }) {
-  // CLOSED BY DEFAULT, TOGGLEABLE (operator 2026-12-01: "Json tool calls and responds are not
-  // auto hidden. stay open the entire time and are not hideable") — the row summarises the call;
-  // opening it shows the JSON and the output. A previous ruling made every batch with a call
-  // default-open, which left the transcript walled in visible payload.
-  // TOOL CALLS: ALWAYS OPEN, NOT HIDEABLE (operator 2026-12-03). THINKING: a real toggle,
-  // closed by default, opened per chunk — "I can hide and unhide the thinking".
-  const isToolBatch = calls.length > 0;
-  const [reasoningOpen, setReasoningOpen] = useState(false);
-  const expanded = isToolBatch ? true : reasoningOpen;
+/** One activity row per batch.
+ *  THINKING is a per-chunk toggle, closed by default: "Thinking for 3.4s" live, "Thought for
+ *  4.1s" done — its own timer, never cumulative.
+ *  A TOOL CALL is a record, not a widget: the call and its result are always on screen, never
+ *  hideable. stdin is what ran; stdout is exactly what came back. */
+export function ToolActivity({ calls, reasoning, working = false, startedAt, endedAt }: { calls: ToolCallState[]; reasoning?: string; working?: boolean; showLatest?: boolean; startedAt?: string; endedAt?: string }) {
+  const [openReasoning, setOpenReasoning] = useState(false);
   const [labels, setLabels] = useState<ToolLabels>({});
-  // THE ELAPSED IN THE HEADER (operator 2026-11-30: thinking hidden by default, "shows how
-  // many seconds have elapsed when hidden" — to one decimal, ticking while live)
   const [now, setNow] = useState(Date.now());
   useEffect(() => { if (!working) return; const id = window.setInterval(() => setNow(Date.now()), 100); return () => window.clearInterval(id); }, [working]);
-  const since = Date.parse(startedAt ?? "");
-  const elapsed = Number.isFinite(since) ? Math.max(0, (now - since) / 1000) : undefined;
-  // "Thought for 3.7s" when finished (operator 2026-12-02): the elapsed freezes at the batch's
-  // end instead of counting on, and a live batch reads "Thinking for 3.4s".
-  const endSince = Date.parse(endedAt ?? "");
-  const finishedElapsed = Number.isFinite(endSince) && Number.isFinite(since)
-    ? Math.max(0, (endSince - since) / 1000)
-    : elapsed;
   useEffect(() => { let live = true; toolLabels().then(map => { if (live) setLabels(map); }); return () => { live = false; }; }, []);
-  if (!calls.length && !reasoning) return null;
-  const running = calls.filter(call => call.isRunning);
-  const failed = calls.filter(call => toolCallStatus(call) === "Error").length;
-  const active = running.length > 0 || working;
-  const sources = recordedSources(calls.filter(call => toolCallStatus(call) === "Done"));
-  const latest = showLatest || active ? running.at(-1) ?? calls.at(-1) : undefined;
-  const history = calls.filter(call => call !== latest);
-  // A reasoning-only batch is a thought, not a tool: no wrench (operator screenshot
-  // 2026-11-29 — every Thinking row carried the spanner).
-  const GroupIcon = calls.length ? toolKind(latest?.name ?? calls[0]?.name ?? "tools").Icon : Brain;
-  const hasBrain = !calls.length;
-  // Nothing to show at all — no tools, no reasoning, not working (the stray
-  // empty bullet row, operator screenshot 2026-11-29) — render nothing.
-  if (!calls.length && !reasoning && !active) return null;
-  return <section className="console-tool-activity" aria-label="Tool activity" data-active={active || undefined} data-latest-tool={latest ? "true" : undefined}>
-    {/* ACTIVE BATCHES STAY OPEN (field 2026-11-17: streaming re-mounts reset
-      the disclosure state — "Thinking…" collapsed instantly and the operator
-      could never read the reasoning. An active batch shows its reasoning and
-      tool details live; finished batches keep the manual toggle.) */}
-    {(() => {
-      const card = calls.map(call => engagementCardFromResult(call.result)).find(Boolean);
-      const box = calls.map(call => exploitBoxFromResult(call.result)).find(Boolean);
-      return (card || box) ? (
-        <div className="space-y-2 py-1">
-          {card && <EngagementCardView card={card} />}
-          {box && <ExploitCard box={box} running={false} />}
-        </div>
-      ) : null;
-    })()}
-    <Disclosure open={expanded} onOpenChange={isToolBatch ? undefined : setReasoningOpen} triggerClassName="group/tool-history inline-flex w-full min-w-0 items-center gap-2 rounded-[var(--radius-control)] py-1 text-left text-xs text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring" summary={<>
-      {active ? <ActivityMark compact /> : <GroupIcon aria-hidden="true" className="size-3.5 shrink-0" />}
-      {/* reasoning-only batches skip the label: the turn's status row above already
-          says "Thinking for Ns", and the streamed text sits right below (2026-11-29 beta:
-          the page showed the word twice) */}
-      {/* live with nothing yet — the bare spinner (operator screenshot 2026-11-29) — still says what it is */}
-      {active && !calls.length && <span className="console-working-label shrink-0">Thinking for{elapsed !== undefined && <span className="tabular-nums"> {fmtSeconds(elapsed)}</span>}</span>}
-      {latest ? <span className="min-w-0 truncate" title={toolTitle(latest, labels)}>{active && latest.isRunning ? presentToolCall(latest).title : toolTitle(latest, labels)}</span> : !active && <span>{calls.length ? `${calls.length} tool call${calls.length === 1 ? "" : "s"}` : "Thought for"}{!calls.length && finishedElapsed !== undefined && <span className="tabular-nums"> {fmtSeconds(finishedElapsed)}</span>}</span>}
-      {latest && calls.length > 1 && <span className="shrink-0 text-muted-foreground/70">· {calls.length} tool calls</span>}
-      {!latest && running.length > 0 && <span role="status">· {running.length} running</span>}
-      {sources.length > 0 && <span className="shrink-0 text-muted-foreground/70">· {sources.length} {sources.length === 1 ? "source" : "sources"}</span>}
-      {failed > 0 && <span className="shrink-0 text-destructive">· {failed} failed</span>}
-      <ChevronRight aria-hidden="true" className={`console-history-chevron size-3 shrink-0 transition-transform ${expanded ? "rotate-90" : ""}`} />
-    </>}>
-      {/* HIDEABLE, FOR REAL (operator 2026-12-01: "stay open the entire time and are not
-          hideable"): the body is mounted ONLY while expanded. The CSS grid-reveal used to
-          keep it in the DOM, so any stylesheet hiccup left the JSON visible with a trigger
-          that looked dead. No CSS, no state leak — clicking closes, and it stays closed. */}
-      {expanded && <div className="space-y-3 py-2">
-        {sources.length > 0 && <div aria-label="Sources" className="flex flex-wrap gap-2">{sources.map(source => <SourceChip key={source} href={source} target="_blank" rel="noopener noreferrer" icon={<Globe aria-hidden="true" />}>{new URL(source).hostname}</SourceChip>)}</div>}
-        {reasoning && <ReasoningStream text={reasoning} live={active} />}
-        {latest && <ToolDetails call={latest} />}
-        {history.length > 0 && <div className="space-y-0.5">{latest && <p className="pb-1 text-[11px] text-muted-foreground">Earlier calls</p>}{history.map(call => <ToolResult key={call.id} call={call} labels={labels} />)}</div>}
-      </div>}
-    </Disclosure>
+  const isTool = calls.length > 0;
+  if (!isTool && !reasoning) return null;
+  const active = working || calls.some(call => call.isRunning);
+  const since = Date.parse(startedAt ?? "");
+  const finished = Date.parse(endedAt ?? "");
+  const elapsedMs = Number.isFinite(since) ? (Number.isFinite(finished) ? finished - since : now - since) : undefined;
+  const elapsed = elapsedMs === undefined ? undefined : elapsedMs / 1000;
+  const latest = calls.at(-1);
+  return <section className="console-tool-activity" data-active={active || undefined}>
+    {isTool
+      ? <div className="console-tool-trigger flex min-h-7 items-center gap-2 py-1 text-xs text-muted-foreground">{latest ? <ToolIcon name={latest.name} /> : null}<span className="min-w-0 truncate">{latest ? toolTitle(latest, labels) : "Tool"}</span></div>
+      : <button type="button" onClick={() => setOpenReasoning(value => !value)} className="console-tool-trigger flex min-h-7 w-full items-center gap-2 py-1 text-left text-xs text-muted-foreground hover:text-foreground">
+          {active ? <ActivityMark compact /> : <Brain aria-hidden="true" className="size-3.5 shrink-0" />}
+          <span className="min-w-0 truncate">{active ? "Thinking for" : "Thought for"}{elapsed !== undefined && <span className="tabular-nums"> {fmtSeconds(elapsed)}</span>}</span>
+          <ChevronRight aria-hidden="true" className={`size-3 shrink-0 transition-transform ${openReasoning ? "rotate-90" : ""}`} />
+        </button>}
+    {isTool
+      ? calls.map(call => <ToolResult key={call.id} call={call} labels={labels} />)
+      : openReasoning && reasoning && <div className="py-2"><ReasoningStream text={reasoning} live={active} /></div>}
   </section>;
+}
+
+const MONO = { fontFamily: "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" } as const;
+
+/** stdin = the call, stdout = the result. Both always shown, one source line per visual line,
+ *  no truncation, nothing to collapse (operator 2026-12-04). */
+function ToolResult({ call, labels }: { call: ToolCallState; labels: ToolLabels }) {
+  const view = presentToolCall(call);
+  const input = view.command || view.input || view.rawArguments || "";
+  const output = view.output ?? view.rawResult ?? "";
+  return <div className="space-y-1 py-2" data-tool-body>
+    <pre className="whitespace-pre-wrap break-words text-xs leading-5 text-muted-foreground" style={MONO}>stdin: {input}</pre>
+    <pre className="whitespace-pre-wrap break-words text-xs leading-5 text-foreground" style={MONO}>stdout: {output || (call.isRunning ? "…" : "")}</pre>
+  </div>;
 }
 
 /** Only recorded URL evidence becomes a source chip; never manufacture search counts. */

@@ -790,7 +790,44 @@ def _target_for_meta(meta: dict, session: str = "") -> str:
     return target
 
 
+_MODE_TAGS = {"vdp": "VDP", "bbp": "BBP", "pentest": "PT", "ctf": "CTF"}
+_STOP_WORDS = {"hunt", "recon", "reconnaissance", "scan", "engagement", "bug", "bounty", "pentest",
+               "start", "run", "the", "a", "an", "for", "of", "and", "on", "in", "with", "target", "look", "check"}
+
+
+def _program_from_text(text: str) -> str:
+    """A bare program word directly before a hunt verb names the engagement ("immutable hunt"
+    → immutable). A generic word elsewhere does not (operator 2026-12-04)."""
+    match = re.search(r"\b([A-Za-z0-9][A-Za-z0-9.-]{1,40})\s+(?:hunt|recon|reconnaissance|scan|engagement|pentest|bug\s*bounty|bounty)\b",
+                      str(text or ""), re.I)
+    return match.group(1).lower().strip(".-") if match else ""
+
+
+
+
+def _engagement_display_name(target: str, mode: str) -> str:
+    """`Immutable BBP #3` — program, tag, and the Nth hunt of this program+tag (operator
+    2026-12-04). Counted from the live swarms and the engagement archive; a deleted hunt frees
+    its number. Deterministic, computed before any agent exists."""
+    clean = str(target or "").strip()
+    program = "General" if not clean or clean.lower() == "general" else _brand_label(clean)
+    tag = _MODE_TAGS.get(str(mode or "").lower(), "VDP")
+    taken = 0
+    with contextlib.suppress(Exception):
+        from suijin.server.swarm import registry as _reg
+
+        ids = [str(row.get("id") or "") for row in _reg.list_swarms()]
+        legacy = [p.name for p in (_ws() / "engagements").glob("*") if p.is_dir()]
+        for sid in ids + legacy:
+            meta = _session_engagement_meta(sid)
+            if str(meta.get("target") or "").strip().lower() == clean.lower() and str(meta.get("mode") or "").strip().lower() == str(mode or "").lower():
+                taken += 1
+    return f"{program} {tag} #{taken + 1}"
+
+
 def _brand_label(target: str) -> str:
+    if str(target or "").strip().lower() in ("general", "default", ""):
+        return "General"
     """A domain reads as its brand (operator, 2026-11-29: the folder said
     a bare domain — it should read as its brand). domains → brands,
     higgsfield.ai → Higgsfield, www.immutable.com → Immutable. Program
@@ -799,6 +836,9 @@ def _brand_label(target: str) -> str:
     raw = str(target or "").strip()
     if not raw or " " in raw or any(c.isupper() for c in raw[1:]):
         return raw
+    if "." not in raw:
+        # a bare program word is a title: immutable → Immutable (operator 2026-12-04)
+        return raw[:1].upper() + raw[1:]
     host = raw.lower().removeprefix("http://").removeprefix("https://").removeprefix("www.").split("/")[0]
     # KNOWN consumer brands read as their name (operator: the folder said a bare
     # domain where "Google" was meant). Everything else — placeholders, unknown
@@ -2018,6 +2058,12 @@ def sessions_create(body: dict = Body(default={})):
     if kind == "chat":
         full = str(body.get("title") or "").strip()
         title = _short_title(full) or "New chat"
+    else:
+        # THE NAME IS DECIDED HERE, NOT BY THE MODEL (operator 2026-12-04: "immutable hunt" →
+        # "Immutable BBP #3"). Program + mode tag + the next free number, before any agent runs.
+        _target_guess = (str(body.get("target") or "").strip() or _target_from_text(full)
+                         or _program_from_text(full) or "general")
+        title = _engagement_display_name(_target_guess, mode)
 
 
 # SPAWN GATE (field 2026-11-17: loading the landing page fired three
@@ -2027,7 +2073,10 @@ def sessions_create(body: dict = Body(default={})):
     # operator submits a real mission (spawn=true from the composer) or on
     # the first message into a never-spawned swarm (lazy spawn below).
     spawn = bool(body.get("spawn")) and kind != "chat"  # a chat has no hunt to spawn
-    name = _slug(title)
+    # THE FOLDER IS THE MISSION, THE NAME IS THE DISPLAY (operator 2026-12-04): generated names
+    # carry a counter (#1, #2), so they must never decide identity — two identical submissions
+    # would look like different sessions and both would spawn.
+    name = _slug(_short_title(full) or title or "new swarm")
     # RESURRECT GUARD, and it expires: a deleted name is refused only while the delete's own
     # request storm lasts. For good, it meant the same first message could never be sent again —
     # the re-created session existed but was never listed, and an engagement never started.
@@ -2064,7 +2113,9 @@ def sessions_create(body: dict = Body(default={})):
         name = f"{base}-{n}"
         n += 1
     _recent_sessions[name] = time.time()
-    # engagement dir + intent so the swarm has a home
+    # engagement dir + intent so the swarm has a home.
+    # A HUNT WITH A PROGRAM LIVES UNDER THAT PROGRAM (operator 2026-12-04: "not making a
+    # folder"). It is created here, before any agent, at Targets/<program>/swarms/<id>/.
     d = _eng_dir(name)
     (d / "reports").mkdir(parents=True, exist_ok=True)
     # never stack a second hunt under the same chat: in-flight spawn OR
@@ -2090,7 +2141,8 @@ def sessions_create(body: dict = Body(default={})):
                     "name": title,
                     "description": full[:8000],
                     # a chat is a conversation, not a target: it files under General until it is about one
-                    "target": "" if kind == "chat" else (explicit_target or _target_from_text(full)),
+                    # the program the name was built from is the folder it files under
+                    "target": "" if kind == "chat" else (explicit_target or _target_from_text(full) or _target_guess),
                     "permissions": permissions,
                     "mode": mode,
                     "kind": kind,

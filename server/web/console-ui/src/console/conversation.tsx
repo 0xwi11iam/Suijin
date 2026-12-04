@@ -54,7 +54,6 @@ const scrollMemory = new Map<string, { top: number; user: boolean }>();
 // you read, and nothing moves to a place you did not choose. The dock rebuilds this panel when
 // the session list changes shape (a rename, a status flip), and a fresh DOM node starts at 0 —
 // which is why a page scrolled to the bottom jumped back to the top (operator 2026-12-03).
-const lastScroll = new Map<string, number>();
 /** Sessions that have shown conversation content at any point this visit (see the Home flash note). */
 const everShownContent = new Set<string>();
 
@@ -118,8 +117,6 @@ export function Conversation({ detailsControl, emptyState, composerPlaceholder, 
     setShowJump(false);
     const node = scroller.current;
     if (!node) return;
-    const rememberedTop = lastScroll.get(conversationKey);
-    if (rememberedTop !== undefined) node.scrollTop = Math.min(rememberedTop, Math.max(0, node.scrollHeight - node.clientHeight));
     // ZERO SCROLLING, ZERO SNAPPING (operator 2026-12-02, final: "ZERO SCROLLING AND ZERO
     // SNAPPING AT ALL. DATA ARRIVES AND JUST SHOWS MORE CONTENT AS IT COMES."). We never
     // write scrollTop, never scrollIntoView, never follow the stream — not on mount, not on
@@ -200,7 +197,6 @@ export function Conversation({ detailsControl, emptyState, composerPlaceholder, 
         updateVisibleTurn();
         const memory = scrollMemory.get(conversationKey);
         scrollMemory.set(conversationKey, { top: node.scrollTop, user: memory?.user ?? false });
-        lastScroll.set(conversationKey, node.scrollTop);
         setScrolled(node.scrollTop > 8);
         setMoreBelow(node.scrollHeight - node.scrollTop - node.clientHeight > 8);
         nearBottom.current = node.scrollHeight - node.scrollTop - node.clientHeight < 100;

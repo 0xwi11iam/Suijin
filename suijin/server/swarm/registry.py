@@ -310,9 +310,10 @@ def find_folder(swarm_id: str, legacy_root: Path | None = None) -> Path | None:
     # journal ALSO leaked into engagements/ must resolve to ITS OWN folder — the
     # registry folder is the truth, the legacy engagement folder is the archive.
     with contextlib.suppress(OSError):
-        for path in targets_root().glob("*/swarms/*/swarm.json"):
-            if path.parent.name == swarm_id:
-                return path.parent
+        for pattern in ("*/swarms/*/swarm.json", "*/swarms/*/engagement.json"):
+            for path in targets_root().glob(pattern):
+                if path.parent.name == swarm_id:
+                    return path.parent
         # the leader RENAMES the folder: identity lives inside swarm.json
         for path in targets_root().glob("*/swarms/*/swarm.json"):
             with contextlib.suppress(Exception):

@@ -266,6 +266,12 @@ export function reduceTurns(
         break;
       }
       case "tool-start": {
+        // A THOUGHT ENDS WHERE THE WORK BEGINS (operator 2026-12-04): the reasoning chunk's
+        // timer stops at this event's own clock, so each thought measures only itself.
+        {
+          const tail = (ensureTurn(event.sequence).segments ?? []).at(-1);
+          if (tail?.type === "reasoning" && !tail.endedAt) tail.endedAt = event.occurredAt;
+        }
         separateReasoning = true;
         const turn = ensureTurn(event.sequence);
         const id = event.call.id ?? `tool-${event.sequence}`;
