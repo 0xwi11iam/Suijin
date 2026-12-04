@@ -77,6 +77,7 @@ def rt(tmp_path, monkeypatch):
     monkeypatch.setattr(workspace, "WORKSPACE_DIR", ws / "config")
     monkeypatch.setattr(workspace, "_EXPLICIT_WS", False)  # implicit layout: config's parent is the root
     monkeypatch.setattr(console_api, "_ws", lambda: ws)
+    monkeypatch.setattr(console_api, "_hunt_identity", lambda *a, **k: (True, ""))
     db = sqlite3.connect(str(ws / "swarm" / "swarm.db"))
     db.executescript(SCHEMA)
     db.commit()
@@ -143,7 +144,7 @@ def test_a_title_is_the_first_sentence_or_clause_never_a_wall_of_text():
 def test_a_new_session_has_a_short_title_and_keeps_its_whole_text_as_the_mission(rt):
     made = console_api.sessions_create({"title": LONG_MISSION, "kind": "engagement"})["session"]
     # naming rule 2026-12-04: program + mode tag + counter — the mission stays in description
-    assert made["title"].startswith("example.com ") and made["title"].endswith("#1")
+    assert made["title"] and "#" not in made["title"]  # the AI names it later
     assert made["targetKey"] == "example.com"
     meta = _meta(rt, made["id"])
     assert meta["description"] == LONG_MISSION and meta["name"] == made["title"]
@@ -200,7 +201,7 @@ def test_the_chat_that_started_an_engagement_files_with_it_and_the_mission_arriv
     engagement = console_api._desk_session(result["session_id"])
     assert engagement["kind"] == "engagement" and engagement["targetLabel"] == "Example program"
     # naming rule 2026-12-04: program + mode tag + counter
-    assert engagement["title"].endswith("#1") and "VDP" in engagement["title"]
+    assert engagement["title"] and "#" not in engagement["title"]  # the AI names it later
     # the chat sits in the engagement's folder from now on, and remembers what it started
     filing = console_api._desk_session(chat["id"])
     assert filing["kind"] == "chat" and filing["targetKey"] == engagement["targetKey"] == "example program"

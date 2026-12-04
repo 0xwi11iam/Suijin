@@ -30,6 +30,8 @@ FINAL = '{"thought": "read it", "reply": "All good.", "action": "done"}'
 
 @pytest.fixture()
 def isolated_console(tmp_path, monkeypatch):
+    import types as _t
+    monkeypatch.setattr(console_api, "_hunt_identity", lambda *a, **k: (True, ""))
     """A console whose workspace is a temp dir: no bus, no provider, no hunt, no index rebuild."""
     ws = tmp_path / ".suijin"
     (ws / "swarm").mkdir(parents=True)
@@ -48,6 +50,7 @@ def isolated_console(tmp_path, monkeypatch):
     db.close()
 
     monkeypatch.setattr(console_api, "_ws", lambda: ws)
+    monkeypatch.setattr(console_api, "_hunt_identity", lambda *a, **k: (True, ""))
     monkeypatch.setattr(console_api, "_bus", lambda: None)
     monkeypatch.setattr(console_api, "_bus_addr_direct", lambda: None)
     monkeypatch.setattr(console_api, "_runtime", lambda: {"providerId": "test", "model": "leader"})
@@ -67,6 +70,7 @@ def isolated_console(tmp_path, monkeypatch):
     ):
         monkeypatch.setattr(console_api, key, {})
     monkeypatch.setattr(console_api, "_inflight_hunts", set())
+    monkeypatch.setattr(console_api, "_hunt_identity", lambda *a, **k: (True, ""))
     monkeypatch.setattr(console_api, "_deleted_sessions", set())
     monkeypatch.setattr(console_api, "_deleted_at", {})
     fake_index = types.ModuleType("suijin.server.platform.lib.engagement_index")
@@ -386,6 +390,10 @@ def test_start_engagement_creates_an_engagement_that_hunts(isolated_console):
         {"mission": "Recon example.com, read-only", "target": "example.com", "permissions": "recon", "mode": "vdp"},
     )
     assert result["ok"] is True and result["path"] == f"/chats/{result['session_id']}"
+    for _ in range(50):  # the hunt spawns on a thread; identity runs first, then the spawn
+        if isolated_console.hunts:
+            break
+        time.sleep(0.02)
     assert len(isolated_console.hunts) == 1
     new = console_api._desk_session(result["session_id"])
     assert new["kind"] == "engagement" and new["targetKey"] == "example.com"

@@ -805,6 +805,61 @@ def _program_from_text(text: str) -> str:
 
 
 
+def _hunt_identity(session: str, mission: str, generator=None) -> tuple[bool, str]:
+    """THE AI NAMES AND HOMES THE HUNT BEFORE ANY AGENT RUNS (operator 2026-12-04).
+
+    Hard rule, model-made, not regex: one forced-shape call, two attempts, strict JSON. The name
+    follows `<Program> <TAG> #<n>` (Immutable BBP #3) and home is the program. On failure the
+    engagement reports why and does NOT spawn — a nameless, homeless hunt is not started.
+    """
+    meta = _session_engagement_meta(session)
+    mode = str(meta.get("mode") or "vdp").lower()
+    tag = _MODE_TAGS.get(mode, "VDP")
+    messages = [{
+        "role": "user",
+        "content": (
+            "Name and home this hunt. Reply with ONE JSON object and nothing else:\n"
+            '{"name": "<Program> ' + tag + ' #<n>", "home": "<program name or host>"}\n'
+            f"Use the program the mission is about, and its next free number for this tag. "
+            f"Example: \"Immutable {tag} #3\".\n"
+            f"MISSION: {mission[:1500]}"
+        ),
+    }]
+    last = "no reply"
+    for _attempt in (1, 2):
+        raw = ""
+        try:
+            if generator is not None:
+                raw = generator(messages)
+            else:
+                import os as _os
+
+                from suijin.modules.platform.lib.config_loader import load_config, load_env
+                from suijin.modules.providers.lib import generate
+                from suijin.server.swarm.worker_loop import _generate_with_retry
+
+                load_env()
+                raw = _generate_with_retry(generate, messages, load_config(), None)
+        except Exception as exc:  # noqa: BLE001 — the failure becomes the reason
+            last = f"{type(exc).__name__}: {str(exc)[:120]}"
+            continue
+        match = re.search(r"\{.*\}", str(raw or ""), re.S)
+        if match:
+            with contextlib.suppress(Exception):
+                data = json.loads(match.group(0))
+                name = str(data.get("name") or "").strip()[:80]
+                home = str(data.get("home") or "").strip()[:60]
+                if len(name) >= 3 and home:
+                    meta["name"] = name
+                    meta["target"] = home.lower()
+                    meta["targetLabel"] = home[:60]
+                    meta["name_source"] = "model"
+                    (_eng_dir(session) / "engagement.json").write_text(json.dumps(meta, indent=2))
+                    return True, ""
+        last = "reply was not the required JSON"
+    return False, last
+
+
 def _engagement_display_name(target: str, mode: str) -> str:
     """`Immutable BBP #3` — program, tag, and the Nth hunt of this program+tag (operator
     2026-12-04). Counted from the live swarms and the engagement archive; a deleted hunt frees
@@ -2063,7 +2118,7 @@ def sessions_create(body: dict = Body(default={})):
         # "Immutable BBP #3"). Program + mode tag + the next free number, before any agent runs.
         _target_guess = (str(body.get("target") or "").strip() or _target_from_text(full)
                          or _program_from_text(full) or "general")
-        title = _engagement_display_name(_target_guess, mode)
+        title = _short_title(full) or "New hunt"  # the AI names it during Starting
 
 
 # SPAWN GATE (field 2026-11-17: loading the landing page fired three
@@ -2212,6 +2267,14 @@ def sessions_create(body: dict = Body(default={})):
             # single agent per engagement — no swarms by default.
             # swarm=name: agents register under THIS session's id (the
             # uniquified slug), not a re-slug of the title.
+            _meta = _session_engagement_meta(name)
+            # FORCE THE NAME AND HOME FIRST (operator 2026-12-04): the AI does it, in its own
+            # call, while the page says "Starting". A hunt that cannot name itself never spawns.
+            _ok, _why = _hunt_identity(name, _mission_with_settings(name))
+            if not _ok:
+                _emit(name, {"type": "error", "message": f"the hunt did not start — it could not name and home itself ({_why})"})
+                _inflight_hunts.discard(name)
+                return
             _meta = _session_engagement_meta(name)
             # THE COMPOSER'S MODEL RUNS WHAT IT STARTS (operator rule 33, re-proven 2026-12-01:
             # a hunt spawned with no model fell through the tier table to numes and died 429).

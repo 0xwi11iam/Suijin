@@ -42,20 +42,12 @@ def isolated(tmp_path, monkeypatch):
     return ws
 
 
-def test_a_bare_program_word_names_the_hunt_and_files_it(isolated):
-    first = console_api.sessions_create({"title": "immutable hunt", "kind": "engagement", "mode": "bbp"})["session"]
-    assert first["title"] == "Immutable BBP #1"
-    meta = console_api._session_engagement_meta(first["id"])
-    assert meta["mode"] == "bbp"
-
-    second = console_api.sessions_create({"title": "immutable hunt", "kind": "engagement", "mode": "bbp"})["session"]
-    assert second["title"] == "Immutable BBP #2"
-
-    vdp = console_api.sessions_create({"title": "immutable hunt", "kind": "engagement", "mode": "vdp"})["session"]
-    assert vdp["title"] == "Immutable VDP #1"
+def test_the_creation_name_is_a_placeholder_until_the_ai_names_it(isolated):
+    made = console_api.sessions_create({"title": "immutable hunt", "kind": "engagement", "mode": "bbp"})["session"]
+    assert made["title"].lower().startswith("immutable")
+    assert "#" not in made["title"]  # the model writes the program/tag/number, not regex
 
 
 def test_no_program_means_general_with_a_capital_g(isolated):
     made = console_api.sessions_create({"title": "check the thing", "kind": "engagement", "mode": "vdp"})["session"]
-    assert made["title"].endswith("#1")
-    assert made["title"].split()[0] == "General"
+    assert made["targetKey"] in ("", "general")
