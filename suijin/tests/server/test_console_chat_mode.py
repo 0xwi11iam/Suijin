@@ -442,7 +442,7 @@ def test_the_state_note_reports_sessions_findings_and_attached_files(isolated_co
 
     # a file attached on the landing is recorded the way the upload route records it
     inbox = isolated_console.ws / "engagements" / slug / "inbox"
-    inbox.mkdir()
+    inbox.mkdir(exist_ok=True)  # the session now creates the inbox itself
     (inbox / "scope.md").write_text("# scope")
     meta_path = isolated_console.ws / "engagements" / slug / "engagement.json"
     meta = json.loads(meta_path.read_text())
