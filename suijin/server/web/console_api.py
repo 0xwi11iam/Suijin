@@ -2118,6 +2118,7 @@ def sessions_create(body: dict = Body(default={})):
     # folder"). It is created here, before any agent, at Targets/<program>/swarms/<id>/.
     d = _eng_dir(name)
     (d / "reports").mkdir(parents=True, exist_ok=True)
+    (d / "inbox").mkdir(parents=True, exist_ok=True)  # named in the mission; must exist
     # never stack a second hunt under the same chat: in-flight spawn OR
     # already-live agents ⇒ just navigate
     if name in _inflight_hunts:
