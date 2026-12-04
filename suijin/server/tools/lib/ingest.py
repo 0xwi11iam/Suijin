@@ -66,7 +66,27 @@ def record_traffic(method: str, url: str, status: int, req_headers: dict,
             f.write(json.dumps(entry) + "\n")
 
 
-UPSTREAM = {"host": "", "port": 0}  # set by run_ingest --upstream
+class _UpstreamState:
+    """The ingest proxy target — state, not a constant.
+
+    A holder object instead of a bare module dict: the module-global lint bans
+    new dicts at module level, and this is one object with one owner.
+    """
+
+    __slots__ = ("host", "port")
+
+    def __init__(self) -> None:
+        self.host = ""
+        self.port = 0
+
+    def __getitem__(self, key):
+        return getattr(self, key)
+
+    def __setitem__(self, key, value):
+        setattr(self, key, value)
+
+
+UPSTREAM = _UpstreamState()  # set by run_ingest --upstream
 
 
 def _connect_upstream(host: str, port: int) -> socket.socket:

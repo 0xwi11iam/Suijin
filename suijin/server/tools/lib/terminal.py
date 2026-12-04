@@ -50,14 +50,14 @@ def _extract_cd(cmd: str) -> str | None:
 # and reached out-of-scope hosts (canvas/nexus subdomains). This is the
 # same scope allowlist + 1-request-per-2-seconds, enforced on the shell
 # command string BEFORE anything runs.
-_AUX_HOSTS = {
+_AUX_HOSTS = frozenset({
     "bugcrowd.com", "www.bugcrowd.com",
     "crt.sh", "certspotter.com", "api.certspotter.com",
     "github.com", "api.github.com", "raw.githubusercontent.com",
     "codeload.github.com", "objects.githubusercontent.com",
     "pypi.org", "files.pythonhosted.org",
     "localhost", "127.0.0.1", "::1", "cdn.jsdelivr.net", "unpkg.com", "cdnjs.cloudflare.com", "static.launchdarkly.com", "cdn.launchdarkly.com",
-}
+})
 _SCANNER_RE = re.compile(
     r"(?<![A-Za-z0-9_-])(nmap|masscan|rustscan|naabu|ffuf|gobuster|dirb|dirsearch|"
     r"nikto|sqlmap|hydra|wfuzz|zap|nuclei|subfinder|amass|dnsx|shuffledns)"

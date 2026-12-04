@@ -145,9 +145,12 @@ def provider_choices(config: dict | None = None) -> list[str]:
     Fully dynamic — a new registry row appears here with no edit."""
     out: list[str] = []
     with contextlib.suppress(Exception):
-        from suijin.modules.providers.lib.registry import CHINA_KEYS, CLOUD_KEYS, LOCAL_KEYS, WESTERN_KEYS
+        # ONE SOURCE (audit 2026-12-03): the curated KEY lists lagged the
+        # registry — 55 providers were advertised by the API/registry but not
+        # selectable in settings. The registry is the authority.
+        from suijin.modules.providers.lib.registry import PROVIDER_REGISTRY
 
-        out.extend(CLOUD_KEYS + CHINA_KEYS + WESTERN_KEYS + LOCAL_KEYS)
+        out.extend(PROVIDER_REGISTRY.keys())
     out.extend(_bespoke_provider_keys())
     out.extend(_custom_provider_choices(config))
     return list(dict.fromkeys(k for k in out if k))
@@ -659,7 +662,15 @@ SECTIONS = [
 ]
 
 
+MODEL_LABEL = "model"
+
+
 def human_label(key: str) -> str:
+    # A synthesized `<provider>_model` row renders as plain "model" (the
+    # redesign shows exactly one); the label must say the same thing or the
+    # row reads as a different field (audit 2026-12-03).
+    if key not in FIELD_INFO and is_model_field(key):
+        return MODEL_LABEL
     return FIELD_INFO.get(key, (key.replace("_", " "), "", "advanced"))[0]
 
 

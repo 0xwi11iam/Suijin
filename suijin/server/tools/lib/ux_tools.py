@@ -558,8 +558,8 @@ def _cache_key(tool: str, args: dict) -> str:
 # read returns FRESH traffic/cookies/storage, so the dedup guard must
 # never hand back a stale cached result for these (field bug 2026-11-15:
 # the guard buried the API traffic the agent was actively hunting).
-_LIVE_READ_TOOLS = {"mcp_browser_requests", "mcp_browser_cookies",
-                    "mcp_browser_storage"}
+_LIVE_READ_TOOLS = frozenset({"mcp_browser_requests", "mcp_browser_cookies",
+                             "mcp_browser_storage"})
 
 
 def cache_check(tool: str, args: dict) -> str | None:

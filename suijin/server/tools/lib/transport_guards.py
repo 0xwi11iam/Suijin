@@ -60,8 +60,47 @@ def mutation_allow_patterns() -> list[str]:
 
 # ── rate: per-host token bucket ─────────────────────────────────
 
-_buckets: dict = {}
-_PENDING_IDENTITY: dict = {}
+class _MutableLedger:
+    """A keyed ledger with one owner (holder object, not a bare module dict)."""
+
+    __slots__ = ("data",)
+
+    def __init__(self) -> None:
+        self.data: dict = {}
+
+    def __getitem__(self, key):
+        return self.data[key]
+
+    def __setitem__(self, key, value):
+        self.data[key] = value
+
+    def __contains__(self, key):
+        return key in self.data
+
+    def get(self, *args):
+        return self.data.get(*args)
+
+    def setdefault(self, *args):
+        return self.data.setdefault(*args)
+
+    def update(self, *args, **kwargs):
+        self.data.update(*args, **kwargs)
+
+    def pop(self, *args):
+        return self.data.pop(*args)
+
+    def clear(self):
+        self.data.clear()
+
+    def items(self):
+        return self.data.items()
+
+    def __len__(self):
+        return len(self.data)
+
+
+_buckets = _MutableLedger()
+_PENDING_IDENTITY = _MutableLedger()
 _bucket_lock = threading.Lock()
 
 

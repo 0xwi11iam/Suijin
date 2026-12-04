@@ -138,13 +138,23 @@ def run_doctor() -> int:
                     _py = _shebang[0] if _shebang else None  # interpreter
                     if _py:
                         _sc = Path(_tf.gettempdir()) / f"suijin_probe_{os.getpid()}.py"
-                        _sc.write_text("import sys, suijin\nsys.stdout.write(suijin.__file__)\n")
+                        _sc.write_text(
+                            "import runpy, sys\n"
+                            "try:\n"
+                            f"    runpy.run_path({_winner!r}, run_name='__main__')\n"
+                            "except SystemExit:\n"
+                            "    pass\n"
+                            "m = sys.modules.get('suijin')\n"
+                            "sys.stdout.write(getattr(m, '__file__', '') or '')\n"
+                        )
                         _probe = _sp.run(
                             [*_shebang, str(_sc)],
                             capture_output=True,
                             text=True,
                             timeout=30,
-                            cwd=str(_tf.gettempdir()),
+                            # cwd = the script's own dir: sys.path[0] is what a
+                            # real console-script launch gets.
+                            cwd=str(Path(_winner).parent),
                             env=dict(os.environ, PYTHONPATH=str(Path(_winner).parent)),
                         )
                         with contextlib.suppress(OSError):
@@ -1852,6 +1862,9 @@ def run_providers(args) -> int:
         from suijin.modules.console.lib.setup_wizard import run_providers_test
 
         return run_providers_test()
+    # AUDIT 2026-12-03: the bare verb returned None and did nothing — the help
+    # line promises a probe, the operator got exit 0 and silence.
+    return run_providers_full(args)
 
 
 def _run_setup() -> int:
@@ -2752,6 +2765,7 @@ def run_compliance(args) -> int:
 
 _KNOWN_VERBS = frozenset(
     {
+        "api",
         "doctor",
         "setup",
         "swarm",

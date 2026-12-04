@@ -781,8 +781,8 @@ def build_tool_catalog_prompt(phase: str = "informational") -> str:
 
     lines.append("")
     lines.append(
-        "Long-running tools (marked above) MUST set background:true; collect via job_status/job_wait/job_output. "
-        "Attack strategy, evidence discipline, and background workflow are in the doctrine above."
+        "Long-running tools MUST set background:true; collect via job_status/job_wait/job_output. "
+        "Doctrine above."
     )
     lines.append("")
     return "\n".join(lines)

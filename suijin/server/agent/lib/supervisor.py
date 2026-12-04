@@ -211,7 +211,7 @@ def _detect_found_but_not_exploited(trace: list) -> Optional[str]:
 #: The arsenal reminder thresholds (2026-11-02, the Arsenal Rule): the
 #: high-value tools that must not sit unused while matching work happens.
 #: Each entry: (tool, the job it does, the by-hand work it replaces).
-_ARSENAL_TOOLS = [
+_ARSENAL_TOOLS = (
     ("inject_probe", "injection batteries (tag survival, sinks, noise floors)", "hand-crafting payloads one at a time"),
     ("http_replay", "compare mode — the 3-gate baseline/exploit diff", "manual baseline calls and eyeballing"),
     ("ffuf_fuzz", "parallel content discovery with parsed result tables", "curl loops over wordlists"),
@@ -222,7 +222,7 @@ _ARSENAL_TOOLS = [
     ("web_session", "cross-credential IDOR worklist", "manual credential swap attempts"),
     ("race_test", "stateful-endpoint race detection", "manual parallel curl attempts"),
     ("tool_inventory", "the full kit incl. installed binaries", "assuming what's available"),
-]
+)
 
 
 def _detect_unused_arsenal(trace: list, iteration: int | None = None, **_kw) -> str | None:

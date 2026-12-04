@@ -7,11 +7,13 @@ selector sheets plus one shared write-up.
 """
 from __future__ import annotations
 
+from types import MappingProxyType
+
 import re
 from datetime import datetime
 
 # ── generic taxonomy (no engagement data) ──────────────────────────────
-_CWE = {
+_CWE = MappingProxyType({
     "xss": "CWE-79",
     "open_redirect": "CWE-601",
     "ssrf": "CWE-918",
@@ -22,8 +24,8 @@ _CWE = {
     "rce": "CWE-94",
     "sqli": "CWE-89",
     "path_traversal": "CWE-22",
-}
-_VRT = {
+})
+_VRT = MappingProxyType({
     "xss": ("Cross-Site Scripting (XSS) → DOM", ["Reflected XSS", "Stored XSS"]),
     "open_redirect": ("Open Redirect", []),
     "ssrf": ("Server-Side Request Forgery (SSRF)", []),
@@ -34,8 +36,8 @@ _VRT = {
     "rce": ("Remote Code Execution (RCE)", []),
     "sqli": ("SQL Injection", []),
     "path_traversal": ("Path Traversal", []),
-}
-_IMPACT = {
+})
+_IMPACT = MappingProxyType({
     "xss": "An attacker can run JavaScript in the victim's authenticated origin, read same-origin data and act as the victim.",
     "open_redirect": "An attacker can launder links through a trusted domain for phishing and token/code leakage.",
     "ssrf": "An attacker can make the server reach internal services and cloud metadata not exposed to the internet.",
@@ -46,8 +48,8 @@ _IMPACT = {
     "rce": "An attacker can execute arbitrary code on the server.",
     "sqli": "An attacker can read or modify database contents, and potentially execute database functions.",
     "path_traversal": "An attacker can read files outside the intended directory.",
-}
-_REMEDIATION = {
+})
+_REMEDIATION = MappingProxyType({
     "xss": "Validate the redirect target/scheme against an explicit allowlist; never assign untrusted data to a navigation sink. Add a restrictive CSP as defence in depth.",
     "open_redirect": "Allowlist destination hosts/paths and reject non-HTTP(S) schemes; do not forward OAuth codes to an unvalidated redirect target.",
     "ssrf": "Allowlist outbound destinations and block link-local/metadata ranges at the network layer.",
@@ -58,16 +60,16 @@ _REMEDIATION = {
     "rce": "Remove unsafe execution paths and validate all input reaching interpreters.",
     "sqli": "Use parameterized queries and least-privilege database accounts.",
     "path_traversal": "Canonicalize paths and enforce a base-directory allowlist.",
-}
+})
 
 _FAMILY = re.compile(r"EXP-\d+", re.I)
-_SECRET_PATTERNS = [
+_SECRET_PATTERNS = (
     (re.compile(r"(?im)^(cookie|set-cookie|authorization|proxy-authorization):.*$"), r"\1: <redacted>"),
     (re.compile(r"(?i)(bearer)\s+[A-Za-z0-9._\-]+"), r"\1 <redacted>"),
     (re.compile(r"(?i)\b([a-z0-9_]*(?:token|secret|password|api[_-]?key)[a-z0-9_]*)=([^&\s]+)"), r"\1=<redacted>"),
     (re.compile(r"AKIA[0-9A-Z]{16}"), "<redacted-key>"),
     (re.compile(r"AIza[0-9A-Za-z_\-]{35}"), "<redacted-key>"),
-]
+)
 
 
 def _redact(text: str) -> str:

@@ -7,7 +7,9 @@ call becomes a lesson with a copy-paste answer, not a dead end.
 
 from __future__ import annotations
 
-_ALTERNATES: dict[str, tuple[str, str]] = {
+from types import MappingProxyType
+
+_ALTERNATES = MappingProxyType({
     # binary → (the alternate that works, one-line how)
     "testssl.sh": (
         "echo | openssl s_client -connect HOST:443 -servername HOST 2>/dev/null | openssl x509 -noout -text | head -40",
@@ -24,7 +26,7 @@ _ALTERNATES: dict[str, tuple[str, str]] = {
     "gobuster": ("ffuf_fuzz(url='http://HOST/FUZZ', wordlist='/root/wordlists/common.txt')", "ffuf is the equivalent fuzzer"),
     "katana": ("execute_terminal(cmd='python3 -c \"import requests;r=requests.get(\\\"URL\\\");print(r.text[:5000)\"')", "a fetch + grep covers basic crawl"),
     "impacket-*": ("python3 -c 'from impacket.dcerpc.v5 import ...'", "pip install impacket first: pip_install('impacket')"),
-}
+})
 
 
 def alternate_for(binary: str) -> str | None:

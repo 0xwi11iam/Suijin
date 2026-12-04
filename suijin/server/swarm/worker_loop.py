@@ -162,10 +162,6 @@ def _mode_doctrine() -> str:
             "PERMISSIONS MAXIMUM: everything except denial-of-service. Judgement "
             "still applies — document what you touched."
         )
-        blocks.append(
-            "PERMISSIONS MAXIMUM: everything except denial-of-service. Judgement "
-            "still applies — document what you touched."
-        )
     if not blocks:
         return ""
     return "\n\nENGAGEMENT MODE (standing orders):\n" + "\n".join("- " + b for b in blocks)

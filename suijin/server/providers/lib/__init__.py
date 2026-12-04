@@ -1407,9 +1407,13 @@ def _auth_headers(spec, api_key: str, override: dict) -> dict:
     headers: dict = {}
     if style != "none" and api_key:
         key = api_key
-        with contextlib.suppress(Exception):
+        # ENCODE ONLY WHAT HTTP CANNOT CARRY (2026-12-03): the old second
+        # suppress ALWAYS ran, so every key was percent-encoded — a custom
+        # gateway key with "!"/"$"/space stopped matching its own server and
+        # authenticated nothing (401 "Invalid ... API Key").
+        try:
             key.encode("latin-1")
-        with contextlib.suppress(Exception):
+        except UnicodeEncodeError:
             from urllib.parse import quote
 
             key = quote(key, safe="")

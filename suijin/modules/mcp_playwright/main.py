@@ -142,11 +142,12 @@ def _boot_browser():
 
     from playwright.sync_api import sync_playwright
 
-    # Cleanup + memory guard (2026-11-17: the 14-Chrome memory explosion)
+    # Cleanup + memory guard (2026-11-17: the 14-Chrome memory explosion).
+    # ORDER MATTERS (audit 2026-12-04): the guard used to fire before the
+    # capability probe, so a host with NO browser reported "insufficient
+    # memory" instead of the install hint it can act on. The guard now only
+    # applies when a browser binary actually exists to launch.
     _kill_stale_browsers()
-    if not _memory_ok_for_browser():
-        raise RuntimeError("Insufficient free memory to launch a browser — close other applications first.")
-
     override_set = False
     with contextlib.suppress(Exception):
         from suijin.modules.platform.lib.workspace import WORKSPACE_DIR as _WS
@@ -158,6 +159,14 @@ def _boot_browser():
 
     pw = sync_playwright().start()
     try:
+        # Capability first: a missing executable must raise playwright's own
+        # "Executable doesn't exist" (the hint the operator can act on). Only
+        # when a real binary exists does the memory guard get a say.
+        _exe = ""
+        with contextlib.suppress(Exception):
+            _exe = str(pw.chromium.executable_path or "")
+        if _exe and Path(_exe).exists() and not _memory_ok_for_browser():
+            raise RuntimeError("Insufficient free memory to launch a browser — close other applications first.")
         return pw, _launch_chromium(pw)
     except Exception as first_err:
         if not override_set:
@@ -226,7 +235,14 @@ def _browser_loop():
         try:
             pw, browser = _boot_browser()
         except Exception as e:
-            _browser_error = f"{BROWSER_MISSING}\nplaywright said: {str(e)[:300]}"
+            # NAME THE REAL FAILURE (audit 2026-12-04): every launch error was
+            # reported as "chromium is not downloaded", including a memory
+            # refusal — the operator was sent to install what was already there.
+            _text = str(e)
+            if any(m in _text for m in ("Executable doesn't exist", "is not downloaded", "playwright install")):
+                _browser_error = f"{BROWSER_MISSING}\nplaywright said: {_text[:300]}"
+            else:
+                _browser_error = f"chromium failed to launch: {_text[:300]}"
             return
         from suijin.modules.platform.lib.stealth import browser_identity
 
