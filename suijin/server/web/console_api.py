@@ -1782,7 +1782,6 @@ def engagements_create(body: dict = Body(default={})):
     display = str(body.get("name") or "").strip() or name
     d = _eng_dir(name)
     (d / "reports").mkdir(parents=True, exist_ok=True)
-    (d / "inbox").mkdir(parents=True, exist_ok=True)  # the mission names this folder; it must exist
     (d / "inbox").mkdir(parents=True, exist_ok=True)  # the prompt names this folder; it must exist
     (d / "engagement.json").write_text(json.dumps({
         "name": display, "description": str(body.get("description") or ""),

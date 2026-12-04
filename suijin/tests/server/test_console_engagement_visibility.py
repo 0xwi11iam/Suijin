@@ -142,7 +142,8 @@ def test_a_title_is_the_first_sentence_or_clause_never_a_wall_of_text():
 
 def test_a_new_session_has_a_short_title_and_keeps_its_whole_text_as_the_mission(rt):
     made = console_api.sessions_create({"title": LONG_MISSION, "kind": "engagement"})["session"]
-    assert made["title"] == "Hunt the login and session handling of example.com"
+    # naming rule 2026-12-04: program + mode tag + counter — the mission stays in description
+    assert made["title"].startswith("example.com ") and made["title"].endswith("#1")
     assert made["targetKey"] == "example.com"
     meta = _meta(rt, made["id"])
     assert meta["description"] == LONG_MISSION and meta["name"] == made["title"]
@@ -198,7 +199,8 @@ def test_the_chat_that_started_an_engagement_files_with_it_and_the_mission_arriv
 
     engagement = console_api._desk_session(result["session_id"])
     assert engagement["kind"] == "engagement" and engagement["targetLabel"] == "Example program"
-    assert engagement["title"] == "Hunt the login and session handling of example.com"
+    # naming rule 2026-12-04: program + mode tag + counter
+    assert engagement["title"].endswith("#1") and "VDP" in engagement["title"]
     # the chat sits in the engagement's folder from now on, and remembers what it started
     filing = console_api._desk_session(chat["id"])
     assert filing["kind"] == "chat" and filing["targetKey"] == engagement["targetKey"] == "example program"

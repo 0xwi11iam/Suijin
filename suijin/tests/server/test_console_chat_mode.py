@@ -182,7 +182,8 @@ def test_a_run_that_is_not_about_a_target_files_under_general_and_stays_listed(i
         "session"
     ]
     chat = console_api.sessions_create({"title": "what can you do?", "kind": "chat"})["session"]
-    assert off_target["targetKey"] == "" and off_target["kind"] == "engagement"
+    # an engagement with no program files under General (the key spells it out now)
+    assert off_target["targetKey"] in ("", "general") and off_target["kind"] == "engagement"
     assert on_target["targetKey"] == "example.com"
     assert chat["targetKey"] == ""
     listed = {s["id"]: s for s in console_api.sessions_list()["sessions"]}
