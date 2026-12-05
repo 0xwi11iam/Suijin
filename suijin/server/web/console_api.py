@@ -1213,7 +1213,17 @@ def _runtime() -> dict | None:
 
         cfg = load_config() or {}
         provider = str(cfg.get("provider") or "z-ai").lower()
-        model = (str(cfg.get(f"{provider}_model") or "") or str(cfg.get("model_1") or "")).strip()
+        # M1 IS THE SOURCE OF TRUTH (operator 2026-12-05: "the hero doesn't show what I
+        # configured in m1"). Settings writes model_1; this reader preferred the old
+        # provider-specific key and kept answering the previous model. M1 wins; a qualified
+        # M1 ("zai:glm-5.3-flash") also carries its provider.
+        m1 = str(cfg.get("model_1") or "").strip()
+        if ":" in m1:
+            head, wire = m1.split(":", 1)
+            key = _provider_key(head)
+            if key and wire:
+                provider, m1 = key, wire
+        model = m1 or str(cfg.get(f"{provider}_model") or "").strip()
         if provider == "zai":
             provider = "z-ai"  # the catalog's provider id
         if model:
