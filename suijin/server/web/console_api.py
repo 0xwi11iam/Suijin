@@ -805,12 +805,30 @@ def _program_from_text(text: str) -> str:
 
 
 
-def _hunt_identity(session: str, mission: str, generator=None) -> tuple[bool, str]:
-    """THE AI NAMES AND HOMES THE HUNT BEFORE ANY AGENT RUNS (operator 2026-12-04).
+def _next_hunt_number(home: str, mode: str) -> int:
+    """The next free number for this program and tag. Counted from the live swarms and the
+    engagement archive; a deleted hunt frees its number."""
+    taken = 0
+    with contextlib.suppress(Exception):
+        from suijin.server.swarm import registry as _reg
 
-    Hard rule, model-made, not regex: one forced-shape call, two attempts, strict JSON. The name
-    follows `<Program> <TAG> #<n>` (Immutable BBP #3) and home is the program. On failure the
-    engagement reports why and does NOT spawn — a nameless, homeless hunt is not started.
+        ids = [str(row.get("id") or "") for row in _reg.list_swarms()]
+        legacy = [p.name for p in (_ws() / "engagements").glob("*") if p.is_dir()]
+        for sid in ids + legacy:
+            meta = _session_engagement_meta(sid)
+            if str(meta.get("target") or "").strip().lower() == str(home or "").strip().lower() and str(meta.get("mode") or "").strip().lower() == str(mode or "").lower():
+                taken += 1
+    return taken + 1
+
+
+def _hunt_identity(session: str, mission: str, generator=None) -> tuple[bool, str]:
+    """THE AI NAMES AND HOMES THE HUNT BEFORE ANY AGENT RUNS.
+
+    It is given one plain rule and trusted with the judgement: name the program the way the
+    company spells it (PostHog, GitHub, Immutable), and say which program the mission is about.
+    The syntax around it — `<Program> <TAG> #<n>` — is assembled here so the shape is always
+    right. No hardcoded brand tables (operator 2026-12-05: "no hardcoded rules, let AI have
+    sense"). On a missing program the engagement reports why and does NOT spawn.
     """
     meta = _session_engagement_meta(session)
     mode = str(meta.get("mode") or "vdp").lower()
@@ -818,10 +836,12 @@ def _hunt_identity(session: str, mission: str, generator=None) -> tuple[bool, st
     messages = [{
         "role": "user",
         "content": (
-            "Name and home this hunt. Reply with ONE JSON object and nothing else:\n"
-            '{"name": "<Program> ' + tag + ' #<n>", "home": "<program name or host>"}\n'
-            f"Use the program the mission is about, and its next free number for this tag. "
-            f"Example: \"Immutable {tag} #3\".\n"
+            "Name this hunt. Reply with ONE JSON object and nothing else:\n"
+            '{"program": "<Program>", "home": "<program-or-host>"}\n'
+            "Rules: program is the name of the company, product or host the mission is about, "
+            "spelled exactly as that company spells it (PostHog, GitHub, Immutable, google.com). "
+            "home is the same program as a lowercase word or host, used to file the hunt. "
+            "If the mission names no program, use the host it targets.\n"
             f"MISSION: {mission[:1500]}"
         ),
     }]
@@ -832,8 +852,6 @@ def _hunt_identity(session: str, mission: str, generator=None) -> tuple[bool, st
             if generator is not None:
                 raw = generator(messages)
             else:
-                import os as _os
-
                 from suijin.modules.platform.lib.config_loader import load_config, load_env
                 from suijin.modules.providers.lib import generate
                 from suijin.server.swarm.worker_loop import _generate_with_retry
@@ -843,20 +861,22 @@ def _hunt_identity(session: str, mission: str, generator=None) -> tuple[bool, st
         except Exception as exc:  # noqa: BLE001 — the failure becomes the reason
             last = f"{type(exc).__name__}: {str(exc)[:120]}"
             continue
+        program = home = ""
         match = re.search(r"\{.*\}", str(raw or ""), re.S)
         if match:
             with contextlib.suppress(Exception):
                 data = json.loads(match.group(0))
-                name = str(data.get("name") or "").strip()[:80]
-                home = str(data.get("home") or "").strip()[:60]
-                if len(name) >= 3 and home:
-                    meta["name"] = name
-                    meta["target"] = home.lower()
-                    meta["targetLabel"] = home[:60]
-                    meta["name_source"] = "model"
-                    (_eng_dir(session) / "engagement.json").write_text(json.dumps(meta, indent=2))
-                    return True, ""
-        last = "reply was not the required JSON"
+                program = " ".join(str(data.get("program") or "").split())[:60]
+                home = str(data.get("home") or "").strip()
+        home = re.sub(r"^(?:https?://)?(?:www\.)", "", home, flags=re.I).strip("/ ").lower()[:60]
+        if len(program) >= 2 and re.fullmatch(r"[a-z0-9][a-z0-9.-]{0,59}", home):
+            meta["name"] = f"{program} {tag} #{_next_hunt_number(home, mode)}"
+            meta["target"] = home
+            meta["targetLabel"] = program
+            meta["name_source"] = "model"
+            (_eng_dir(session) / "engagement.json").write_text(json.dumps(meta, indent=2))
+            return True, ""
+        last = "reply did not name a program"
     return False, last
 
 

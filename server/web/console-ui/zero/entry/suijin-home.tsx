@@ -705,11 +705,18 @@ export function SuijinHome() {
                       <Choices label="Permissions" value={permissions} options={PERMISSIONS} onChange={choosePermissions} disabled={closed} />
                     </DropdownMenu>
                   )}
-                  {/* READ-ONLY MODEL (operator 2026-12-02): Settings owns the model choice — this shows M1. */}
-                  <span data-suijin-home-model="" aria-label={`Model ${modelLabel}`} className={`${CONTROL_TRIGGER} inline-flex items-center gap-1.5 px-2 text-[13px]`}>
+                  {/* READ-ONLY M1, AND A DOOR TO ITS SETTINGS (operator 2026-12-04): the chip shows what
+                      Settings says and takes you to the M1/M2/M3 configuration when clicked. */}
+                  <button
+                    type="button"
+                    data-suijin-home-model=""
+                    aria-label={`Model ${modelLabel}. Open M1 M2 M3 settings.`}
+                    className="inline-flex items-center gap-1.5 rounded-[var(--radius-control,8px)] px-2 py-1 text-[13px] text-muted-foreground-1 transition-colors hover:bg-muted hover:text-foreground"
+                    onClick={() => window.parent.postMessage({ type: "suijin:hero:navigate", to: "/settings?section=conversation" }, window.location.origin)}
+                  >
                     {modelLabel && <ModelIcon modelId={current?.model ?? ""} providerId={current?.providerId ?? ""} className="size-4 shrink-0 text-icon-muted" />}
                     <span className="truncate">{catalogPending && !modelLabel ? "Loading" : displayName(modelLabel)}</span>
-                  </span>
+                  </button>
                   <DropdownMenu>
                     <Tooltip content="Effort (M1)">
                       <DropdownMenu.Trigger aria-label="Effort" disabled={closed || !current?.model || !efforts.length}>
