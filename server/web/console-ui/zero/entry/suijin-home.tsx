@@ -365,11 +365,16 @@ export function SuijinHome() {
 
   useEffect(() => {
     let alive = true;
-    requestJson<RuntimeResponse>("/api/console/runtime")
+    // M1 can change in Settings while this page is open (operator 2026-12-05): re-read it
+    // on a slow tick and whenever the window regains focus, not only on mount.
+    const readRuntime = () => requestJson<RuntimeResponse>("/api/console/runtime")
       .then((next) => {
         if (alive) setRuntime(next);
       })
       .catch(() => {});
+    readRuntime();
+    const timer = window.setInterval(readRuntime, 8000);
+    window.addEventListener("focus", readRuntime);
     requestJson<AvailableModelsResponse>("/api/console/available-models")
       .then((data) => {
         if (!alive) return;
@@ -390,6 +395,8 @@ export function SuijinHome() {
       });
     return () => {
       alive = false;
+      window.clearInterval(timer);
+      window.removeEventListener("focus", readRuntime);
     };
   }, []);
 

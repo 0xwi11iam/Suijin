@@ -50,7 +50,8 @@ def test_the_model_spelling_is_kept_and_the_syntax_is_ours(workspace):
     assert ok, why
     meta = console_api._session_engagement_meta(slug)
     assert meta["name"] == "PostHog BBP #1"
-    assert meta["target"] == "posthog"
+    assert meta["target"] == "PostHog"  # the folder is the program, spelled its way
+    assert meta["host"] == "posthog"
     assert meta["targetLabel"] == "PostHog"
 
 

@@ -57,7 +57,9 @@ export interface HeroFrameProps {
   onSelect: (selection: { permissions: HeroPermissions; mode: HeroMode; kind: HeroKind }) => void;
 }
 
-const isInternalPath = (to: unknown): to is string => typeof to === "string" && /^\/[a-z0-9/_-]*$/i.test(to);
+// internal paths may carry a query and a hash (/settings?section=conversation#m1) — the old
+// pattern refused them, so the hero chip's click to M1/M2/M3 did nothing
+const isInternalPath = (to: unknown): to is string => typeof to === "string" && /^\/[a-z0-9/_-]*(?:[?#][a-z0-9/_?=&%.-]*)?$/i.test(to);
 
 export function HeroFrame({ permissions, mode, kind, busy, readOnly, onSubmit, onHistory, onNavigate, onSelect, bridge }: HeroFrameProps) {
   const frame = useRef<HTMLIFrameElement>(null);

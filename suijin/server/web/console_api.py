@@ -870,9 +870,12 @@ def _hunt_identity(session: str, mission: str, generator=None) -> tuple[bool, st
                 home = str(data.get("home") or "").strip()
         home = re.sub(r"^(?:https?://)?(?:www\.)", "", home, flags=re.I).strip("/ ").lower()[:60]
         if len(program) >= 2 and re.fullmatch(r"[a-z0-9][a-z0-9.-]{0,59}", home):
-            meta["name"] = f"{program} {tag} #{_next_hunt_number(home, mode)}"
-            meta["target"] = home
+            meta["name"] = f"{program} {tag} #{_next_hunt_number(program, mode)}"
+            # THE FOLDER IS THE PROGRAM, SPELLED ITS WAY (operator 2026-12-05: "not google.com
+            # or posthog.com but PostHog and Google"). The host stays on the record for scope.
+            meta["target"] = program
             meta["targetLabel"] = program
+            meta["host"] = home
             meta["name_source"] = "model"
             (_eng_dir(session) / "engagement.json").write_text(json.dumps(meta, indent=2))
             return True, ""
@@ -3773,6 +3776,10 @@ def settings_patch(body: dict = Body(default={})):
                     status_code=400,
                 )
     _cfg_save({key: val})
+    if key in {"routing_worker_model", "model_1", "model_2", "model_3", "model_1_effort"}:
+        # THE HERO READS THIS CACHE (operator 2026-12-05: changed M1 in Settings, the hero did
+        # not render it): a saved model invalidates it at once instead of after 30 seconds.
+        _runtime_cache.update(value=None, at=0.0)
     return settings_get()
 
 
