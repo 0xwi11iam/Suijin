@@ -178,45 +178,57 @@ function fmtSeconds(value: number): string {
  *  A TOOL CALL is a record, not a widget: the call and its result are always on screen, never
  *  hideable. stdin is what ran; stdout is exactly what came back. */
 export function ToolActivity({ calls, reasoning, working = false, startedAt, endedAt }: { calls: ToolCallState[]; reasoning?: string; working?: boolean; showLatest?: boolean; startedAt?: string; endedAt?: string }) {
-  const [openReasoning, setOpenReasoning] = useState(false);
   const [labels, setLabels] = useState<ToolLabels>({});
+  // THE ELAPSED IN THE HEADER (operator 2026-11-30: thinking hidden by default, "shows how
+  // many seconds have elapsed when hidden" — to one decimal, ticking while live)
   const [now, setNow] = useState(Date.now());
   useEffect(() => { if (!working) return; const id = window.setInterval(() => setNow(Date.now()), 100); return () => window.clearInterval(id); }, [working]);
-  useEffect(() => { let live = true; toolLabels().then(map => { if (live) setLabels(map); }); return () => { live = false; }; }, []);
-  const isTool = calls.length > 0;
-  if (!isTool && !reasoning) return null;
-  const active = working || calls.some(call => call.isRunning);
   const since = Date.parse(startedAt ?? "");
-  const finished = Date.parse(endedAt ?? "");
-  const elapsedMs = Number.isFinite(since) ? (Number.isFinite(finished) ? finished - since : now - since) : undefined;
-  const elapsed = elapsedMs === undefined ? undefined : elapsedMs / 1000;
+  const elapsed = Number.isFinite(since) ? Math.max(0, (now - since) / 1000) : undefined;
+  useEffect(() => { let live = true; toolLabels().then(map => { if (live) setLabels(map); }); return () => { live = false; }; }, []);
+  if (!calls.length && !reasoning) return null;
+  const running = calls.filter(call => call.isRunning);
+  const active = running.length > 0 || working;
+  const failed = calls.filter(call => toolCallStatus(call) === "Error").length;
+  const isTool = calls.length > 0;
+  const [openReasoning, setOpenReasoning] = useState(false);
   const latest = calls.at(-1);
-  return <section className="console-tool-activity" data-active={active || undefined}>
-    {isTool
-      ? <div className="console-tool-trigger flex min-h-7 items-center gap-2 py-1 text-xs text-muted-foreground">{latest ? <ToolIcon name={latest.name} /> : null}<span className="min-w-0 truncate">{latest ? toolTitle(latest, labels) : "Tool"}</span></div>
-      : <button type="button" onClick={() => setOpenReasoning(value => !value)} className="console-tool-trigger flex min-h-7 w-full items-center gap-2 py-1 text-left text-xs text-muted-foreground hover:text-foreground">
+  const history = calls.slice(0, -1);
+
+  // THE SHAPE (operator 2026-12-05, screenshots): one row per piece —
+  //   Thinking for 3.4s   (closed; click opens only this chunk)
+  //   <what it said>
+  //   <the tool call, pretty JSON>
+  //   stdout: <the raw result, full length, nothing added>
+  // ...and the next thinking chunk. No title row, no labels, no toggles on tools.
+  return <section className="console-tool-activity space-y-2 py-1" data-active={active || undefined}>
+    {isTool ? calls.map(call => {
+      const view = presentToolCall(call);
+      const input = view.command || view.input || view.rawArguments || "";
+      const output = view.output ?? view.rawResult ?? "";
+      // TWO SEPARATE BOXES (operator 2026-12-04, sketch): the call's JSON on top, the stdout
+      // in the box below it — each its own piece so you can tell them apart. No labels, no
+      // command echo, no truncation.
+      return <div key={call.id} className="space-y-2 py-1" data-tool-body>
+        {input && <div className="overflow-hidden rounded-lg border border-border bg-muted/30 text-xs">
+          <JsonView key={`${call.id}-call`} text={String(input)} maxHeight={720} />
+        </div>}
+        <div className="overflow-hidden rounded-lg border border-border bg-black/40">
+          <pre className="whitespace-pre-wrap break-words px-3 py-2 text-[12.5px] leading-5 text-foreground" style={{ fontFamily: "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" }}>
+            {call.isRunning && !output ? "…" : output}
+          </pre>
+        </div>
+      </div>;
+    }) : <>
+        <button type="button" onClick={() => setOpenReasoning(value => !value)} className="console-tool-trigger flex w-full items-center gap-2 py-1 text-left text-xs text-muted-foreground hover:text-foreground">
           {active ? <ActivityMark compact /> : <Brain aria-hidden="true" className="size-3.5 shrink-0" />}
-          <span className="min-w-0 truncate">{active ? "Thinking for" : "Thought for"}{elapsed !== undefined && <span className="tabular-nums"> {fmtSeconds(elapsed)}</span>}</span>
-          <ChevronRight aria-hidden="true" className={`size-3 shrink-0 transition-transform ${openReasoning ? "rotate-90" : ""}`} />
-        </button>}
-    {isTool
-      ? calls.map(call => <ToolResult key={call.id} call={call} labels={labels} />)
-      : openReasoning && reasoning && <div className="py-2"><ReasoningStream text={reasoning} live={active} /></div>}
+          <span className="console-working-label shrink-0">{active ? "Thinking for" : "Thought for"}{elapsed !== undefined && <span className="tabular-nums"> {fmtSeconds(elapsed)}</span>}</span>
+          <ChevronRight aria-hidden="true" className={`console-history-chevron size-3 shrink-0 transition-transform ${openReasoning ? "rotate-90" : ""}`} />
+        </button>
+        {openReasoning && reasoning && <ReasoningStream text={reasoning} live={active} />}
+      </>}
+    {failed > 0 && <span role="status" className="text-destructive">{failed} failed</span>}
   </section>;
-}
-
-const MONO = { fontFamily: "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" } as const;
-
-/** stdin = the call, stdout = the result. Both always shown, one source line per visual line,
- *  no truncation, nothing to collapse (operator 2026-12-04). */
-function ToolResult({ call, labels }: { call: ToolCallState; labels: ToolLabels }) {
-  const view = presentToolCall(call);
-  const input = view.command || view.input || view.rawArguments || "";
-  const output = view.output ?? view.rawResult ?? "";
-  return <div className="space-y-1 py-2" data-tool-body>
-    <pre className="whitespace-pre-wrap break-words text-xs leading-5 text-muted-foreground" style={MONO}>stdin: {input}</pre>
-    <pre className="whitespace-pre-wrap break-words text-xs leading-5 text-foreground" style={MONO}>stdout: {output || (call.isRunning ? "…" : "")}</pre>
-  </div>;
 }
 
 /** Only recorded URL evidence becomes a source chip; never manufacture search counts. */
