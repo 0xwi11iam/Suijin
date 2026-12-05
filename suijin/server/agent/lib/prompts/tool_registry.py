@@ -25,8 +25,8 @@ TOOL_REGISTRY = {
         "long_running": True,
         "description": (
             "**execute_terminal** — runs commands on the attack host (one-shot).\n"
-            "**shell_start/shell_send** — a PERSISTENT shell on the local device: cwd, env and shell state survive between sends (shell_start → shell_send → shell_stop). Use it for local recon/privesc walks and multi-step toolchain work; no tty, so non-interactive flags only (sudo -n).\n"
-            "**local_* toolkit** — same-computer + ssh-reached-target operations: local_sys_info (identity/OS), local_lpe_scan (one-call privesc sweep), local_suid_audit, local_path_hijack, local_service_hijack, local_docker_sock, local_hist_search, local_env_secrets, local_file_find, local_mounts, local_proc, local_services, local_users, local_sched, local_cred_hunt, local_net; remote side: ssh_exec (BatchMode command on a credentialed box), ssh_pull/ssh_push (scp), ssh_inventory (config+known_hosts map). Read-only enumeration; pair with shell_send for anything interactive.\n"
+            "**shell_start/shell_send** — a PERSISTENT shell on the local device: cwd, env and shell state survive between sends (shell_start → shell_send → shell_stop). Use it for local recon/privesc walks and multi-step toolchain work; no tty, so non-interactive flags only (sudo -n) — an interactive prompt would hang the agent.\n"
+            "**local_* toolkit** — same-computer + ssh-reached-target operations: local_sys_info (identity/OS), local_lpe_scan (one-call privesc sweep), local_suid_audit, local_path_hijack, local_service_hijack, local_docker_sock, local_hist_search, local_env_secrets, local_file_find, local_mounts, local_proc, local_services, local_users, local_sched, local_cred_hunt, local_net; remote side: ssh_exec (BatchMode command on a credentialed box), ssh_pull/ssh_push (scp), ssh_inventory (config+known_hosts map). Read-only enumeration — it changes nothing on the target; pair with shell_send for anything interactive.\n"
             "- Commands run in the suijin_agent/ workspace directory.\n"
             "- Timeout: 30s default. Long scans (nmap -p-, gobuster with big wordlists) will be truncated.\n"
             "- Dangerous commands (pip install, sudo, rm -rf /) trigger user confirmation.\n"
@@ -128,7 +128,7 @@ TOOL_REGISTRY = {
     "check_knowledge": {
         "purpose": "Query the knowledge graph before generating payloads",
         "when_to_use": (
-            "ALWAYS call before crafting a new payload. Checks if the payload pattern "
+            "ALWAYS call before crafting a new payload — a repeated payload wastes a request and can lock the account. Checks if the payload pattern "
             "is already known to be blocked/WAF'd. Saves wasted attempts."
         ),
         "args_format": '"target": "TARGET_HOST", "payload": "optional specific payload to check"',
@@ -192,7 +192,7 @@ TOOL_REGISTRY = {
     },
     "claim_flag": {
         "purpose": "Signal that the objective is complete",
-        "when_to_use": "ONLY when you have verified proof of objective completion. Do NOT claim prematurely.",
+        "when_to_use": "ONLY when you have verified proof of objective completion — a premature completion hides the rest of the surface. Do NOT claim prematurely.",
         "args_format": '"flag": "flag{...}"',
         "description": "**claim_flag** — ends the engagement. Only use with confirmed flag/evidence.",
     },
@@ -316,9 +316,9 @@ TOOL_REGISTRY = {
     },
     "generate_report": {
         "purpose": "Generate a comprehensive Markdown engagement report",
-        "when_to_use": "At the END of every engagement. ALWAYS call this before completing. Saves to suijin_agent/reports/.",
+        "when_to_use": "At the END of every engagement. ALWAYS call this before completing — the report is the only thing that survives the engagement. Saves to suijin_agent/reports/.",
         "args_format": '"engagement": "target name", "trace_json": "[...]", "findings_json": "[...]"',
-        "description": "**generate_report** — creates detailed Markdown report with finding tables, attack chains, Mermaid diagrams, and execution trace. ALWAYS use before calling complete.",
+        "description": "**generate_report** — creates detailed Markdown report with finding tables, attack chains, Mermaid diagrams, and execution trace. ALWAYS use before calling complete — it is the evidence that the surface was actually worked.",
     },
     "js_bundle_analyze": {
         "purpose": "Mine a JS bundle for the app's real attack surface",
@@ -475,11 +475,11 @@ TOOL_REGISTRY = {
         "args_format": '"url": "https://t.example", "wordlist": "/path/w.txt", "extensions": "php,html"',
         "description": "**gobuster_dir** — gobuster dir mode. Use find_wordlist if no wordlist path handy.",
     },
-    "gobuster_dns": {
+    "gobuster_dns": {"description": "Enumerate subdomains of a host with gobuster's DNS mode. Use when the scope is a domain and you need its subdomains before probing hosts — a recon step that feeds insert_asset.", 
         "purpose": "Subdomain brute-force",
         "when_to_use": "Scope expansion: find subdomains beyond DNS records.",
         "args_format": '"domain": "example.com", "wordlist": "/path/subs.txt"',
-        "description": "**gobuster_dns** — gobuster dns mode.",
+        "description": "Enumerate subdomains of a host with gobuster's DNS mode. Use when the scope is a domain and you need its subdomains before probing hosts — a recon step that feeds insert_asset.",
     },
     "katana_crawl": {
         "purpose": "JS-aware crawler — endpoints inside JS bundles",
@@ -517,7 +517,7 @@ TOOL_REGISTRY = {
         "args_format": '"url": "https://t.example/FUZZ", "wordlist": "/path/w.txt", "options": "-mc 200-499"',
         "description": (
             "**ffuf_fuzz** — ffuf wrapper; -of json output parses to a clean results table "
-            "automatically. NEVER read raw ffuf progress output."
+            "automatically. NEVER read raw ffuf progress output — it is noise that buries the real results."
         ),
     },
     "tool_inventory": {
@@ -549,14 +549,14 @@ TOOL_REGISTRY = {
             "tool results can't evict it. confirm a node and its dependent templates unlock."
         ),
     },
-    "record_fact": {"purpose": "write a fact that survives compaction", "when_to_use": "when an intent concludes — one fact per intent, not per curl", "args_format": '"summary": "one line", "evidence": "cmd + 1-2 output lines"'},
-    "insert_asset": {"purpose": "register an in-scope asset (idempotent ids)", "when_to_use": "on discovery of a new domain/ip/endpoint", "args_format": '"name": "sub.example.com", "atype": "subdomain"'},
-    "add_intent": {"purpose": "queue a verifiable result for dispatch", "when_to_use": "when the goal needs a next concrete outcome", "args_format": '"text": "exfil the token via the chain", "parent_fact": ""'},
-    "set_intent": {"purpose": "advance an intent: done|exhausted|blocked", "when_to_use": "on conclusion — exhausted=budget cut (continue later); done=do not retry", "args_format": '"iid": "in_...", "state": "done"'},
-    "rows_snapshot": {"purpose": "the computed state: facts, assets, intents, gaps", "when_to_use": "when re-orienting after compaction", "args_format": "{}"},
-    "traffic_search": {"purpose": "search recorded request/response exchanges", "when_to_use": "before re-curling a URL — the traffic index remembers", "args_format": '"host": "example.com", "body": "marker text"'},
-    "traffic_get": {"purpose": "one full exchange by id", "when_to_use": "after traffic_search names it", "args_format": '"id": 42'},
-    "retest_finding": {"purpose": "scoped retest of a stored finding", "when_to_use": "verifying a confirmed finding still reproduces", "args_format": '"finding_id": "fi_..."'},
+    "record_fact": {"description": 'Save one proven fact to the engagement record so it survives context compaction and feeds the final report. Call once when an intent concludes, with the command and the output lines that prove it — a fact without evidence cannot be cited later.', "purpose": "write a fact that survives compaction", "when_to_use": "when an intent concludes — one fact per intent, not per curl", "args_format": '"summary": "one line", "evidence": "cmd + 1-2 output lines"'},
+    "insert_asset": {"description": 'Register an in-scope asset (domain, IP, endpoint) in the asset table so every later tool, scope check and the report can see it. Call the moment you discover one — an unregistered asset is out of scope for the coverage ledger.', "purpose": "register an in-scope asset (idempotent ids)", "when_to_use": "on discovery of a new domain/ip/endpoint", "args_format": '"name": "sub.example.com", "atype": "subdomain"'},
+    "add_intent": {"description": 'Queue the next concrete, verifiable outcome of the goal so the coordinator can dispatch it to an agent. Use when the goal needs a follow-up step you will not do yourself — otherwise the work stops at the current finding.', "purpose": "queue a verifiable result for dispatch", "when_to_use": "when the goal needs a next concrete outcome", "args_format": '"text": "exfil the token via the chain", "parent_fact": ""'},
+    "set_intent": {"description": 'Close or park an intent: done (verified, do not retry), exhausted (budget cut, continue later) or blocked. Use on conclusion so the coordinator stops re-queuing it and the ledger reflects the truth.', "purpose": "advance an intent: done|exhausted|blocked", "when_to_use": "on conclusion — exhausted=budget cut (continue later); done=do not retry", "args_format": '"iid": "in_...", "state": "done"'},
+    "rows_snapshot": {"description": "Dump a compact snapshot of the engagement's table rows (assets, facts, intents) so you can re-orient. Use after a context compaction, before deciding the next step — it replaces the memory you just lost.", "purpose": "the computed state: facts, assets, intents, gaps", "when_to_use": "when re-orienting after compaction", "args_format": "{}"},
+    "traffic_search": {"description": 'Search recorded HTTP traffic by host, URL or body text. Use before re-sending a request — the traffic index remembers what already came back, which saves a request and shows the exact earlier exchange.', "purpose": "search recorded request/response exchanges", "when_to_use": "before re-curling a URL — the traffic index remembers", "args_format": '"host": "example.com", "body": "marker text"'},
+    "traffic_get": {"description": 'Fetch one recorded HTTP exchange in full by its traffic id. Use right after traffic_search names it, to read the exact request and response instead of re-curling the target.', "purpose": "one full exchange by id", "when_to_use": "after traffic_search names it", "args_format": '"id": 42'},
+    "retest_finding": {"description": "Re-run a confirmed finding's proof to verify it still reproduces. Use before citing an older finding in a report — a stale finding sent to a program costs credibility.", "purpose": "scoped retest of a stored finding", "when_to_use": "verifying a confirmed finding still reproduces", "args_format": '"finding_id": "fi_..."'},
     "chain_lookup": {
         "purpose": "Search the full technique catalog (ATT&CK + WSTG, 815 cleaned entries)",
         "when_to_use": "Deeper than the curated templates: look up a technique class, stage, or platform.",
@@ -567,54 +567,54 @@ TOOL_REGISTRY = {
             "chain_catalog_manifest.json). Curated hits come back with chain_suggest pointers."
         ),
     },
-    "memory_recall": {
+    "memory_recall": {"description": 'Recall what earlier engagements already learned about a host or surface (credentials, notes, blocked paths). Use before attacking a surface so you do not repeat work or trip a known lockout.', 
         "purpose": "The engagement memory — every credential, leak, foothold, confirmed exploit and admin surface observed, plus the condensed digest",
         "when_to_use": "Before attacking a surface — check what the engagement already knows about it.",
         "args_format": '"query": "vault.citadel.local", "limit": 8',
     },
-    "http_replay": {
+    "http_replay": {"description": "Replay or edit a recorded HTTP request through the governed client (scope, rate and auth rules apply). Use for every evidence request instead of raw curl — it keeps the proof inside the engagement's audit trail.", 
         "purpose": "THE request engine — payloads travel as DATA through 15 mutation ops and 12 codecs; compare mode = baseline vs exploit 3-gate diff in one call; credential swap; sweep",
         "when_to_use": "Every governed request — never raw curl for evidence work.",
         "args_format": '"url": "...", "method": "GET", "op": "set-query", "field": "q", "value": "payload", "codec": "url", "compare": true, "credential": "name"',
     },
-    "inject_probe": {
+    "inject_probe": {"description": 'Send governed injection probes for a vulnerability class to one input of a URL. Use on any input surface before hand-crafting payloads — it covers the standard probe set in one call and records the evidence.', 
         "purpose": "Injection facts, never an oracle — xss tag-survival batteries + sink contexts, ssti product-discriminators, sqli error fingerprints + boolean pairs vs a measured noise floor",
         "when_to_use": "Any input surface, before crafting payloads by hand.",
         "args_format": '"url": "...", "vuln_class": "sqli", "field": "q"',
     },
-    "web_session": {
+    "web_session": {"description": 'Manage captured web sessions: list accounts, switch identity or summarise what was captured. Use after capturing a second credential, so authenticated checks run as the right user.', 
         "purpose": "The cross-credential session model — the IDOR worklist (endpoint shapes reached by 2+ credentials, ID fields differing) + hidden params",
         "when_to_use": "After capturing any second credential; action=summary for the worklist.",
         "args_format": '"action": "summary"',
     },
-    "coverage_check": {
+    "coverage_check": {"description": 'Read or mark the coverage ledger (asset x vulnerability class): mark a cell tested with evidence, or list the untested cells that matter most. Use after every probe batch and before completing — the completion gate reads this ledger to judge whether the surface was actually worked.', 
         "purpose": "The coverage ledger (asset × vuln-class) — mark cells with evidence, list untested priority gaps; the completion gate READS this",
         "when_to_use": "After every probe batch and before complete.",
         "args_format": '"action": "mark", "asset": "url", "vuln_class": "sqli", "status": "tested_vulnerable", "evidence": "what you sent + what came back"',
     },
-    "dispatch_testers": {
+    "dispatch_testers": {"description": 'Send parallel tester agents against one complex surface (forms, APIs, many-parameter endpoints). Use when surface is too large to probe serially — the lanes split the parameters between them.', 
         "purpose": "Deploy the tester fleet — pattern-matched lanes with attack doctrines as fireteam subagents (parallel, max 5)",
         "when_to_use": "Complex surfaces (forms, APIs, multi-param endpoints).",
         "args_format": '"url": "...", "max_lanes": 4',
     },
-    "surface_expand": {
+    "surface_expand": {"description": "Derive new candidate endpoints and paths from a known URL. Use when the known surfaces are exhausted and the target keeps going — new names come from wordlists and the target's own naming.", 
         "purpose": "Enumerate sibling attack surfaces — portal nouns + derived paths, ranked by response",
         "when_to_use": "When known surfaces are exhausted.",
         "args_format": '"url": "...", "names": ["admin", "api"]',
     },
-    "mesh_status": {"purpose": "mesh roster", "args_format": "{}"},
-    "mesh_read": {"purpose": "peer state digest", "args_format": '"node": "1234"'},
-    "mesh_broadcast": {"purpose": "groupchat — share a find", "args_format": '"message": "..."'},
-    "mesh_dm": {"purpose": "DM one session", "args_format": '"node": "1234", "message": "..."'},
-    "mesh_ask": {"purpose": "ask a remote peer", "args_format": '"node","q"'},
-    "mesh_reply": {"purpose": "answer a MESH_ASK", "args_format": '"qid","answer"'},
-    "cheatsheet_note": {"purpose": "save a lesson for future runs", "args_format": '"note","tag"'},
-    "bypass_403": {
+    "mesh_status": {"description": 'List the other live sessions on the mesh with their state. Use before sharing or asking, so you talk to a peer that is actually online.', "purpose": "mesh roster", "args_format": "{}"},
+    "mesh_read": {"description": "Read one peer session's recent state digest. Use to see what another agent on this target already did before you duplicate it.", "purpose": "peer state digest", "args_format": '"node": "1234"'},
+    "mesh_broadcast": {"description": 'Post a find to every live session on the mesh. Use for something every agent on this target should know at once — a working credential, a lockout, a confirmed bug.', "purpose": "groupchat — share a find", "args_format": '"message": "..."'},
+    "mesh_dm": {"description": 'Send a direct message to one peer session. Use when a find matters to that agent only and would be noise to the group — a broadcast would bury it.', "purpose": "DM one session", "args_format": '"node": "1234", "message": "..."'},
+    "mesh_ask": {"description": 'Ask one peer session a question and wait for its answer. Use when another agent on this target holds knowledge you lack — its answer arrives as a reply.', "purpose": "ask a remote peer", "args_format": '"node","q"'},
+    "mesh_reply": {"description": "Answer a peer's question by its id. Use as soon as you know the answer, so the asking agent is not left waiting.", "purpose": "answer a MESH_ASK", "args_format": '"qid","answer"'},
+    "cheatsheet_note": {"description": 'Save a reusable technique or payload note with a tag to the engagement cheatsheet. Use when you worked out a trick a later step — or a later engagement — should reuse.', "purpose": "save a lesson for future runs", "args_format": '"note","tag"'},
+    "bypass_403": {"description": 'Try known 403-bypass techniques (headers, method and path variants) on a blocked path. Use on any 403 for a path that matters — a bypass turns a dead end into evidence.', 
         "purpose": "~24 known 403-bypass variants through http_request pacing — verdict table, confirm before recording",
         "when_to_use": "Any 403 on an interesting path.",
         "args_format": '"url": "..."',
     },
-    "code_harness": {
+    "code_harness": {"description": 'Run a Python or script snippet in the sandbox to build a proof-of-concept or parse a capture, checked against an expected substring. Use for any logic too long for a shell one-liner — the harness records the code with the result.', 
         "purpose": "Sandboxed code dev loop — write/run/verify cycles; VERDICT PASS output is finding evidence",
         "when_to_use": "Building proof-of-concept scripts or parsing captures.",
         "args_format": '"language": "python", "code": "...", "expect": "substring"',
@@ -781,7 +781,7 @@ def build_tool_catalog_prompt(phase: str = "informational") -> str:
 
     lines.append("")
     lines.append(
-        "Long-running tools MUST set background:true; collect via job_status/job_wait/job_output. "
+        "Long-running tools MUST set background:true so the agent keeps working while they run — a blocking tool stalls the whole hunt; collect via job_status/job_wait/job_output. "
         "Doctrine above."
     )
     lines.append("")

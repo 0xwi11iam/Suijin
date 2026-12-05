@@ -1444,19 +1444,23 @@ def _messages_from(session: str) -> list[dict]:
             out.append({"role": "assistant", "content": [{"type": "tool_use", "id": str(r.get("id") or ""),
                         "name": str(r.get("name") or "tool"), "input": r.get("args") or {}, "occurredAt": str(r.get("ts") or "")}]})
         elif kind == "tool.result":
-            out.append(
-                {
-                    "role": "assistant",
-                    "content": [
-                        {
-                            "type": "tool_result",
-                            "tool_use_id": str(r.get("id") or ""),
-                            "content": str(r.get("output") or "")[:TOOL_OUTPUT_CAP],
-                            "occurredAt": str(r.get("ts") or ""),
-                        }
-                    ],
-                }
-            )
+            # THE LAST RESULT FOR A CALL WINS (job system, 2026-12-05): a long command first
+            # records a placeholder, then its real output under the same call id. The rebuild
+            # shows the final one; an earlier record for the same id is replaced.
+            block = {"type": "tool_result", "tool_use_id": str(r.get("id") or ""),
+                     "content": str(r.get("output") or "")[:TOOL_OUTPUT_CAP],
+                     "occurredAt": str(r.get("ts") or "")}
+            replaced = False
+            for message in reversed(out):
+                for existing in message["content"]:
+                    if existing.get("type") == "tool_result" and existing.get("tool_use_id") == block["tool_use_id"]:
+                        existing.update(block)
+                        replaced = True
+                        break
+                if replaced:
+                    break
+            if not replaced:
+                out.append({"role": "assistant", "content": [block]})
     # BOUNDED ON PURPOSE (operator 2026-12-02: "kill massive memory use or any kind of massive
     # cache"). Eight sessions' transcripts at most; the oldest is evicted first. A cache that can
     # grow without a ceiling is how a long-running console eats a machine.

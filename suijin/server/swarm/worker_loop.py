@@ -21,11 +21,13 @@ import time
 
 SYSTEM_TEMPLATE = (
     "You are a worker agent on an authorized bug bounty engagement. "
-    "Your ONLY task is the intent below. Work it to completion using the "
+    "Your ONLY task is the intent below — one agent, one intent, so nothing outside it gets "
+    "touched. Work it to completion using the "
     "available tools — really run them, do not describe what you would run.\n\n"
     "{catalog}\n\n"
     "TARGETS ARE INEXHAUSTIBLE — the operator's standing doctrine:\n"
-    "- A target is NEVER fully tested. There is always another endpoint, "
+    "- A target is NEVER fully tested — which is why stopping early loses findings. There is "
+    "always another endpoint — one more surface keeps the hunt alive: "
     "parameter, auth role, HTTP method, header quirk, or edge case. "
     "\"The target is done\" is not an available answer — ever.\n"
     "- \"complete\" means THIS narrow intent is finished with real tool "
@@ -37,20 +39,24 @@ SYSTEM_TEMPLATE = (
     "param mining, role matrix), then work the list top-down. Enumeration "
     "is progress; judging the target \"done\" is not.\n\n"
     "Every reply must be ONE JSON object, and it MUST carry say — ONE short sentence "
-    "to the operator: what you are doing and why. The reasoning box is yours; say is "
-    "what the operator reads. Never silent, never an essay:\n"
+    "to the operator that names the surface and the reason: \"Probing the login endpoint "
+    "for role bypass\", not \"Checking things\". The reasoning box is yours; say is "
+    "what the operator reads before every tool call — a generic say leaves them guessing "
+    "what is running and why — never silent because a silent agent reads as dead, never an essay because the operator skims:\n"
     '  {{"action": "use_tool", "tool_name": "<name from the catalog>", '
     '"args": {{"...": "..."}}, "thought": "...", "say": "Probing the login endpoint for role bypass."}}\n'
     'or when THIS intent is fully worked (real tool evidence, intent-scope '
     'only — never "the target is done"):\n'
     '  {{"action": "complete", "reason": "...", "facts": [...], "say": "Mapped the edge; working the found hosts next."}}\n'
-    "Your FIRST reply, and only it, also names and homes this engagement:\n"
+    "Your FIRST reply, and only it, also names and homes this engagement — the name becomes its\n"
+    "folder and sidebar label:\n"
     '  ... "say": "...", "name": "<3-6 word title>", "home": "<target like example.com>"}}\n'
-    "Later replies must NOT repeat name/home.\n"
+    "Later replies must NOT repeat name/home — the first reply already set them, and a second\n"
+    "rename moves the folder.\n"
     "Escape EVERY double quote inside a value as \\\" — a bare quote breaks the object and "
     "your reply is rejected. Large tool payloads (over ~20 KB) go to a file first "
     "(write_file), then the call references the path — never inline them.\n"
-    "Prose-only replies are errors and will be rejected. Premature "
+    "Prose-only replies are errors and will be rejected — a reply the loop cannot parse is lost work. Premature "
     '"complete" replies are rejected and returned to you with the next '
     "untested surface named — fire the tool."
 )
@@ -94,7 +100,7 @@ def _hunt_policy() -> str:
         "genuinely done; do not invent caps\n"
         "- TARGETS ARE INEXHAUSTIBLE — never report a target fully tested; "
         "there is always another endpoint, parameter, role, or method. "
-        "\"complete\" is scoped to THIS intent's evidence only\n"
+        "\"complete\" is scoped to THIS intent's evidence only — so a narrow win is not the whole target\n"
         "- operator continuation orders (keep going / get back on) are "
         "standing orders — replying complete after one is forbidden; fire "
         "the next untested surface instead\n"
@@ -133,8 +139,10 @@ def _mode_doctrine() -> str:
         )
     elif mode == "vdp":
         blocks.append(
-            "MODE VDP: conservative and safety-first. Prefer non-destructive "
-            "verification (safe markers, no data destruction, no load); catalog "
+            "MODE VDP: conservative and safety-first — a degraded target ends the hunt for "
+            "every agent, so the work stays gentle. Prefer non-destructive "
+            "verification (safe markers, no data destruction, no load) — a dead target "
+            "ends the hunt for every agent; catalog "
             "valid findings including the smaller ones a program wants fixed; "
             "never chain anything that could degrade the service."
         )
@@ -291,7 +299,8 @@ REprompt_TOOL = (
     'JSON object only: {"action": "use_tool", "tool_name": "<name from the '
     'catalog>", "args": {...}, "say": "one short sentence for the operator"} '
     '— or {"action": "complete", "reason": "...", "say": "..."} '
-    "if the intent is genuinely finished. The say field is REQUIRED."
+    "if the intent is genuinely finished. The say field is REQUIRED — it is the one line the "
+    "operator reads before every tool call."
 )
 
 REprompt_TRUNCATED = (
@@ -305,6 +314,10 @@ REprompt_TRUNCATED = (
 
 #: a failure no retry can fix: the model id, the key or the account is wrong. Retrying it nine
 #: times behind the operator's back is how an engagement "thought" for nine minutes (2026-11-28).
+#: commands that outlive JOB_WAIT_S become background jobs instead of blocking the hunt
+AUTO_JOB_TOOLS = {"execute_terminal", "bash", "shell", "terminal", "run_command", "exec_command"}
+JOB_WAIT_S = 10
+
 _PERMANENT_FAILURE = re.compile(
     r"\b(?:400|401|403|404)\b"
     r"|unknown model|invalid api key|incorrect api key|unauthori[sz]ed|forbidden"
@@ -527,6 +540,10 @@ def _work_intent(
     tool_calls_made = 0      # real dispatches this intent (never-done gate)
     complete_rejections = 0  # premature completes rejected by the gate
     recent_results: list[str] = []  # fixation guard input
+    # THE JOB SYSTEM (operator 2026-12-05): a command that outlives JOB_WAIT_S keeps running in
+    # the background; the loop goes on working, the finished output is written to the SAME
+    # stdout box once, and the model is told from the backend that the job finished.
+    pending_jobs: dict[str, dict] = {}
     fixated: set[str] = set()       # already-corrected regions
     escalate = False  # tiered routing: CONFIRMED/long results → planner model on the next call
 
@@ -557,7 +574,33 @@ def _work_intent(
         return None
 
     _swarm_named: dict = {"done": False}
+    def _drain_jobs(block: bool = False) -> None:
+        """Record finished background jobs: their output lands in the same stdout box (a
+        placeholder result is replaced exactly once) and the model is told they finished."""
+        for job_id, meta in list(pending_jobs.items()):
+            from suijin.modules.tools.lib import job_registry
+
+            if block:
+                with contextlib.suppress(Exception):
+                    job_registry.wait(job_id, timeout=180)
+            job = job_registry.get(job_id) or {}
+            state = str(job.get("status") or "")
+            if state not in ("done", "failed"):
+                continue
+            pending_jobs.pop(job_id, None)
+            final = job.get("output") if state == "done" else f"Error: {job.get('error')}"
+            final_text = str(final if final is not None else "")
+            if on_event is not None:
+                with contextlib.suppress(Exception):
+                    on_event(meta["turn"], meta["tool"], final_text, meta["args"], thought=meta["thought"])
+            messages.append({"role": "user", "content": (
+                f"BACKGROUND JOB {job_id} ({meta['tool']}) finished with status {state}. "
+                f"Output:\n{final_text[:4000]}"
+            )})
+
     for turn in range(max_turns):
+        with contextlib.suppress(Exception):
+            _drain_jobs()
         # OPERATOR STOP (2026-11-15): the console's stop sets agents.status
         # = 'stopped' — honor it at every turn boundary. Process agents get
         # /cmd/**; in-process (inline) agents only see the db. Read through a
@@ -674,7 +717,7 @@ def _work_intent(
             )
             strike_limit = int(cfg.get("model_strike_limit") or 5)
             if parse_fails >= strike_limit:
-                return {"state": "blocked", "facts": facts, "note": f"model never emitted a JSON decision ({strike_limit} strikes)"}
+                return {"state": "blocked", "facts": facts, "note": f"model never emitted a JSON decision — a reply the loop cannot parse is lost work ({strike_limit} strikes)"}
             messages.append({"role": "assistant", "content": response})
             messages.append({"role": "user", "content": REprompt_TRUNCATED if truncated else REprompt_TOOL})
             continue
@@ -716,7 +759,7 @@ def _work_intent(
                 messages.append({"role": "assistant", "content": response})
                 messages.append({"role": "user", "content": (
                     "REJECTED — this intent has ZERO real tool calls behind "
-                    + "it. A target is never fully tested and you have not "
+                    + "it — stopping now loses the findings still on the table. A target is never fully tested — that is why the hunt continues — and you have not "
                     + "worked anything. Pick the next untested endpoint, "
                     + "parameter, or auth role in scope and FIRE A TOOL on "
                     + "it now. Reply with {\"action\": \"use_tool\", ...}"
@@ -732,7 +775,7 @@ def _work_intent(
                 messages.append({"role": "assistant", "content": response})
                 messages.append({"role": "user", "content": (
                     "REJECTED — a target is never fully tested (inexhaustible "
-                    "by nature: always another endpoint, parameter, role, or "
+                    "by nature — which is why the hunt keeps going: always another endpoint, parameter, role, or "
                     "method). If THIS intent is genuinely exhausted with "
                     "evidence above, the next untested surface is already in "
                     "your scope: enumerate it and FIRE A TOOL. Only a finding "
@@ -740,6 +783,8 @@ def _work_intent(
                     "stopping now — otherwise your next reply is a tool call."
                 )})
                 continue
+            with contextlib.suppress(Exception):
+                _drain_jobs(block=True)  # every background job's output is recorded before done
             return {"state": "done", "facts": facts,
                     "note": f"{reason[:140]} (accepted after {complete_rejections - 1} rejected completes — target NOT exhausted)"}
 
@@ -789,7 +834,7 @@ def _work_intent(
                 return {"state": "blocked", "facts": facts, "note": f"asked operator twice — treating as stuck: {str(decision.get('question') or '')[:120]}"}
             parse_fails += 1
             if parse_fails >= 3:
-                return {"state": "blocked", "facts": facts, "note": "decisions never carried a tool_name (3 strikes)"}
+                return {"state": "blocked", "facts": facts, "note": "decisions never carried a tool_name (3 strikes — without a tool_name there is nothing to run)"}
             messages.append({"role": "assistant", "content": response})
             messages.append({"role": "user", "content": REprompt_TOOL})
             continue
@@ -811,6 +856,7 @@ def _work_intent(
                     home=str(decision.get("home") or ""),
                 )
         # --- execute -----------------------------------------------------
+        job_pending = False
         try:
             from suijin.modules.tools.lib import dispatch
             from suijin.server.tools.lib.scope import scope
@@ -819,7 +865,29 @@ def _work_intent(
             # guard and the action cache are process-wide ledgers; without a scope
             # this agent's blocked calls and cached results reached the other agents.
             with scope(_scope_name):
-                result = dispatch.route_tool(tool_name, tool_args, config={})
+                if tool_name in AUTO_JOB_TOOLS:
+                    from suijin.modules.tools.lib import job_registry
+
+                    job_id = job_registry.spawn(tool_name, tool_args, lambda n, a, config=None: dispatch.route_tool(n, a, config={}))
+                    with contextlib.suppress(Exception):
+                        job_registry.wait(job_id, timeout=JOB_WAIT_S)
+                    job = job_registry.get(job_id) or {}
+                    state = str(job.get("status") or "")
+                    if state == "done":
+                        result = job.get("output")
+                    elif state == "failed":
+                        result = f"Error: {job.get('error')}"
+                    else:
+                        # still running: hand it to the background and keep working. The journal
+                        # gets NO placeholder (operator 2026-12-05: "no job stuff needs to show
+                        # in frontend") — the stdout box waits, then fills once with the output.
+                        pending_jobs[job_id] = {"turn": turn, "tool": tool_name, "args": tool_args,
+                                                "thought": str(decision.get("thought") or "")}
+                        job_pending = True
+                        result = (f"[JOB {job_id}] still running after {JOB_WAIT_S}s — it keeps "
+                                  "running in the background; its output arrives in a later turn.")
+                else:
+                    result = dispatch.route_tool(tool_name, tool_args, config={})
             # TWO VIEWS OF ONE RESULT (operator 2026-11-30, "no truncation or hidden"):
             # the journal keeps the WHOLE output (the UI box scrolls), the model's
             # conversation gets the bounded view — context economy is why the cap exists,
@@ -854,10 +922,13 @@ def _work_intent(
                     f"/engagement/{intent.get('engagement', '?')}/work",
                     {"agent": identity, "tool": tool_name, "turn": turn, "ts": time.time()},
                 )
-        if on_event is not None:
+        if on_event is not None and not job_pending:
             with contextlib.suppress(Exception):
                 on_event(turn, tool_name, result_str, tool_args,
                          thought=str(decision.get("thought") or decision.get("reasoning") or ""))
 
+    with contextlib.suppress(Exception):
+        _drain_jobs(block=True)  # no job's output is lost when the intent ends
     # hit the turn cap — exhausted (budget cut, not done)
     return {"state": "exhausted", "facts": facts, "note": f"hit {max_turns} turn cap"}
+
