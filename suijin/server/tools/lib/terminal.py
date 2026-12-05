@@ -390,8 +390,9 @@ def execute_terminal(cmd, timeout=30, cwd=None):
             pass
         for _note in _heal_notes:
             out = _note + "\n" + out
-        if _tmp_warn:
-            out = _tmp_warn + out
+        # NO STICK-ONS (operator 2026-12-03: "stdout: whatever it showed, nothing we stick on").
+        # The /tmp warning was prepended to command output — modification the operator circled
+        # as clutter. It stays out of results entirely.
         return truncate(out)
     except Exception as e:
         return f"Execution Fault: {str(e)}"

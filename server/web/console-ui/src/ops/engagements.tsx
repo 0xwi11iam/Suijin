@@ -371,7 +371,7 @@ export function EngagementDetailPanel({ id, embedded }: { id: string; embedded?:
                       .finally(() => { setActionPending(false); void queryClient.invalidateQueries({ queryKey: ["ops", "engagement", detail.id] }); });
                   }}>{verb === "pause" ? "Pause agents" : "Resume"}</Button>
               ))}
-              <a className="inline-flex h-8 items-center gap-1.5 rounded-md border px-3 text-xs font-medium hover:bg-muted" href={`/watch/${encodeURIComponent(detail.id)}`} target="_blank" rel="noreferrer" title="Live screen recording of this engagement">Watch <span className="text-destructive">&#9679;</span></a>
+              <a className="inline-flex h-8 items-center gap-1.5 rounded-md border px-3 text-xs font-medium hover:bg-muted" href={`/chats/${encodeURIComponent(detail.id)}`} title="Open this engagement in the console">Open <span className="text-destructive">&#9679;</span></a>
               {actionError && <span className="text-xs text-destructive">{actionError}</span>}
             </div>
           )}
