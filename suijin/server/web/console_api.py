@@ -833,15 +833,23 @@ def _hunt_identity(session: str, mission: str, generator=None) -> tuple[bool, st
     meta = _session_engagement_meta(session)
     mode = str(meta.get("mode") or "vdp").lower()
     tag = _MODE_TAGS.get(mode, "VDP")
+    # TELL THE MODEL WHAT THE NAME IS FOR (operator 2026-12-05: "the tool call to make a
+    # folder or program name needs to tell them what it's for"). The program becomes the
+    # folder and the name the operator sees; the home is where the hunt files. One clear
+    # instruction, the answer taken as given — no enforcement gate beyond an empty name.
     messages = [{
         "role": "user",
         "content": (
-            "Name this hunt. Reply with ONE JSON object and nothing else:\n"
-            '{"program": "<Program>", "home": "<program-or-host>"}\n'
-            "Rules: program is the name of the company, product or host the mission is about, "
-            "spelled exactly as that company spells it (PostHog, GitHub, Immutable, google.com). "
-            "home is the same program as a lowercase word or host, used to file the hunt. "
-            "If the mission names no program, use the host it targets.\n"
+            "You are naming a security engagement before it starts. Your answer becomes the "
+            "engagement's FOLDER and its display name in the operator's sidebar, so spell it "
+            "properly. Reply with ONE JSON object and nothing else:\n"
+            '{"program": "<Program>", "home": "<host-or-slug>"}\n'
+            "- program: the name of the company or product the mission targets, written the way "
+            "that company writes its own name (PostHog, Google, Immutable, HackerOne). This is a "
+            "proper name with its real capitalisation — never a domain, never all lowercase.\n"
+            "- home: the host or lowercase word the engagement folder lives under "
+            "(posthog.com, google.com, immutable).\n"
+            "If the mission names no company, use the host it targets.\n"
             f"MISSION: {mission[:1500]}"
         ),
     }]
@@ -869,17 +877,17 @@ def _hunt_identity(session: str, mission: str, generator=None) -> tuple[bool, st
                 program = " ".join(str(data.get("program") or "").split())[:60]
                 home = str(data.get("home") or "").strip()
         home = re.sub(r"^(?:https?://)?(?:www\.)", "", home, flags=re.I).strip("/ ").lower()[:60]
-        if len(program) >= 2 and re.fullmatch(r"[a-z0-9][a-z0-9.-]{0,59}", home):
+        if len(program) >= 2:
+            # THE FOLDER IS THE PROGRAM AS THE MODEL SPELLED IT (operator 2026-12-05: "PostHog
+            # is PostHog"). The host stays on the record for scope.
             meta["name"] = f"{program} {tag} #{_next_hunt_number(program, mode)}"
-            # THE FOLDER IS THE PROGRAM, SPELLED ITS WAY (operator 2026-12-05: "not google.com
-            # or posthog.com but PostHog and Google"). The host stays on the record for scope.
             meta["target"] = program
             meta["targetLabel"] = program
-            meta["host"] = home
+            meta["host"] = home or program.lower()
             meta["name_source"] = "model"
             (_eng_dir(session) / "engagement.json").write_text(json.dumps(meta, indent=2))
             return True, ""
-        last = "reply did not name a program"
+        last = "the reply named no program"
     return False, last
 
 
@@ -1420,21 +1428,21 @@ def _messages_from(session: str) -> list[dict]:
     for r in _ev_records(session):
         kind = r.get("kind")
         if kind == "assistant.message" and str(r.get("phase") or "") == "thought":
-            out.append({"role": "assistant", "content": [{"type": "reasoning", "text": str(r.get("content") or "")}]})
+            out.append({"role": "assistant", "content": [{"type": "reasoning", "text": str(r.get("content") or ""), "occurredAt": str(r.get("ts") or "")}]})
         elif kind == "assistant.message" and str(r.get("phase") or "") == "error":
             continue  # the error travels as the error event (the red box) — plain-copying it here printed every failure twice (2026-11-30)
         elif kind == "assistant.message" and str(r.get("phase") or "") in ("say", "step"):
             continue  # THE SAY travels as the say event (spoken once). Copied here as plain text
             # too, every say-line rendered twice ("double vision", operator 2026-11-30).
         elif kind == "assistant.message":
-            out.append({"role": "assistant", "content": [{"type": "text", "text": str(r.get("content") or "")}]})
+            out.append({"role": "assistant", "content": [{"type": "text", "text": str(r.get("content") or ""), "occurredAt": str(r.get("ts") or "")}]})
         elif kind == "assistant.reasoning":
-            out.append({"role": "assistant", "content": [{"type": "reasoning", "text": str(r.get("content") or "")}]})
+            out.append({"role": "assistant", "content": [{"type": "reasoning", "text": str(r.get("content") or ""), "occurredAt": str(r.get("ts") or "")}]})
         elif kind == "user.message":
             out.append({"role": "user", "content": [{"type": "text", "text": str(r.get("content") or "")}]})
         elif kind == "tool.call":
             out.append({"role": "assistant", "content": [{"type": "tool_use", "id": str(r.get("id") or ""),
-                        "name": str(r.get("name") or "tool"), "input": r.get("args") or {}}]})
+                        "name": str(r.get("name") or "tool"), "input": r.get("args") or {}, "occurredAt": str(r.get("ts") or "")}]})
         elif kind == "tool.result":
             out.append(
                 {
@@ -1444,6 +1452,7 @@ def _messages_from(session: str) -> list[dict]:
                             "type": "tool_result",
                             "tool_use_id": str(r.get("id") or ""),
                             "content": str(r.get("output") or "")[:TOOL_OUTPUT_CAP],
+                            "occurredAt": str(r.get("ts") or ""),
                         }
                     ],
                 }

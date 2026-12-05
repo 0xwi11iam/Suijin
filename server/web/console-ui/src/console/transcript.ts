@@ -68,6 +68,13 @@ function createTurn(id: string, text: string, sequence: number): ReducedTurn {
   };
 }
 
+/** Nothing in it: undefined, null, "" or an object/array with no keys. */
+function isEmptyPayload(value: unknown): boolean {
+  if (value === undefined || value === null || value === "") return true;
+  if (typeof value === "object") return Object.keys(value as object).length === 0;
+  return false;
+}
+
 function appendTextSegment(turn: ReducedTurn, type: "assistant" | "reasoning" | "say", text: string, forceNew = false, at?: string) {
   if (!text) return;
   const segments = turn.segments ??= [];
@@ -475,18 +482,23 @@ export function reduceConversation(snapshot: ConsoleSessionSnapshot): ReducedTur
     }
     for (const block of message.content) {
       if (message.role === "assistant" && block.type === "text") {
-        appendTextSegment(ensureTurn(index), "assistant", block.text);
+        appendTextSegment(ensureTurn(index), "assistant", block.text, false, (block as { occurredAt?: string }).occurredAt);
       } else if (message.role === "assistant" && block.type === "reasoning") {
         // A finished thought (chat mode) sits ahead of the reply it produced.
         const turn = ensureTurn(index);
         turn.reasoningText += block.text;
-        appendTextSegment(turn, "reasoning", block.text);
+        appendTextSegment(turn, "reasoning", block.text, false, (block as { occurredAt?: string }).occurredAt);
       } else if (block.type === "tool_use") {
         const turn = ensureTurn(index);
+        {
+          const tail = (turn.segments ?? []).at(-1);
+          const at = (block as { occurredAt?: string }).occurredAt;
+          if (tail?.type === "reasoning" && !tail.endedAt && at) tail.endedAt = at;
+        }
         const tool = turn.toolCalls.find((candidate) => candidate.id === block.id);
         if (tool) {
           tool.name = block.name;
-          tool.arguments = block.input;
+          if (!isEmptyPayload(block.input) || isEmptyPayload(tool.arguments)) tool.arguments = block.input;
         } else {
           turn.toolCalls.push({
             id: block.id,
@@ -500,7 +512,10 @@ export function reduceConversation(snapshot: ConsoleSessionSnapshot): ReducedTur
         const result = block.is_error ? { content: block.content, is_error: true } : block.content;
         const tool = findTool(turns, block.tool_use_id);
         if (tool) {
-          tool.result = result;
+          // IT WAS WHAT IT WAS (operator 2026-12-05): a finished stdout panel never rewrites
+          // itself on a later poll — the journal copy and the event copy of one result could
+          // differ, and the panel flipped between them. The first result wins.
+          if (tool.result === undefined || tool.result === "" || tool.isRunning) tool.result = result;
           tool.isRunning = false;
         } else {
           ensureTurn(index).toolCalls.push({
@@ -602,8 +617,11 @@ export function reduceConversation(snapshot: ConsoleSessionSnapshot): ReducedTur
         const existing = matchedTools.get(tool);
         if (existing) {
           existing.name = tool.name;
-          existing.arguments = tool.arguments;
-          if (tool.result !== undefined) existing.result = tool.result;
+          // THE CALL IS EXACTLY WHAT IT SENT (operator 2026-12-05): an event copy with empty
+          // args used to overwrite the real ones and the box showed `{}`. A non-empty payload is
+          // never replaced by an empty one, from either side; a finished result never rewrites.
+          if (!isEmptyPayload(tool.arguments) || isEmptyPayload(existing.arguments)) existing.arguments = tool.arguments;
+          if (tool.result !== undefined && (isEmptyPayload(existing.result) || existing.isRunning)) existing.result = tool.result;
           existing.isRunning = existing.result === undefined && tool.isRunning;
         } else {
           turn.toolCalls.push(tool);

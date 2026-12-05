@@ -50,7 +50,7 @@ def test_the_model_spelling_is_kept_and_the_syntax_is_ours(workspace):
     assert ok, why
     meta = console_api._session_engagement_meta(slug)
     assert meta["name"] == "PostHog BBP #1"
-    assert meta["target"] == "PostHog"  # the folder is the program, spelled its way
+    assert meta["target"] == "PostHog"  # the folder is the program, as the model spelled it
     assert meta["host"] == "posthog"
     assert meta["targetLabel"] == "PostHog"
 
@@ -77,5 +77,6 @@ def test_a_reply_without_a_program_refuses_to_start(workspace):
 
     ok, why = console_api._hunt_identity(slug, "hunt something", generator=vague)
     assert not ok and "program" in why
-    assert calls["n"] == 2  # exactly two attempts, then stop
+    assert calls["n"] == 2  # two attempts, then the hunt does not start
     assert console_api._session_engagement_meta(slug)["name"] == "placeholder"
+

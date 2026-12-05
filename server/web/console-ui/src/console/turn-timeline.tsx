@@ -60,7 +60,7 @@ export const TurnTimeline = memo(function TurnTimeline({ turn, streaming, paused
       const segmentKey = segment.type === "tools" ? `tools-${segment.toolIds.join(",")}` : String(index);
       if (segment.type === "say") return <div key={segmentKey} data-say-line className="text-sm leading-6 text-foreground/90 [&_p]:whitespace-pre-wrap"><Markdown text={segment.text} /></div>;
       if (segment.type === "assistant") return <AssistantText key={segmentKey} turnId={turn.id} text={segment.text} live={streaming && index === segments.length - 1} />;
-      if (segment.type === "reasoning") return <ReasoningText key={segmentKey} turnId={turn.id} text={segment.text} live={streaming && index === segments.length - 1} startedAt={segment.startedAt ?? turn.startedAt} endedAt={segment.endedAt} />;
+      if (segment.type === "reasoning") return <ReasoningText key={segmentKey} turnId={turn.id} text={segment.text} live={streaming && index === segments.length - 1} startedAt={segment.startedAt} endedAt={segment.endedAt} />;
       const calls = segment.toolIds.flatMap(id => { const call = callsById.get(id); return call ? [call] : []; });
       return <Fragment key={segmentKey}>
         <ToolActivity calls={calls} showLatest={index === latestToolIndex} working={turn.isWorking && index === latestToolIndex} />
