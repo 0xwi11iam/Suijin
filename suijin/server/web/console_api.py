@@ -163,7 +163,9 @@ def _short_title(text: str, cap: int = TITLE_CAP) -> str:
 
 
 def _now_iso() -> str:
-    return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+    import time as _time
+
+    return _time.strftime("%Y-%m-%dT%H:%M:%S", _time.gmtime()) + f".{int((_time.time() % 1) * 1000):03d}Z"
 
 
 

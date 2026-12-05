@@ -86,7 +86,7 @@ class EventLog:
             rec = {
                 "v": EVENT_VERSION,
                 "seq": self._seq,
-                "ts": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+                "ts": time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime()) + f".{int((time.time() % 1) * 1000):03d}Z",
                 "kind": kind,
             }
             rec.update({k: v for k, v in fields.items() if v is not None})
