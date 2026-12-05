@@ -210,9 +210,11 @@ export function ToolActivity({ calls, reasoning, working = false, startedAt, end
       // in the box below it — each its own piece so you can tell them apart. No labels, no
       // command echo, no truncation.
       return <div key={call.id} className="space-y-2 py-1" data-tool-body>
-        {input && <div className="overflow-hidden rounded-lg border border-border bg-muted/30 text-xs">
-          <JsonView key={`${call.id}-call`} text={String(input)} maxHeight={720} />
-        </div>}
+        {/* THE CALL, EXACTLY WHAT WAS SENT (operator 2026-12-05): the full arguments object,
+            pretty-printed, no cap — presentToolCall's processed view drops fields. */}
+        <div className="overflow-hidden rounded-lg border border-border bg-muted/30 text-xs">
+          <JsonView key={`${call.id}-call`} text={Object.keys(call.arguments ?? {}).length ? JSON.stringify(call.arguments, null, 2) : "{}"} maxHeight={0} />
+        </div>
         <div className="overflow-hidden rounded-lg border border-border bg-black/40">
           <pre className="whitespace-pre-wrap break-words px-3 py-2 text-[12.5px] leading-5 text-foreground" style={{ fontFamily: "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" }}>
             {call.isRunning && !output ? "…" : output}
