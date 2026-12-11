@@ -4,7 +4,7 @@ import { Link } from "react-router-dom";
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { CalendarClock, Check, Clock3, Plus, RefreshCw } from "lucide-react";
-import type { SecurityWorkflow } from "@0/engine/shared";
+import type { SecurityWorkflow } from "@/engine/shared";
 import { useBackendApi } from "@/api";
 import { Switch } from "@/components/ui/switch";
 import { Button } from "@/components/ui/button";

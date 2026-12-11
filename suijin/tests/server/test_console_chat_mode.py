@@ -170,7 +170,9 @@ def test_a_chat_session_never_spawns_a_hunt_even_when_asked(isolated_console):
 
 def test_sessions_without_a_kind_are_engagements(isolated_console):
     created = console_api.sessions_create({"title": "recon example.com"})["session"]
-    assert created["kind"] == "engagement" and created["targetKey"]
+    # kind defaults to engagement; NO AUTO-HOMING — it is born in General even when the
+    # title names a host. The agent's naming files it later.
+    assert created["kind"] == "engagement" and created["targetKey"] == ""
     meta = json.loads((isolated_console.ws / "engagements" / created["id"] / "engagement.json").read_text())
     assert meta["kind"] == "engagement"
 
@@ -188,14 +190,15 @@ def test_a_run_that_is_not_about_a_target_files_under_general_and_stays_listed(i
     chat = console_api.sessions_create({"title": "what can you do?", "kind": "chat"})["session"]
     # an engagement with no program files under General (the key spells it out now)
     assert off_target["targetKey"] in ("", "general") and off_target["kind"] == "engagement"
-    assert on_target["targetKey"] == "example.com"
+    # NO AUTO-HOMING (operator 2026-12-06): even a target-sounding title stays General until
+    # the AGENT names and homes it — the slug invents no folder.
+    assert on_target["targetKey"] == ""
     assert chat["targetKey"] == ""
     listed = {s["id"]: s for s in console_api.sessions_list()["sessions"]}
     assert set(listed) >= {off_target["id"], on_target["id"], chat["id"]}, sorted(listed)
-    # a no-target run and a chat share the one General group; the targeted one has a folder of its own
+    # all three share the one General group
     groups = {sid: s["targetKey"] or "general" for sid, s in listed.items()}
-    assert groups[off_target["id"]] == "general" and groups[chat["id"]] == "general"
-    assert groups[on_target["id"]] == "example.com"
+    assert groups[off_target["id"]] == groups[on_target["id"]] == groups[chat["id"]] == "general"
 
 
 def test_a_legacy_folder_without_a_target_keeps_the_old_listing_rule(isolated_console):
@@ -341,11 +344,14 @@ def test_a_message_sent_while_the_turn_works_is_read_before_the_next_step(isolat
 
 def test_a_model_failure_is_shown_to_the_operator_and_the_session_goes_idle(isolated_console, monkeypatch):
     slug = _chat()
-    _script(monkeypatch, ["Error: 429 rate limited"])
+    # A HARD config error ends the turn (no auto-homing of failures: transport-class
+    # errors retry per the operator cadence — covered by the retry tests — but an
+    # invalid key can never succeed by retrying, so it reports and goes idle).
+    _script(monkeypatch, ["Error: Invalid Z.ai API Key"])
     console_api.session_message(slug, {"text": "hi"})
     _settle(slug)
     events = console_api.session_events(slug, after=0)["events"]
-    assert events[-1]["type"] == "error" and "429" in events[-1]["message"]
+    assert events[-1]["type"] == "error" and "Key" in events[-1]["message"]
     assert console_api._desk_session(slug)["status"] == "idle"
 
 
@@ -367,10 +373,13 @@ def test_a_deleted_name_can_be_used_again(isolated_console, monkeypatch):
     console_api.session_close(first)
     assert first in console_api._deleted_sessions
 
-    # the delete's own request storm: a create inside the window is refused, and nothing half-dead is made
-    refused = console_api.sessions_create({"title": "hello again", "kind": "chat"})
-    assert getattr(refused, "status_code", None) == 409  # as an HTTP route this is the 409 the console shows
-    assert not console_api._eng_dir(first).exists()
+    # DELETED IS DELETED (operator 2026-12-05): no 409, no reopening — the resubmission gets
+    # a fresh session with a clean journal under the same name.
+    again = console_api.sessions_create({"title": "hello again", "kind": "chat"})["session"]
+    assert again["id"] == first  # the slug is free again; the fresh session owns it
+    meta = console_api._session_engagement_meta(again)
+    assert meta.get("name", "hello again") == "hello again"  # placeholder until the AI names it
+    assert console_api._eng_dir(first).exists()  # recreated: same name, clean journal
 
     # once the storm has passed, the same name is a normal new chat
     monkeypatch.setattr(console_api, "_deleted_at", {first: time.time() - 60})
@@ -419,7 +428,7 @@ def test_doctor_summarises_the_health_check(isolated_console):
     assert result["verified"] == ["Provider One"] and result["failing"] == ["Provider Two"]
     assert [p["provider"] for p in result["providers"]] == ["Provider One", "Provider Two"]  # only the ones with a key
     assert result["coordinator_running"] is False
-    assert result["summary"] == "1 verified, 1 failing, 0 saved but untested; coordinator not running"
+    assert result["summary"] == "1 verified, 1 failing, 0 saved; coordinator not running"
 
 
 def test_any_other_tool_goes_through_the_dispatch_door(isolated_console, monkeypatch):

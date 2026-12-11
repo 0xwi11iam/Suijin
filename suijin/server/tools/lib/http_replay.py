@@ -32,6 +32,16 @@ import requests
 
 # ── state ────────────────────────────────────────────────────────────
 _BUDGET = {"remaining": 5000}  # module-level: survives across calls
+_BUDGET_LOCK = threading.Lock()  # check-then-decrement must be atomic — swarm agents share this
+
+
+def _budget_spend() -> bool:
+    """Atomically spend one request from the session budget. False when exhausted."""
+    with _BUDGET_LOCK:
+        if _BUDGET["remaining"] <= 0:
+            return False
+        _BUDGET["remaining"] -= 1
+        return True
 _LIMITER = {"rps": 5.0, "lock": threading.Lock()}
 _LAST_SEND = {"t": 0.0, "lock": threading.Lock()}
 _TRAFFIC_LOCK = threading.Lock()
@@ -363,9 +373,8 @@ def _curl_of(req: dict) -> str:
 
 
 def _send(req: dict, timeout: int = 30, follow_redirects: bool = False) -> dict:
-    if _BUDGET["remaining"] <= 0:
+    if not _budget_spend():
         return {"error": "session request budget exhausted (5000) — anti-self-DoS backstop"}
-    _BUDGET["remaining"] -= 1
     headers = dict(req.get("headers") or {})
     if req.get("cookies"):
         headers["Cookie"] = req["cookies"]
@@ -573,16 +582,28 @@ def http_replay(
         return f"Error: http_replay failed: {e}"
 
 
-def http_replay_raw(host: str = "", port: int = 443, tls: bool = True, data: str = "", timeout: int = 15) -> str:
+def http_replay_raw(
+    host: str = "", port: int = 443, tls: bool = True, data: str = "", timeout: int = 15,
+    allow_internal: bool = False,
+) -> str:
     """Raw TCP/TLS send — smuggling, desync, duplicate headers, Host
     overrides. Bytes go on the wire VERBATIM; the response returns raw."""
     import socket
     import ssl
 
     try:
-        if _BUDGET["remaining"] <= 0:
+        # SCOPE GATE (field 2026-12-06, review): the governed send refuses
+        # private/loopback targets without the explicit allow_internal
+        # opt-in — the raw socket connected ANYWHERE, so an agent could
+        # raw-write to cloud metadata or internal services and walk around
+        # exactly that gate. Same rule, same door: allow_internal=true is
+        # the deliberate opt-in, identical to the governed send's.
+        if not allow_internal:
+            refused = _scope_guard(f"{'https' if tls else 'http'}://{str(host)}:{int(port)}/", None)
+            if refused:
+                return f"Error: {refused}"
+        if not _budget_spend():
             return "Error: session request budget exhausted"
-        _BUDGET["remaining"] -= 1
         raw = str(data).encode("latin-1", "replace")
         sock = socket.create_connection((str(host), int(port)), timeout=timeout)
         if tls:

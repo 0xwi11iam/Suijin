@@ -3,7 +3,7 @@ import { chatHostScopeKey } from "./chat-host";
 import { remapSessionDrafts } from "./session-recovery";
 import { useEffect, useState, useMemo, useRef } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import type { ConsoleCreateSessionInput, ConsoleMessageInput, ConsoleSavedSession, ConsoleSessionSnapshot, DesktopConsoleEvent, DesktopConsoleSession } from "@0/engine/shared";
+import type { ConsoleCreateSessionInput, ConsoleMessageInput, ConsoleSavedSession, ConsoleSessionSnapshot, DesktopConsoleEvent, DesktopConsoleSession } from "@/engine/shared";
 import { useBackendApi } from "@/api";
 import { useTeamAccess } from "@/components/team-access";
 import type { ModelsResponse } from "@/components/console-control/contracts";
@@ -29,6 +29,8 @@ export interface ConsoleWorkspace {
   saved: ConsoleSavedSession[];
   loading: boolean;
   error: string | undefined;
+  /** True when the route session answered 404 — deleted while open, or a dead URL. */
+  snapshotGone: boolean;
   connectionRecovery?: ConnectionRecovery;
   modelSourceRecovery?: { healthy: boolean; checking: boolean };
   reconnectModelSource?(): Promise<boolean>;
@@ -116,6 +118,9 @@ export function useConsoleWorkspace(sessionId: string | undefined, workerId: str
     enabled: false, staleTime: 1000, gcTime: SNAPSHOT_CACHE_MS,
   });
   const [error, setError] = useState<{ sessionId?: string; message: string; source: "poll" | "action" } | null>(null);
+  // The route session answered 404: deleted while open, or a dead URL. The console reads
+  // this and returns the operator to the hero instead of showing a ghost shell.
+  const [snapshotGone, setSnapshotGone] = useState(false);
   const [queuedShortcut, setQueuedShortcut] = useState<{ sessionId: string; id: string } | null>(null);
   const queuedDispatches = useRef(new Set<string>());
   const [queuedSendingId, setQueuedSendingId] = useState<string | null>(null);
@@ -201,6 +206,13 @@ export function useConsoleWorkspace(sessionId: string | undefined, workerId: str
           if (!current || needsSnapshot || Date.now() - lastSnapshot > SNAPSHOT_RESYNC_MS) {
             // fetchQuery also joins a history hover/focus prefetch already in flight.
             current = await queryClient.fetchQuery({ queryKey: snapshotKey, queryFn: ({ signal: querySignal }) => getConsoleSnapshot(sessionId, querySignal), staleTime: current ? 0 : 1000, gcTime: SNAPSHOT_CACHE_MS });
+            // CLEAR THE INVALIDATION (field 2026-12-06, the flashing/lag): invalidateQueries
+            // with refetchType:"none" marks the snapshot stale forever — fetchQuery does not
+            // reset isInvalidated, so needsSnapshot stayed true every cycle and the loop
+            // fetched the FULL snapshot every second instead of deltas; each delivery
+            // rebuilt the panel and the operator's transcript flashed and lagged.
+            const staleQuery = queryClient.getQueryCache().find({ queryKey: snapshotKey });
+            staleQuery?.setState({ isInvalidated: false });
             needsSnapshot = false;
             lastSnapshot = Date.now();
           } else {
@@ -212,9 +224,16 @@ export function useConsoleWorkspace(sessionId: string | undefined, workerId: str
           if (signal.aborted) break;
           queryClient.setQueryData(snapshotKey, current);
           setError((previous) => previous?.source === "poll" && previous.sessionId === sessionId ? null : previous);
+          setSnapshotGone(false);
         } catch (cause) {
           if (signal.aborted) break;
-          setError({ sessionId, source: "poll", message: cause instanceof Error ? cause.message : String(cause) });
+          const message = cause instanceof Error ? cause.message : String(cause);
+          setError({ sessionId, source: "poll", message });
+          // A GONE SESSION IS DEFINITIVE (operator 2026-12-06): the snapshot answering 404
+          // for this route id means the chat was deleted — expose it (the console returns
+          // the operator to the hero) instead of polling a ghost forever. Transient poll
+          // errors never match and never count.
+          if (/404|unknown session/i.test(message)) setSnapshotGone(true);
           needsSnapshot = true;
         }
         const { promise, resolve } = Promise.withResolvers<void>();
@@ -297,6 +316,7 @@ export function useConsoleWorkspace(sessionId: string | undefined, workerId: str
     snapshot, sessionsLoaded: sessionsQuery.isSuccess, savedLoaded: savedQuery.isSuccess, sessions: sessionsQuery.data ?? [], saved: savedQuery.data ?? [],
     loading: Boolean(sessionId && !snapshot && !(error && (!error.sessionId || error.sessionId === sessionId))),
     error: error && (error.source === "action" || !error.sessionId || error.sessionId === sessionId) ? error.message : (sessionsQuery.error ?? savedQuery.error)?.message,
+    snapshotGone: Boolean(sessionId) && snapshotGone,
     modelSourceRecovery: relayFailure ? { healthy: relayRecovered.includes(relayFailure) || relayCheck.data === true, checking: relayReconnecting || relayCheck.isFetching } : undefined,
     reconnectModelSource,
     connectionRecovery: providerFailure ? { providerId: providerFailure.providerId, healthy, checking: connectionCheck.isFetching } : undefined,

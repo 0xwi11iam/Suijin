@@ -333,63 +333,12 @@ class TestStripFitLadder:
             cu.UI_STATE["librarian"] = 0
 
 
-class TestSupervisorTrust:
-    """Field verdict: 'the supervisor likes to bullshit and confuse the
-    agent.' The deep LLM pass reads ten thought-lines and invents
-    problems; injecting that as gospel derailed healthy runs."""
-
-    def test_healthy_run_is_left_alone(self):
-        from suijin.modules.agent.lib.supervisor import deep_analysis_corroborated
-
-        healthy = [
-            {"tool_name": t, "success": True} for t in ("http_request", "nmap_scan", "read_file", "check_knowledge")
-        ]
-        assert deep_analysis_corroborated(healthy) is False
-
-    def test_failures_corroborate(self):
-        from suijin.modules.agent.lib.supervisor import deep_analysis_corroborated
-
-        rough = [{"tool_name": "http_request", "success": False}, {"tool_name": "sqlmap", "success": False}] + [
-            {"tool_name": "http_request", "success": True}
-        ]
-        assert deep_analysis_corroborated(rough) is True
-
-    def test_rut_and_fresh_findings_corroborate(self):
-        from suijin.modules.agent.lib.supervisor import deep_analysis_corroborated
-
-        rut = [{"tool_name": "ffuf", "success": True}] * 3
-        assert deep_analysis_corroborated(rut) is True
-        fresh = [
-            {"tool_name": "record_finding", "success": True},
-            {"tool_name": "http_request", "success": True},
-        ]
-        assert deep_analysis_corroborated(fresh) is True  # chaining hints welcome here
-
-    def test_deep_injection_is_advisory_not_gospel(self):
-        import inspect
-
-        from suijin.modules.agent.lib import agent_graph
-
-        src = inspect.getsource(agent_graph)
-        assert "assessor" in src or "System One" in src, "the System One supervisor must be wired"
-        assert "coach_turn" in src, "the cite-a-fact coach must be wired"
-
-    def test_phase_stall_ignores_finding_work(self):
-        """Cataloging a finding is exploitation WORK — FORCE EXPLOITATION
-        fired exactly when the agent was doing post-finding bookkeeping."""
-        from suijin.modules.agent.lib.supervisor import _detect_phase_stall
-
-        pure_recon = [
-            {"tool_name": "nmap", "success": True},
-            {"tool_name": "gobuster", "success": True},
-        ] * 10
-        assert _detect_phase_stall(pure_recon) is not None  # genuine stall still fires
-        # findings are the LATEST work in reality — recon then record
-        with_finding = pure_recon + [
-            {"tool_name": "record_finding", "success": True},
-            {"tool_name": "catalog_exploit", "success": True},
-        ]
-        assert _detect_phase_stall(with_finding) is None
+# TestSupervisorTrust RETIRED 2026-12-07: deep_analysis_corroborated,
+# _detect_phase_stall and coach_turn belonged to the supervisor coach
+# sweep, which had no production callers and retired with the reflex
+# assessor already in place (the System One seam the wiring pin below
+# checked for is the surviving contract — it lives in agent_graph, not
+# in the retired machinery).
 
 
 class TestChainDoctrine:

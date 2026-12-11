@@ -15,7 +15,6 @@ import { ScansPage } from "@/pages/scans-page";
 import { ConsolePage } from "@/pages/console-page";
 import { SavedConversationPage } from "@/pages/saved-conversation-page";
 import { EngagementsPage } from "@/pages/engagements-page";
-import { SwarmPage } from "@/pages/swarm-page";
 import { FilesPage } from "@/pages/files-page";
 import { DataPage } from "@/pages/data-page";
 import { WorkflowsPage } from "@/pages/workflows-page";
@@ -65,8 +64,8 @@ export function OperationsApp() {
       setPaletteOpen(true);
     };
     window.addEventListener("keydown", listener);
-    window.addEventListener("zero:open-search", openSearch);
-    return () => { window.removeEventListener("keydown", listener); window.removeEventListener("zero:open-search", openSearch); };
+    window.addEventListener("suijin:open-search", openSearch);
+    return () => { window.removeEventListener("keydown", listener); window.removeEventListener("suijin:open-search", openSearch); };
   }, [handleHotkey]);
   // The memory mindmap is a FULLSCREEN takeover — no rail, no header, just a back button. It is
   // returned AFTER the hooks above: an early return before them made the hook order depend on the
@@ -114,7 +113,6 @@ export function OperationsApp() {
           <Route path="/engagements/:id" element={<EngagementsPage />} />
           <Route path="/scope" element={<Navigate to="/engagements" replace />} />
           <Route path="/scope/:id" element={<Navigate to="/engagements" replace />} />
-          <Route path="/swarm" element={<SwarmPage />} />
           <Route path="/data" element={<DataPage />} />
           <Route path="/files" element={<FilesPage />} />
           <Route path="/dashboard" element={operations(dashboard ? <OverviewPage data={dashboard} /> : <EmptyState title="Nothing here yet" action={startChat} />)} />

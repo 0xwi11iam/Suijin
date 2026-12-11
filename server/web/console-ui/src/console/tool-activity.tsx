@@ -177,7 +177,7 @@ function fmtSeconds(value: number): string {
  *  4.1s" done — its own timer, never cumulative.
  *  A TOOL CALL is a record, not a widget: the call and its result are always on screen, never
  *  hideable. stdin is what ran; stdout is exactly what came back. */
-export function ToolActivity({ calls, reasoning, working = false, startedAt, endedAt }: { calls: ToolCallState[]; reasoning?: string; working?: boolean; showLatest?: boolean; startedAt?: string; endedAt?: string }) {
+export function ToolActivity({ calls, reasoning, working = false, startedAt, endedAt, stateKey: _ignored }: { calls: ToolCallState[]; reasoning?: string; working?: boolean; showLatest?: boolean; startedAt?: string; endedAt?: string; stateKey?: string }) {
   const [labels, setLabels] = useState<ToolLabels>({});
   // THE ELAPSED IN THE HEADER (operator 2026-11-30: thinking hidden by default, "shows how
   // many seconds have elapsed when hidden" — to one decimal, ticking while live)

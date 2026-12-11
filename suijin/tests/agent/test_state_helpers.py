@@ -664,17 +664,9 @@ class TestProviders:
 
 
 class TestSupervisor:
-    def test_supervisor_module_imports(self):
-        from suijin.modules.agent.lib.supervisor import analyze_trace, get_phase_config
-
-        assert analyze_trace is not None
-        assert get_phase_config is not None
-
-    def test_analyze_trace_empty(self):
-        from suijin.modules.agent.lib.supervisor import analyze_trace
-
-        result = analyze_trace(trace=[])  # no extra kwargs
-        assert result is None or isinstance(result, (dict, str))
+    # RETIRED 2026-12-07 with the supervisor coach sweep (analyze_trace /
+    # get_phase_config had no production callers — the reflex assessor is the
+    # seam now; see suijin/server/agent/lib/supervisor.py header).
 
     def test_repeating_tool_detection(self):
         from suijin.modules.agent.lib.supervisor import _detect_repeating_tool
@@ -686,9 +678,3 @@ class TestSupervisor:
         ]
         result = _detect_repeating_tool(trace)
         assert result is not None
-
-    def test_get_phase_config_returns_dict(self):
-        from suijin.modules.agent.lib.supervisor import get_phase_config
-
-        cfg = get_phase_config("informational")
-        assert isinstance(cfg, dict)

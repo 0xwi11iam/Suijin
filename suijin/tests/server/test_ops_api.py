@@ -639,7 +639,7 @@ def test_agents_are_spawned_the_way_the_terminal_spawns_them(runtime, monkeypatc
     monkeypatch.setattr(
         lifecycle,
         "_spawn_agent",
-        lambda port, mission="", swarm="", model="", mode="", permissions="", agent_kind="engagement": started.append((port, mission, swarm)) or ("agent-1-aa", 4242),
+        lambda port, mission="", swarm="", model="", mode="", permissions="", agent_kind="engagement", role="host": started.append((port, mission, swarm, role)) or ("agent-1-aa", 4242),
     )
     monkeypatch.setattr(lifecycle, "spawn_capacity_check", lambda host, boxed: (True, ""))
     monkeypatch.setattr(
@@ -663,7 +663,7 @@ def test_agents_are_spawned_the_way_the_terminal_spawns_them(runtime, monkeypatc
     monkeypatch.setattr(lifecycle, "spawn_capacity_check", lambda host, boxed: (True, ""))
     refused = ops_api.ops_swarm_spawn({"host": 2, "boxed": 1, "swarm": "s-1", "mission": "map"})
     assert refused.status_code == 409 and "no container engine" in refused.body.decode()
-    assert started == [(5000, "map", "s-1")] * 2 and boxes == []  # host agents went out; no engine was started
+    assert started == [(5000, "map", "s-1", "host")] * 2 and boxes == []  # host agents went out; no engine was started
     monkeypatch.setattr(box_status, "_engine_socket", lambda: "/tmp/docker.sock")
     monkeypatch.setattr(hypervisor, "image_exists", lambda: False)
     assert ops_api.ops_swarm_spawn({"boxed": 1}).status_code == 409  # build the image first

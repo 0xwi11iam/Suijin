@@ -326,6 +326,151 @@ from suijin.modules.tools.lib.ux_tools import smart_fetch as _smart_fetch
 from suijin.modules.tools.lib.web_session import web_session as _web_session
 
 
+def _mesh_context() -> dict:
+    """Who is speaking (identity + swarm), stamped per intent by the worker loop."""
+    try:
+        from suijin.server.swarm.worker_loop import _MESH_CONTEXT
+
+        return dict(_MESH_CONTEXT.get() or {})
+    except Exception:  # noqa: BLE001 — mesh tools degrade to a typed refusal
+        return {}
+
+
+def _now_iso() -> str:
+    import time as _time
+
+    return _time.strftime("%Y-%m-%dT%H:%M:%SZ", _time.gmtime())
+
+
+def _mesh_publish(topic: str, payload: dict) -> bool:
+    """Mesh transport = the command bus the swarm already runs."""
+    try:
+        from suijin.server.mesh.bus import BusClient
+        from suijin.server.swarm.lifecycle import _bus_addr
+
+        addr = _bus_addr()
+        if not addr:
+            return False
+        bc = BusClient()
+        if not bc.connect(addr[0], addr[1], "mesh-publisher"):
+            return False
+        bc.publish(topic, payload)
+        bc.close()
+        return True
+    except Exception:  # noqa: BLE001 — the write below is the truth, publish is transport
+        return False
+
+
+def _mesh_send(to: str = "", body: str = "", broadcast: bool = False) -> dict:
+    """Send one mesh message (see the catalog line for the isolation rules)."""
+    ctx = _mesh_context()
+    identity, swarm = str(ctx.get("identity") or ""), str(ctx.get("swarm") or "")
+    if not identity or not swarm:
+        return {"ok": False, "error": "mesh_send runs inside a swarm agent — no swarm context here"}
+    text = str(body or "").strip()
+    if not text:
+        return {"ok": False, "error": "a body is required"}
+    from suijin.server.swarm import mesh_store, registry
+
+    definition = registry.load(swarm)
+    folder = registry.find_folder(swarm)
+    if definition is None or folder is None:
+        return {"ok": False, "error": "this swarm has no registry folder"}
+    if broadcast:
+        to = "swarm"
+    else:
+        to = str(to or "").strip()
+    if not to:
+        return {"ok": False, "error": "a recipient is required — an agent id, leader-agent, swarm, or broadcast: true"}
+    if not mesh_store.SAFE_ID.match(to):
+        return {"ok": False, "error": "bad recipient id"}
+    if to == "target":
+        perms = registry.leader_permissions(definition)
+        if identity != "leader-agent" or not perms.get("mesh_external"):
+            with contextlib.suppress(Exception):
+                from suijin.server.swarm import audit
+
+                audit.append(folder, "leader.permission.denied", identity,
+                             {"axis": "mesh_external", "attempted": "target channel"})
+            return {"ok": False, "error": "not granted: only the leader with mesh_external may speak on the target channel"}
+        slug = str(definition.get("target") or "general")
+        channel = mesh_store.target_channel(registry.targets_root(), slug)
+        envelope = mesh_store.append_channel(channel, {
+            "channel": slug, "from": identity, "swarm": swarm,
+            "body": text[:8000], "ts": _now_iso(),
+        })
+        published = _mesh_publish(f"/mesh/target/{slug}", {"envelope": envelope})
+        return {"ok": True, "envelope": envelope, "published": published,
+                "note": "on the target-folder channel — other leaders there can read it"}
+    # swarm-internal: persist to MY out folder, then publish to the recipient's topic
+    envelope = mesh_store.append(folder / "agents" / identity, "out", to, {
+        "swarm": swarm, "from": identity, "to": to, "thread": to,
+        "body": text[:8000], "ts": _now_iso(),
+    })
+    published = _mesh_publish(f"/mesh/{swarm}/{to}", {"envelope": envelope})
+    return {"ok": True, "envelope": envelope, "published": published,
+            "note": "" if published else "stored; the recipient drains it when next live"}
+
+
+def _mesh_inbox(thread: str = "") -> dict:
+    """This agent's received mesh mail (its OWN folder — nothing else is readable here)."""
+    ctx = _mesh_context()
+    identity, swarm = str(ctx.get("identity") or ""), str(ctx.get("swarm") or "")
+    if not identity or not swarm:
+        return {"ok": False, "error": "mesh_inbox runs inside a swarm agent"}
+    from suijin.server.swarm import mesh_store, registry
+
+    folder = registry.find_folder(swarm)
+    if folder is None:
+        return {"ok": False, "error": "this swarm has no registry folder"}
+    identity_dir = folder / "agents" / identity
+    if thread:
+        if not mesh_store.SAFE_ID.match(thread):
+            return {"ok": False, "error": "bad thread id"}
+        return {"ok": True, "thread": thread, "entries": mesh_store.read(identity_dir, "in", thread)[-50:]}
+    names = mesh_store.threads(identity_dir, "in")
+    return {"ok": True, "threads": names,
+            "note": "pass thread=<name> to read one" if names else "your inbox is empty"}
+
+
+def _mesh_read(identity: str = "", thread: str = "") -> dict:
+    """The leader reads an agent's thread — ONLY with mesh_supervisor, and the read
+    itself lands in the audit chain (supervision is never silent)."""
+    ctx = _mesh_context()
+    me, swarm = str(ctx.get("identity") or ""), str(ctx.get("swarm") or "")
+    if not me or not swarm:
+        return {"ok": False, "error": "mesh_read runs inside a swarm agent"}
+    from suijin.server.swarm import mesh_store, registry
+
+    definition = registry.load(swarm)
+    folder = registry.find_folder(swarm)
+    if definition is None or folder is None:
+        return {"ok": False, "error": "this swarm has no registry folder"}
+    perms = registry.leader_permissions(definition)
+    if me != "leader-agent" or not perms.get("mesh_supervisor"):
+        with contextlib.suppress(Exception):
+            from suijin.server.swarm import audit
+
+            audit.append(folder, "leader.permission.denied", me,
+                         {"axis": "mesh_supervisor", "attempted": f"read {identity}"})
+        return {"ok": False, "error": "not granted: reading another agent's thread needs mesh_supervisor"}
+    who = str(identity or "").strip()
+    if not who or not mesh_store.SAFE_ID.match(who):
+        return {"ok": False, "error": "whose thread? pass identity=<agent id>"}
+    identity_dir = folder / "agents" / who
+    names = mesh_store.threads(identity_dir, "in")
+    if thread:
+        entries = mesh_store.read(identity_dir, "in", thread)[-50:]
+    else:
+        thread = names[0] if names else ""
+        entries = mesh_store.read(identity_dir, "in", thread)[-50:] if thread else []
+    with contextlib.suppress(Exception):
+        from suijin.server.swarm import audit
+
+        audit.append(folder, "leader.mesh.read", me, {"identity": who, "thread": thread, "entries": len(entries)})
+    return {"ok": True, "identity": who, "thread": thread, "threads": names, "entries": entries}
+
+
 def _librarian_recall(query: str = "", limit: int = 8) -> str:
     """Route shim — the ledger lives in the agent layer (engagement-owned).
     Function-local import: the kernel boundary law forbids module-level
@@ -967,6 +1112,15 @@ def _build_routes(config):
         "list_credentials": lambda a: _list_credentials(),
         "web_session": lambda a: _web_session(action=a.get("action", "summary")),
         "memory_recall": lambda a: _librarian_recall(query=a.get("query", ""), limit=int(a.get("limit", 8) or 8)),
+        "mesh_send": lambda a: _mesh_send(
+            to=a.get("to", ""),
+            body=a.get("body", ""),
+            broadcast=bool(a.get("broadcast", False)),
+        ),
+        "mesh_inbox": lambda a: _mesh_inbox(thread=a.get("thread", "")),
+        # NEVER SHADOW THE CROSS-SESSION mesh_read (agent/lib/mesh): this one is the
+        # swarm-folder supervisor read and keeps its own name.
+        "mesh_thread_read": lambda a: _mesh_read(identity=a.get("identity", ""), thread=a.get("thread", "")),
         "coverage_check": lambda a: _coverage_check(
             action=a.get("action", "summary"),
             asset=a.get("asset", ""),
@@ -1758,26 +1912,10 @@ Every tool below is called the same way — one JSON object per decision:
   {"action": "use_tool", "tool_name": "<name>", "args": {"<arg>": "<value>", ...}, "thought": "..."}
 Tool names and their arguments are listed in ALL AVAILABLE TOOLS. Copy arg names exactly.
 
-##  MANDATORY TOOLS — Use These Every Turn
-- **write_note** — MANDATORY after EVERY action, EVERY tool result, EVERY phase transition — not just at milestones. If you ran a tool and did not write a note, your next decision is uninformed and the final report has a hole. Categories: recon, exploit, cve, blocked, finding, progress, complete. DO NOT SKIP.
-  ```json
-  {"tool": "write_note", "args": {"content": "Tested SQLi on /login with payload ' OR 1=1 --. Login bypass confirmed. Gained admin session.", "success": true, "category": "finding", "engagement": "target-name"}}
-  ```
-- **check_knowledge** — QUERY THE KNOWLEDGE GRAPH before EVERY payload attempt. It stores verified blocked patterns, WAF rules, and successful exploit vectors. Stop wasting cycles on known-blocked payloads.
-  ```json
-  {"tool": "check_knowledge", "args": {"target": "TARGET_HOST"}}
-  ```
-- **record_finding** — WRITE NON-CATALOGED KNOWLEDGE to the knowledge graph (WAF blocks, rate limits, dead ends, behavior). A `catalog_exploit` SUCCESS already records the finding — do NOT double-record the same exploit.
-  ```json
-  {"tool": "record_finding", "args": {"target": "TARGET", "finding_type": "waf", "rule": "Cloudflare 403 on raw UNION; comments bypass", "evidence": "403 then 200 with /*!50000UNION*/"}}
-  ```
-- **generate_report** — MANDATORY at engagement end. Writes the report FROM THE AUDIT TRAIL automatically — do NOT paste trace/findings JSON (it gets ignored). Creates detailed Markdown report with all findings, attack chains, Mermaid diagrams. Call BEFORE complete/claim_flag.
-  ```json
-  {"tool": "generate_report", "args": {"engagement": "target-name"}}
-  ```
-- **export_html / export_burp** — deliverable formats from the same trail: one overwriting `reports/report.html` (client-facing, styled) and `reports/burp_export.xml` (Burp Suite import). No args needed beyond the engagement name.
-  ```json
-  {"tool": "export_html", "args": {"engagement": "target-name"}}
+## Core cadence
+- **write_note** after every action — categories: recon, exploit, cve, blocked, finding, progress, complete. Your journal feeds the report.
+- **check_knowledge** before payload attempts; **record_finding** for WAF rules, blocks and dead ends; **catalog_exploit** to prove a finding; **generate_report** at the end.
+- **export_html / export_burp** — deliverable formats from the same trail.
 - **catalog_exploit** — prove a finding with one yaml + one call. Write `exploit.yaml` FIRST:
   ```yaml
   name: BOLA on /api/v2/users/1
@@ -1816,6 +1954,9 @@ Tool names and their arguments are listed in ALL AVAILABLE TOOLS. Copy arg names
 - **http_replay** — THE governed send path for testing: payloads travel as DATA. Replay a stored request_id or inline spec through 15 mutation ops (add-query enables HPP, body-set-field dot-paths, set-method/target...) + 12 composable codecs (tab = WAF-evasion %09 spaces, url-double, base64, hex, html-dec, unicode...). `compare:{mutations,credential}` returns baseline + exploit + structured DIFF in ONE call — the 3-gate protocol (no measurable difference = NOT a finding). `credential:'name'` swaps auth wholesale (the IDOR/vertical-authz primitive). `sweep:{op,field,values}` tests ≤50 values paced. Every result carries a curl equivalent + DBMS error signatures. http_replay_raw sends VERBATIM bytes (smuggling/desync).
 - **register_credential** / **list_credentials** — Named credential sets (auth headers + cookies) captured from logins you hold; the swap substrate for access-control replay.
 - **web_session** — The cross-credential session model, built AUTOMATICALLY from every governed send: the access-control worklist (endpoint shapes reached by 2+ credentials, ID fields differing per credential — the IDOR substrate with the exact replay to fire) + hidden params (request fields the UI never exposed — mass-assignment targets). Role cycling: register credentials, replay the same surfaces as each, then action=summary.
+- **mesh_send** — Speak on the swarm's private mesh (`to` an agent id / "leader-agent" / "swarm" broadcast, or to: "target" for the leaders' target-folder channel — leader + mesh_external only). Messages are stored in YOUR folder and delivered to the recipient's; no shared pool, nothing crosses folders. The recipient drains when next live.
+- **mesh_inbox** — Your own received mesh mail (`thread` optional; lists threads first). Only your folder is ever readable here.
+- **mesh_read** — Leader only, with the mesh_supervisor grant: read an agent's thread. Every read is audited.
 - **memory_recall** — The engagement memory (the librarian): every credential, leak, foothold, confirmed exploit, admin/upload surface and error oracle the run has observed, deduped — plus the latest condensed digest. Relevant entries surface automatically when you touch a matching target; call this when you need the FULL ledger or a filtered slice (`query` matches kind/value/where, `limit` up to 30).
 - **coverage_check** — The coverage ledger: mark (asset × vuln-class) cells tested_vulnerable / tested_not_vulnerable (EVIDENCE REQUIRED — a note without a sent request is a FALSE record that hides real vulnerabilities) / not_applicable; record wide notes (origin-wide facts, once — never re-derive JWT crypto per endpoint); action=untested lists your priority gaps. The completion gate READS this — closure is refused while cells remain.
 - **tool_search** — Keyword search over ALL routed tools: name + one-line description + the usage doc when a contract exists. Use when the catalog line you need isn't in view or you only remember the CONCEPT ('csrf', 'race', 'screenshot').

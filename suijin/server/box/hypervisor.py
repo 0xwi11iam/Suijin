@@ -60,7 +60,7 @@ def _engine_bin() -> str:
                            capture_output=True, text=True, timeout=10, stdin=subprocess.DEVNULL)
         if r.returncode == 0:
             return "docker"
-    from suijin.server.box.engine import detect_engine, _engine_binary
+    from suijin.server.box.engine import _engine_binary, detect_engine
 
     return _engine_binary(detect_engine(interactive=False))
 
@@ -179,10 +179,9 @@ def _build_context_dir() -> Path:
     """Assemble the docker build context from the INSTALLED package —
     repo layout and site-packages layout both work (the first field
     version COPYied the whole repo/syste-packages as context)."""
+    import importlib.metadata as _md
     import shutil
     import tempfile
-
-    import importlib.metadata as _md
 
     pkg_dir = Path(__file__).resolve().parent.parent.parent.parent / "suijin"
     ctx = Path(tempfile.mkdtemp(prefix="suijin-sbx-build-"))
@@ -294,7 +293,7 @@ def build_image(force: bool = False, on_log=print) -> str:
 
 
 def _mac_home_suijin() -> Path:
-    from suijin.server.platform.lib.workspace import WORKSPACE_DIR, base_dir
+    from suijin.server.platform.lib.workspace import base_dir
 
     return base_dir()  # ~/.suijin
 
@@ -466,7 +465,14 @@ def spawn_sandbox_agent(coordinator: str, identity: str, engagement: str = "defa
         return None
     rc, out = _docker("start", name, timeout=60)
     if rc != 0:
-        on_log(f"  ✗ start failed: {out[:150]}")
+        # THE FAILED START TAKES ITS CONTAINER WITH IT (field 2026-12-06,
+        # review): --rm only fires on a STARTED container's exit, so a
+        # failed start left the container behind — and the name poisoned:
+        # every future spawn for this identity died on "name already in
+        # use" until someone ran docker rm by hand. Same rule as the stop
+        # sweep: an engagement never leaves a box behind.
+        on_log(f"  ✗ start failed: {out[:150]} — removing the dead container")
+        _docker("rm", "-f", name, timeout=30)
         return None
     # refill lazily in the background — spawn stays sub-second
     threading.Thread(target=pool_refill, kwargs={"coordinator": coordinator}, daemon=True).start()

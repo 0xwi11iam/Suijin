@@ -54,8 +54,11 @@ def scope_patterns() -> list[str]:
 
 def mutation_allow_patterns() -> list[str]:
     """Paths where PUT/DELETE/PATCH are permitted (e.g. api test
-    endpoints you own). Empty = all mutations blocked."""
-    return [str(x) for x in _config().get("guardrails", {}).get("mutation_allow_paths", [])]
+    endpoints you own). Empty = mutations pass (no allowlist configured)."""
+    # a JSON null for the key raised TypeError inside guard()'s suppress and
+    # silently skipped every later rail on that request (identity, rate)
+    raw = (_config().get("guardrails") or {}).get("mutation_allow_paths") or []
+    return [str(x) for x in raw] if isinstance(raw, (list, tuple)) else []
 
 
 # ── rate: per-host token bucket ─────────────────────────────────
@@ -156,21 +159,27 @@ def guard(url: str, method: str = "GET") -> str | None:
                     "(read-only); the operator did not authorise state-changing probes"
                 )
 
-        # RAIL 2 — destructive methods
+        # RAIL 2 — destructive methods. MUTATIONS ARE THE JOB (field 2026-12-08,
+        # operator: "no more weird restrictions"): with no allowlist configured the
+        # default-deny blocked EVERY state-changing probe — the AI could never test
+        # IDOR, mass assignment or privilege escalation at all. Mutations pass unless
+        # the operator explicitly set an allowlist; recon permission (rail 1) still
+        # gates read-only engagements.
         if method.upper() in ("PUT", "DELETE", "PATCH"):
             allows = mutation_allow_patterns()
             path = urlparse(url).path or "/"
             if allows and not any(re.search(p, path) for p in allows):
                 return f"BLOCKED: {method} on {path} — no mutation allowlist match (guardrails.mutation_allow_paths)"
-            if not allows:
-                return f"BLOCKED: {method} blocked by default — add the path to guardrails.mutation_allow_paths if intended"
 
         # IDENTITY HEADERS (per-program brief requirements): some programs
         # require a researcher identity header or marker in the User-Agent.
         # Forgetting these = no payout even for valid findings, so they ride
         # on every request automatically.
         # (Configured in guardrails.identity_headers as {suffix: {header: value}})
+        # Field 2026-12-06: `cfg` was undefined here — the NameError was
+        # swallowed and the rail silently never attached anything.
         with contextlib.suppress(Exception):
+            cfg = _config()
             identities = (cfg.get("guardrails") or {}).get("identity_headers") or {}
             for suffix, headers in identities.items():
                 if host == suffix or host.endswith("." + suffix):
@@ -179,9 +188,15 @@ def guard(url: str, method: str = "GET") -> str | None:
 
         # RAIL 3 — rate
         wait = _check_rate(host)
-        if wait > 0.5:  # sub-0.5s waits absorb inline; longer reports
+        # A THROTTLE IS A WAIT, NOT A FAILURE (operator 2026-12-11: tools were dying
+        # mid-workflow on the default 0.5/s rate). The token bucket still paces requests,
+        # but a short wait is slept off instead of returned as a hard error the model
+        # treats as a dead tool. Only a genuinely long wait (an operator-set tiny rate,
+        # or a runaway) reports back.
+        if wait > 10.0:
             return f"THROTTLED: per-host rate reached — wait {wait:.1f}s (guardrails.rate_per_host_per_sec)"
-        if wait > 0:
-            time.sleep(wait)
+        while wait > 0:
+            time.sleep(min(wait, 0.5))
+            wait -= 0.5
 
     return None  # allow

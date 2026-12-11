@@ -1,4 +1,4 @@
-import type { RunRecord } from "@0/engine/shared";
+import type { RunRecord } from "@/engine/shared";
 import type { FindingGroup, FindingRecord } from "../types";
 
 /** Provenance is additive: later occurrences must not detach the original chat. */
@@ -15,11 +15,6 @@ export function conversationSourceScanIds(runs: readonly RunRecord[], sessionId:
     }
   }
   return ids;
-}
-
-export function findingBelongsToChat(group: FindingGroup, sessionId: string, savedId?: string, runs: readonly RunRecord[] = []): boolean {
-  const ids = conversationSourceScanIds(runs, sessionId, savedId);
-  return findingSourceScanIds(group).some(id => ids.has(id));
 }
 
 export function findingsForChat(groups: FindingGroup[], sessionId: string, savedId?: string, runs: readonly RunRecord[] = []): FindingGroup[] {

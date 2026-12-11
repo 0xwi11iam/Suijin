@@ -1,4 +1,4 @@
-import type { SecurityWorkflow } from "@0/engine/shared";
+import type { SecurityWorkflow } from "@/engine/shared";
 import { EditorChat } from "./editor-chat";
 
 export function WorkflowChat({ definition, readOnly }: { definition: SecurityWorkflow; readOnly: boolean }) {

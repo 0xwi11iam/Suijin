@@ -265,16 +265,8 @@ class TestMeshInContext:
         order = engagement_order("hunt example.com")
         assert "MESH" in order and "mesh_broadcast" in order
 
-    def test_coach_sees_mesh_peers(self):
-        from suijin.client.tui.console_ui import UI_STATE
-        from suijin.modules.agent.lib import supervisor as sup
-
-        UI_STATE["mesh_count"] = 3
-        try:
-            brief = sup.facts_brief({}, [])
-            assert brief.get("mesh_peers") == 2
-        finally:
-            UI_STATE["mesh_count"] = 0
+    # test_coach_sees_mesh_peers RETIRED 2026-12-07 with facts_brief (the
+    # coach seam had no production caller; the reflex core owns the contract).
 
 
 class TestGhostNodes:
@@ -337,23 +329,5 @@ class TestMeshEncouragement:
         assert "_mesh_join_announced" in src, "no one-time join notice"
         assert "DIFFERENT targets" in src  # scoped: unrelated peers are background, not team
 
-    def test_unshared_finding_is_speakworthy(self):
-        from suijin.client.tui.console_ui import UI_STATE
-        from suijin.modules.agent.lib import supervisor as sup
-
-        UI_STATE["mesh_count"] = 2
-        try:
-            trace = [
-                {"tool_name": "http_request", "success": True},
-                {"tool_name": "catalog_exploit", "success": True, "tool_output": "EXP-1 CONFIRMED — HIGH : leak"},
-                {"tool_name": "http_request", "success": True},
-            ]
-            brief = sup.facts_brief({}, trace)
-            assert brief.get("unshared_finding") is True
-            assert sup._facts_speakworthy(brief) is True
-            # shared → not speakworthy on this fact
-            trace2 = trace + [{"tool_name": "mesh_broadcast", "success": True}]
-            brief2 = sup.facts_brief({}, trace2)
-            assert not brief2.get("unshared_finding")
-        finally:
-            UI_STATE["mesh_count"] = 0
+    # test_unshared_finding_is_speakworthy RETIRED 2026-12-07 with
+    # facts_brief/_facts_speakworthy (supervisor coach sweep retired).

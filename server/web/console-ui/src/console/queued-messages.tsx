@@ -1,6 +1,6 @@
 import { Clock3, ListOrdered, X } from "lucide-react";
 import { Popover } from "@cloudflare/kumo/components/popover";
-import type { ConsoleSessionSnapshot } from "@0/engine/shared";
+import type { ConsoleSessionSnapshot } from "@/engine/shared";
 import { useBackendApi } from "@/api";
 import { Button } from "@/components/ui/button";
 import { InlineImage } from "./inline-image";

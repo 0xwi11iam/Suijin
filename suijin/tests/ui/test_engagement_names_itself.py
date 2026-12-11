@@ -1,6 +1,6 @@
 """A hunt names and files itself before any agent exists.
 
-Operator 2026-12-04: "immutable hunt" must become `Immutable BBP #3` — program, mode tag and the
+Operator 2026-12-04: "immutable hunt" names itself `Immutable #3` — program and the
 next free number — with the folder under the program. The model may refine the name later; it is
 never the reason a session is unnamed.
 """

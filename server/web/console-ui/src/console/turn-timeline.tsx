@@ -32,9 +32,9 @@ function AssistantText({ turnId, text, live }: { turnId: string; text: string; l
   return <Markdown text={text} streaming={live} />;
 }
 
-/** The model's thinking, whole. */
-function ReasoningText({ turnId, text, live, startedAt, endedAt }: { turnId: string; text: string; live: boolean; startedAt?: string; endedAt?: string }) {
-  return <ToolActivity calls={[]} reasoning={text} working={live} startedAt={startedAt} endedAt={endedAt} />;
+/** The model's thinking, whole. stateKey carries the reader's open choice across remounts. */
+function ReasoningText({ turnId, text, live, startedAt, endedAt, stateKey }: { turnId: string; text: string; live: boolean; startedAt?: string; endedAt?: string; stateKey?: string }) {
+  return <ToolActivity calls={[]} reasoning={text} working={live} startedAt={startedAt} endedAt={endedAt} stateKey={stateKey} />;
 }
 
 /** Render each tool batch beside the commentary that introduced it. */
@@ -52,15 +52,19 @@ export const TurnTimeline = memo(function TurnTimeline({ turn, streaming, paused
       /* STABLE KEYS (operator 2026-11-30: an open tool row "snaps shut"): index keys
          re-segment on every arriving event, React remounts the row, and the row's
          open state resets. Identity comes from content, not position. */
-      /* STABLE KEYS for the state-bearing tool row (operator 2026-11-30: an open
-         tool row "snaps shut"): index keys re-segment on every arriving event,
-         React remounts the row, and its open state resets. Identity = the calls
-         inside it. Text segments keep index keys (stable while the turn lives). own
-         restarts and must not be remounted per token. */
-      const segmentKey = segment.type === "tools" ? `tools-${segment.toolIds.join(",")}` : String(index);
+      /* STABLE KEYS (operator 2026-11-30: an open tool row "snaps shut"; operator
+         2026-12-06: an open THOUGHT panel "auto-hides in ~3s"). Root cause found live:
+         the live path and the snapshot path derive a thought's start stamp differently,
+         so stamp keys FLIPPED between polls and remounted the row every other poll —
+         resetting its open state and flashing the transcript while scrolling. The key is
+         now the content prefix: text only ever APPENDS, so the prefix is stable on both
+         paths regardless of stamps. Tools keep their call-id key. */
+      const segmentKey = segment.type === "tools"
+        ? `tools-${segment.toolIds.join(",")}`
+        : `text-${segment.type}-${segment.text.slice(0, 48)}`;
       if (segment.type === "say") return <div key={segmentKey} data-say-line className="text-sm leading-6 text-foreground/90 [&_p]:whitespace-pre-wrap"><Markdown text={segment.text} /></div>;
       if (segment.type === "assistant") return <AssistantText key={segmentKey} turnId={turn.id} text={segment.text} live={streaming && index === segments.length - 1} />;
-      if (segment.type === "reasoning") return <ReasoningText key={segmentKey} turnId={turn.id} text={segment.text} live={streaming && index === segments.length - 1} startedAt={segment.startedAt} endedAt={segment.endedAt} />;
+      if (segment.type === "reasoning") return <ReasoningText key={segmentKey} turnId={turn.id} text={segment.text} live={streaming && index === segments.length - 1} startedAt={segment.startedAt} endedAt={segment.endedAt} stateKey={segmentKey} />;
       const calls = segment.toolIds.flatMap(id => { const call = callsById.get(id); return call ? [call] : []; });
       return <Fragment key={segmentKey}>
         <ToolActivity calls={calls} showLatest={index === latestToolIndex} working={turn.isWorking && index === latestToolIndex} />

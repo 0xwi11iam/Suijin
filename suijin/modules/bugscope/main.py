@@ -381,11 +381,12 @@ def scope_pull(platform: str = "", token: str = "", programs: str = "") -> str:
     )
 
 
-def scope_search(keyword: str = "", in_scope: str = "true") -> str:
+def scope_search(keyword: str = "", in_scope="true") -> str:
     """Search already-pulled scopes by keyword (offline)."""
     if not keyword:
         return "Error: keyword required"
-    only_in = (in_scope or "true").lower().startswith("t")
+    # the model sends true/false as real booleans half the time — both are fine
+    only_in = str(in_scope or "true").lower().startswith("t")
     hits = []
     for p in sorted(_store().glob("*.json")):
         try:

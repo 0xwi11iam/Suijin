@@ -31,6 +31,7 @@ from __future__ import annotations
 
 import contextlib
 import json
+import os
 import socket
 import struct
 import threading
@@ -99,10 +100,17 @@ class BusBroker:
     heartbeats dropped, findings queued, never lost silently).
     """
 
-    def __init__(self, port: int = 0, host: str = "127.0.0.1"):
+    def __init__(self, port: int = 0, host: str = "127.0.0.1", token: str = ""):
         self._host = host
         self._requested_port = port
         self._actual_port = 0
+        # OPT-IN TOKEN GATE (field 2026-12-07): loopback-only by design, but
+        # boxed/remote nodes reach it through the Docker gateway — when a
+        # token is set (config bus.token / SUIJIN_BUS_TOKEN), every client
+        # must present it in its FIRST frame (`{"op": "HELLO", "token": …}`)
+        # before SUB/PUB are honored. Empty token = open (local mode).
+        self._token = str(token or os.environ.get("SUIJIN_BUS_TOKEN") or "")
+        self._authed: set[socket.socket] = set()
         self._subscriptions: dict[str, set[socket.socket]] = defaultdict(set)
         self._queues: dict[socket.socket, deque] = {}
         self._lock = threading.Lock()
@@ -161,6 +169,14 @@ class BusBroker:
             while self._running:
                 msg = _recv_frame(sock)
                 op = str(msg.get("op") or "").upper()
+                if self._token and sock not in self._authed:
+                    # TOKEN GATE: the first frame must authenticate. Anything
+                    # else from an unauthenticated socket is dropped silently
+                    # (no error echo — do not teach a prober what lives here).
+                    if op == "HELLO" and str(msg.get("token") or "") == self._token:
+                        self._authed.add(sock)
+                        continue
+                    break
                 if op == "SUB":
                     pattern = str(msg.get("pattern") or "")
                     with self._lock:
@@ -173,6 +189,11 @@ class BusBroker:
                     pattern = str(msg.get("pattern") or "")
                     with self._lock:
                         self._subscriptions[pattern].discard(sock)
+                        # empty patterns are dropped — a pattern key that
+                        # outlives its subscribers used to sit in the dict
+                        # forever (one per BusClient.request() call)
+                        if not self._subscriptions[pattern]:
+                            del self._subscriptions[pattern]
                 elif op == "STATS":
                     _send_frame(sock, json.dumps(self.stats).encode())
         except (ConnectionError, OSError, json.JSONDecodeError):
@@ -180,32 +201,46 @@ class BusBroker:
         finally:
             with self._lock:
                 self._queues.pop(sock, None)
-                for subs in self._subscriptions.values():
-                    subs.discard(sock)
+                for pattern in list(self._subscriptions):
+                    self._subscriptions[pattern].discard(sock)
+                    if not self._subscriptions[pattern]:
+                        del self._subscriptions[pattern]
             with contextlib.suppress(OSError):
                 sock.close()
 
     def _route(self, topic: str, payload: dict) -> int:
         """Push to every subscriber whose pattern matches. Returns delivered count."""
-        delivered = 0
         with self._lock:
+            frame = json.dumps({"op": "MSG", "topic": topic, "payload": payload}).encode()
+            targets = []
             for pattern, subscribers in self._subscriptions.items():
                 if not topic_matches(pattern, topic):
                     continue
-                frame = json.dumps({"op": "MSG", "topic": topic, "payload": payload}).encode()
                 for sock in list(subscribers):
                     q = self._queues.get(sock)
-                    if q is None:
-                        continue
-                    try:
-                        q.append(frame)
-                        delivered += 1
-                        self._stats["delivered"] += 1
-                    except Exception:  # queue full — drop (backpressure)
-                        self._stats["dropped"] += 1
-                # flush to matching subscribers
-                for sock in list(subscribers):
-                    self._flush(sock)
+                    if q is not None:
+                        targets.append((sock, q))
+        # SEND OUTSIDE THE LOCK (field 2026-12-06, review): sendall to a slow
+        # subscriber used to run UNDER the broker lock — one stalled client
+        # froze every route, subscribe and stats call for up to the socket's
+        # 300s timeout. The snapshot decides who gets the frame; the writes
+        # then contend only with their own client's cleanup, never the
+        # broker's. A slow subscriber now backs up only its own publisher.
+        delivered = 0
+        for sock, q in targets:
+            try:
+                if q.maxlen is not None and len(q) == q.maxlen:
+                    # deque.append never raises — overflow SILENTLY evicts
+                    # the oldest frame. Count it, or the "never lost
+                    # silently" claim in the class docstring is a lie.
+                    self._stats["dropped"] += 1
+                q.append(frame)
+                delivered += 1
+                self._stats["delivered"] += 1
+            except Exception:  # queue gone — treat as dropped
+                self._stats["dropped"] += 1
+                continue
+            self._flush(sock)
         self._stats["published"] += 1
         return delivered
 
@@ -219,7 +254,11 @@ class BusBroker:
                 frame = q.popleft()
                 _send_frame(sock, frame)
         except (OSError, ConnectionError):
-            pass  # the handle_client finally block cleans up
+            # dead socket: every frame still queued is lost — count them
+            # (the handle_client finally closes and unregisters the sock)
+            with self._lock:
+                self._stats["dropped"] += len(q)
+                q.clear()
 
 
 # ── the client ────────────────────────────────────────────────────────
@@ -236,7 +275,9 @@ class BusClient:
         self._sock: socket.socket | None = None
         self._inbox: deque = deque(maxlen=2000)
         self._patterns: list[str] = []
+        self._one_shot: set[str] = set()
         self._connected = False
+        self._closed = False  # close() was called — the reader must not resurrect the client
         self._reader_thread: threading.Thread | None = None
         self._host = ""
         self._port = 0
@@ -255,12 +296,24 @@ class BusClient:
 
     def _try_connect(self) -> bool:
         try:
+            # CLOSE THE OLD SOCKET (field 2026-12-06, review): every
+            # reconnect overwrote _sock without closing the previous fd.
+            old = self._sock
             self._sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
             self._sock.settimeout(5)
             self._sock.connect((self._host, self._port))
+            with contextlib.suppress(OSError):
+                if old is not None:
+                    old.close()
             self._sock.settimeout(0.1)  # non-blocking for reads
             self._connected = True
             self._reconnect_delay = 1.0
+            # TOKEN GATE (2026-12-07): authenticate FIRST when a token is
+            # set — an unauthorized client's SUB/PUB are dropped by the
+            # broker, so the handshake has to precede any subscription.
+            _tok = bus_token()
+            if _tok:
+                self._send({"op": "HELLO", "token": _tok})
             # re-subscribe on reconnect
             for p in self._patterns:
                 self._send({"op": "SUB", "pattern": p})
@@ -283,6 +336,9 @@ class BusClient:
                 continue
             except (ConnectionError, OSError):
                 self._connected = False
+                if self._closed:
+                    return  # a closed client stays closed — close() used to be
+                    # undone by this loop reconnecting after its sleep
                 # reconnect with backoff
                 time.sleep(self._reconnect_delay)
                 self._reconnect_delay = min(self._reconnect_delay * 2, 30)
@@ -316,15 +372,26 @@ class BusClient:
 
         rid = _os.urandom(4).hex()
         reply_topic = f"{topic}/reply/{rid}"
-        self.subscribe(reply_topic)
-        deadline = _time.time() + timeout
-        self.publish(topic, {**payload, "_rid": rid, "_reply_to": reply_topic})
-        while _time.time() < deadline:
-            for msg in self.drain(20):
-                if str(msg.get("topic") or "") == reply_topic:
-                    return (msg.get("payload") or {}).get("_result")
-            _time.sleep(0.05)
-        return None
+        # ONE-SHOT SUBSCRIPTION (field 2026-12-06, review): the reply topic
+        # used to be added to _patterns and never removed — one leaked
+        # subscription per request() on this client AND a live pattern key
+        # on the broker's routing dict, forever. Reply topics live in
+        # _one_shot (never re-subscribed after a reconnect) and are
+        # unsubscribed when the request lands or times out.
+        self._one_shot.add(reply_topic)
+        self._send({"op": "SUB", "pattern": reply_topic})
+        try:
+            deadline = _time.time() + timeout
+            self.publish(topic, {**payload, "_rid": rid, "_reply_to": reply_topic})
+            while _time.time() < deadline:
+                for msg in self.drain(20):
+                    if str(msg.get("topic") or "") == reply_topic:
+                        return (msg.get("payload") or {}).get("_result")
+                _time.sleep(0.05)
+            return None
+        finally:
+            self._one_shot.discard(reply_topic)
+            self._send({"op": "UNSUB", "pattern": reply_topic})
 
     def drain(self, max_msgs: int = 50) -> list[dict]:
         out = []
@@ -333,6 +400,7 @@ class BusClient:
         return out
 
     def close(self):
+        self._closed = True  # the reader must not reconnect out of its sleep
         self._connected = False
         with contextlib.suppress(OSError):
             if self._sock:
@@ -381,3 +449,44 @@ def start_bus(port: int = 0) -> BusBroker:
         bus_port_file().parent.mkdir(parents=True, exist_ok=True)
         bus_port_file().write_text(str(actual))
     return broker
+
+
+def bus_token() -> str:
+    """The opt-in bus token — ONE reader (broker + client both ask here).
+    Set `bus.token` in config or SUIJIN_BUS_TOKEN in the env. Empty = the
+    local, no-gate posture."""
+    with contextlib.suppress(Exception):
+        import os as _os
+
+        env = _os.environ.get("SUIJIN_BUS_TOKEN", "").strip()
+        if env:
+            return env
+        from suijin.modules.platform.lib.config_loader import load_config
+
+        return str((load_config() or {}).get("bus", {}).get("token") or "")
+    return ""
+
+
+def fetch_broker_stats(host: str = "127.0.0.1", port: int = 0, timeout: float = 2.0) -> dict | None:
+    """One-shot broker stats probe (published/delivered/dropped/subscribers)
+    — the observability door for the console. None = bus not answering."""
+    import time as _time
+
+    bc = BusClient()
+    if not bc.connect(host, port, "stats-probe"):
+        return None
+    try:
+        tok = bus_token()
+        if tok:
+            bc._send({"op": "HELLO", "token": tok})
+        bc._send({"op": "STATS"})
+        deadline = _time.time() + timeout
+        while _time.time() < deadline:
+            for msg in bc.drain(20):
+                # the STATS reply is a bare dict — no op/topic wrapper
+                if isinstance(msg, dict) and "op" not in msg and "topic" not in msg:
+                    return msg
+            _time.sleep(0.05)
+        return None
+    finally:
+        bc.close()

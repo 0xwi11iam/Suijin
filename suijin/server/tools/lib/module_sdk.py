@@ -357,7 +357,7 @@ def test_pack(name: str, root: Path | None = None) -> tuple[bool, list[str]]:
         lines.append("[--] no skill.md — the agent won't get usage docs")
 
     # 2. schema + import
-    ok_v, problems = validate_module(name, base if root else MODULES_ROOT if False else base)
+    ok_v, problems = validate_module(name, base if root else base)
     real_problems = [p for p in problems if not p.startswith("advise: ")]
     for p in problems:
         if p.startswith("advise: "):

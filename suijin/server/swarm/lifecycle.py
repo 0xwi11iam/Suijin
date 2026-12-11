@@ -15,14 +15,59 @@ from __future__ import annotations
 import contextlib
 import json
 import hashlib
+import logging
 import os
 import signal
 import sqlite3
 import subprocess
 import sys
+import re
 import tempfile
+
+# THE AGENT PID LEDGER (field 2026-12-07): a spawn writes
+# <dir>/suijin-agent-<identity>.pid, and every killer reads pids from HERE —
+# the roster table has no pid column (checked live: id, identity, joined_at,
+# last_heartbeat, current_intent, status, swarm, kind), so any "kill by pid"
+# that reads the roster silently no-ops on a real install. Tests point
+# PID_DIR at a tmp dir; production uses the system tempdir.
+PID_DIR: Path | None = None
+
+
+def _pid_dir() -> Path:
+    return PID_DIR if PID_DIR is not None else Path(tempfile.gettempdir())
+
+
+def agent_pid_file(identity: str) -> Path:
+    clean = re.sub(r"[^A-Za-z0-9_.-]", "_", str(identity or ""))[:100] or "unknown"
+    return _pid_dir() / f"suijin-agent-{clean}.pid"
+
+
+def agent_pid(identity: str) -> int | None:
+    """The OS pid of a spawned agent, or None when the file is absent/garbage.
+    The caller decides TERM vs KILL — this only finds the process."""
+    try:
+        value = int(agent_pid_file(identity).read_text().strip())
+    except (OSError, ValueError):
+        return None
+    return value if value > 1 else None
+
+
+def kill_agent(identity: str, sig: int = 15) -> bool:
+    """Signal one agent by its pid file. Returns whether a signal was sent —
+    an absent file means the agent was not spawned by this lifecycle."""
+    pid = agent_pid(identity)
+    if pid is None:
+        return False
+    try:
+        os.kill(pid, sig)
+        return True
+    except (ProcessLookupError, PermissionError, OSError):
+        return False
+
 import time
 from pathlib import Path
+
+_log = logging.getLogger(__name__)
 
 
 def _swarm_db():
@@ -69,6 +114,36 @@ def _coordinator_log() -> Path:
     return Path(_swarm_db()).parent.parent / "logs" / "swarm-coordinator.log"
 
 
+def _open_and_forget(path: Path):
+    """Open a log file for a child's stdout. The caller closes it right
+    after Popen (field 2026-12-06, review): the child keeps its own
+    descriptor; the parent kept one per spawn until GC, leaking fds on a
+    long-running coordinator."""
+    return open(path, "w")
+
+
+def _pid_is_suijin_agent(pid: int) -> bool:
+    """True when the pid is alive AND still a suijin agent (field
+    2026-12-06, review): stop used to SIGTERM whatever sat in a stale pid
+    file — a pid the OS had since recycled to an unrelated process. ps
+    reads the command line on host and Linux alike; a dead pid (ESRCH) or
+    a foreign owner (EPERM — not signalable by us anyway) both refuse."""
+    try:
+        os.kill(pid, 0)
+    except OSError:
+        return False
+    try:
+        out = subprocess.run(
+            ["ps", "-p", str(pid), "-o", "command="],
+            capture_output=True, text=True, timeout=3, check=False,
+        ).stdout
+        return "suijin.server.swarm.agent" in out
+    except Exception as error:  # noqa: BLE001 — refuse, but SAY why (a silent
+        # False meant stop reported success while stopping nothing)
+        _log.debug("pid liveness check failed for %s: %s", pid, error)
+        return False
+
+
 def start_coordinator() -> bool:
     """Start the swarm coordinator from THIS interpreter's tree and wait until it is ready.
 
@@ -81,13 +156,15 @@ def start_coordinator() -> bool:
     """
     log = _coordinator_log()
     log.parent.mkdir(parents=True, exist_ok=True)
+    log_fh = open(log, "a")  # closed below — the child keeps its own descriptor
     subprocess.Popen(
         [sys.executable, "-c", "from suijin.server.swarm.coordinator import run_swarm_start; run_swarm_start()"],
-        stdout=open(log, "a"),
+        stdout=log_fh,
         stderr=subprocess.STDOUT,
         stdin=subprocess.DEVNULL,
         start_new_session=True,
     )
+    log_fh.close()
     for _ in range(20):
         time.sleep(0.5)
         if _bus_addr():
@@ -305,10 +382,13 @@ def _spawn_agent(
     mode: str = "",
     permissions: str = "",
     agent_kind: str = "engagement",
+    role: str = "host",
 ) -> tuple[str, int]:
     """Spawn one agent as a background HOST process. Returns (identity, pid).
     mission = the engagement title: worked when the queue runs dry
-    (title-following — agents just follow the title, no intents needed)."""
+    (title-following — agents just follow the title, no intents needed).
+    role: "host" or "box" — a registry swarm's agent claims its pre-created
+    folder identity (agent-0001-host / agent-0002-box), first pending wins."""
     identity = f"agent-{int(time.time()) % 10000}-{os.urandom(2).hex()}"
     # SWARMS ARE FOLDERS (operator 2026-11-30): a registry swarm's agent TAKES the
     # name of its pre-created folder — agent-0001-host, agent-0002-box — first
@@ -317,11 +397,11 @@ def _spawn_agent(
         from suijin.server.swarm import registry as _registry
 
         if _registry.load(swarm or ""):
-            claimed = _registry.claim_agent_folder(swarm, "host")
+            claimed = _registry.claim_agent_folder(swarm, role)
             if claimed:
                 identity = claimed
     log_file = Path(tempfile.gettempdir()) / f"suijin-agent-{identity}.log"
-    pid_file = Path(tempfile.gettempdir()) / f"suijin-agent-{identity}.pid"
+    pid_file = agent_pid_file(identity)
     argv = [
         sys.executable,
         "-u",
@@ -439,15 +519,36 @@ def _spawn_agent(
     if registry_dir is not None:
         env["SUIJIN_SWARM_ID"] = sandbox
 
+    # FD CEILING GUARD (2026-12-07, efficiency round): a spawn storm dies
+    # at the process fd limit as a bare OSError mid-spawn. Refuse LOUDLY
+    # before the fork when the table is near-full (Linux exact; macOS has
+    # no /proc — the EMFILE from Popen itself is the loud path there).
+    try:
+        fd_dir = Path("/proc/self/fd")
+        if fd_dir.is_dir():
+            soft = __import__("resource").getrlimit(__import__("resource").RLIMIT_NOFILE)[0]
+            used = len(list(fd_dir.iterdir()))
+            if soft > 0 and used > soft * 0.85:
+                print(
+                    f"  ✗ cannot spawn {identity}: {used}/{soft} fds open — "
+                    "the process is near its descriptor ceiling; reap or restart the coordinator",
+                    flush=True,
+                )
+                return None
+    except Exception:  # noqa: BLE001 — the guard is best-effort, never a spawn blocker
+        pass
+
+    log_fh = _open_and_forget(log_file)
     proc = subprocess.Popen(
         argv,
         cwd=repo_root,
-        stdout=open(log_file, "w"),
+        stdout=log_fh,
         stderr=subprocess.STDOUT,
         stdin=subprocess.DEVNULL,
         start_new_session=True,
         env=env,
     )
+    log_fh.close()  # the child holds its own descriptor (fd-leak fix)
     pid_file.write_text(str(proc.pid))
     # track for the console's orphan cleanup (web restart leaves PPID-1 agents)
     with contextlib.suppress(OSError):
@@ -523,7 +624,11 @@ def run_swarm_spawn(args=None) -> int:
         spawned = []
         for i in range(count):
             identity = f"agent-{int(time.time()) % 10000}-{os.urandom(2).hex()}-{i}"
-            _add_intent(f"auto-agent-{identity}", swarm_name or "default")  # register in db
+            # REGISTRATION IS THE HANDLER'S JOB (field 2026-12-06, review):
+            # this used to INSERT an intent whose text was `auto-agent-<id>`
+            # as a "register in db" hack — any polling agent claimed it and
+            # went hunting "auto-agent-1234" as an objective. The
+            # spawn_agents handler below registers every identity properly.
             spawned.append(identity)
 
         # ask the coordinator to run them (via a bus control message)
@@ -1053,27 +1158,46 @@ def run_swarm_stop_all(args=None) -> int:
 
     console = Console()
 
-    # 1. broadcast graceful stop — agents exit their loops cleanly
+    # 1. broadcast graceful stop — agents exit their loops cleanly.
+    # FIELD 2026-12-06 (review): this published to /swarm/status, which
+    # agents never subscribe to — the exact bug the comment at agent.py's
+    # /cmd/** subscription says was fixed. The command bus is the topic:
+    # its handler matches the topic TAIL, so /cmd/graceful_stop lands.
     addr = _bus_addr()
     if addr:
         from suijin.server.mesh.bus import BusClient
 
         bc = BusClient()
         if bc.connect(addr[0], addr[1], "stop-broadcaster"):
-            bc.publish("/swarm/status", {"event": "graceful_stop"})
+            bc.publish("/cmd/graceful_stop", {"event": "graceful_stop"})
             bc.close()
+        else:
+            # NO BROADCAST, NO THEATER (rule 2): a dead bus used to skip the
+            # graceful phase silently — stop then read as "graceful" while
+            # everything actually died by SIGTERM.
+            _log.warning("graceful stop: bus unreachable at %s:%s — falling through to SIGTERM", *addr)
+            console.print("[red]bus unreachable — no graceful broadcast; killing stragglers directly[/red]")
         console.print("[yellow]stop broadcast — agents finishing their current step…[/yellow]")
         time.sleep(2)  # let them land
 
-    # 2. SIGTERM any stragglers (they should have exited in step 1)
+    # 2. SIGTERM any stragglers (they should have exited in step 1).
+    # PID-REUSE GUARD (field 2026-12-06, review): a pid file outlives its
+    # agent — an agent that died on its own never cleans it up, and the OS
+    # hands that pid to an unrelated process. Verify the pid is alive AND
+    # still a suijin agent before signalling; a stale file is just removed.
     pid_files = list(Path(tempfile.gettempdir()).glob("suijin-agent-*.pid"))
     stopped = 0
     for pf in pid_files:
-        with contextlib.suppress(Exception):
+        try:
             pid = int(pf.read_text().strip())
-            os.kill(pid, signal.SIGTERM)
-            pf.unlink()
-            stopped += 1
+            if _pid_is_suijin_agent(pid):
+                os.kill(pid, signal.SIGTERM)
+                stopped += 1
+            else:
+                _log.debug("stop: stale pid file %s (pid %s not a live agent) — removed", pf.name, pid)
+            pf.unlink(missing_ok=True)
+        except Exception as error:  # noqa: BLE001 — one bad pid file never stops the sweep
+            _log.debug("stop: pid file %s unreadable: %s", pf.name, error)
     if stopped:
         console.print(f"[yellow]{stopped} agent(s) terminated[/yellow]")
 

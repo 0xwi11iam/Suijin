@@ -23,6 +23,6 @@
 .ui-menu-section { padding:8px 8px 4px; font-size:11px; line-height:14px; font-weight:500; color:var(--muted-foreground); }
 .ui-menu-form { padding:12px; }
 .kumo-popover-popup { max-height:min(28rem,calc(100dvh - 2rem)); overflow-y:auto; overscroll-behavior:contain; border:1px solid var(--border); border-radius:var(--radius-menu); background:var(--popover); color:var(--popover-foreground); box-shadow:var(--ui-panel-shadow); }
-.zero-tooltip-label { display:inline-flex; align-items:center; gap:8px; font-size:12px; font-weight:500; line-height:20px; }
-.zero-tooltip-shortcut { display:inline-flex; align-items:center; justify-content:center; min-height:20px; padding:0 6px; border-radius:6px; background:color-mix(in srgb,var(--foreground) 12%,transparent); color:var(--foreground); font:inherit; font-size:11px; line-height:18px; }
-.zero-tooltip-preview { white-space:normal; overflow-wrap:anywhere; line-height:1.7; }
+.sui-tooltip-label { display:inline-flex; align-items:center; gap:8px; font-size:12px; font-weight:500; line-height:20px; }
+.sui-tooltip-shortcut { display:inline-flex; align-items:center; justify-content:center; min-height:20px; padding:0 6px; border-radius:6px; background:color-mix(in srgb,var(--foreground) 12%,transparent); color:var(--foreground); font:inherit; font-size:11px; line-height:18px; }
+.sui-tooltip-preview { white-space:normal; overflow-wrap:anywhere; line-height:1.7; }

@@ -12,6 +12,16 @@
   --message-user-surface:#e9e9ed;
   --message-user-foreground:#19191c;
 }
+/* suijin tokens (field 2026-12-07): pages referenced these names before they
+   existed; defined once here so the styles resolve instead of silently dropping. */
+:root {
+  --muted-foreground-1: var(--muted-foreground);
+  --muted-foreground-2: color-mix(in srgb, var(--muted-foreground), transparent 22%);
+  --border-line: var(--border);
+  --field: var(--field-surface);
+  --icon-muted: var(--muted-foreground);
+}
+
 .dark {
   --message-user-surface:#303034;
   --message-user-foreground:#f5f5f7;

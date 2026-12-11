@@ -15,9 +15,23 @@ never let a parse failure masquerade as completion.
 from __future__ import annotations
 
 import contextlib
+import contextvars
 import os
 import re
 import time
+
+# WHO IS SPEAKING (set once per intent by _work_intent; read by the mesh tools in
+# dispatch — the tool table's lambdas receive only `args`, no agent context)
+_MESH_CONTEXT: contextvars.ContextVar = contextvars.ContextVar("mesh_context", default=None)
+
+from suijin.server.providers.lib import (
+    is_retryable_transport_error as _transport_retryable,
+    operator_retry_delay as _operator_retry_delay,
+)
+from suijin.server.agent.lib.compact import (
+    compact as _compact_messages,
+    resolve_trigger as _compaction_trigger,
+)
 
 SYSTEM_TEMPLATE = (
     "You are a worker agent on an authorized bug bounty engagement. "
@@ -319,7 +333,13 @@ AUTO_JOB_TOOLS = {"execute_terminal", "bash", "shell", "terminal", "run_command"
 JOB_WAIT_S = 10
 
 _PERMANENT_FAILURE = re.compile(
-    r"\b(?:400|401|403|404)\b"
+    # A STATUS CODE ONLY COUNTS STANDING ALONE (field 2026-12-06, review):
+    # the bare \b404\b matched inside URLs ("/users/404/test"), version
+    # numbers and ids — a worker whose note merely quoted a target-shaped
+    # path stranded itself as "waiting for the operator". The lookarounds
+    # refuse a code glued into a path (preceded by /) or a longer number,
+    # while "Error code: 404", "404 Not Found" and "404 - model" still match.
+    r"(?<![/\-\d])(?:400|401|403|404)(?![\d/])"
     r"|unknown model|invalid api key|incorrect api key|unauthori[sz]ed|forbidden"
     r"|must be author/model|no such model|does not exist|no api key|missing api key",
     re.I,
@@ -428,17 +448,23 @@ def _is_transient_provider_error(exc: BaseException) -> bool:
     return any(m in text for m in _TRANSIENT_MARKERS)
 
 
-def _generate_with_retry(generate_fn, messages, cfg, tap):
-    """Call the provider, retrying only failures a retry can fix."""
+def _generate_with_retry(generate_fn, messages, cfg, tap, max_attempts: int | None = None):
+    """Call the provider, retrying UNTIL IT WORKS (operator 2026-12-06: "keep asking until
+    it works again") — 5 seconds between the first three attempts, 10 seconds after, the
+    attempt number carried on the error so the operator's card can count it.
+    ``max_attempts`` bounds the wait for callers that must not stall (the hunt's naming
+    call falls back to the typed-target name instead of holding the spawn forever)."""
     last: BaseException | None = None
-    for attempt in range(_PROVIDER_ATTEMPTS):
+    attempt = 0
+    while True:
         try:
             return generate_fn(messages, cfg, on_delta=tap)
         except Exception as e:  # noqa: BLE001 — classified below
             last = e
-            if not _is_transient_provider_error(e) or attempt == _PROVIDER_ATTEMPTS - 1:
+            attempt += 1
+            if not _is_transient_provider_error(e) or (max_attempts is not None and attempt >= max_attempts):
                 raise
-            time.sleep(_PROVIDER_BACKOFF_S[attempt])
+            time.sleep(5.0 if attempt <= 3 else 10.0)
         finally:
             if tap is not None:
                 tap.flush()
@@ -530,6 +556,10 @@ def _work_intent(
         {"role": "user", "content": f"INTENT: {intent['text']}\n\nExecute this intent."},
     ]
 
+    # THE MESH CONTEXT (operator 2026-12-07): mesh tools need to know WHO is
+    # speaking; the dispatch table's lambdas are context-free, so the loop stamps
+    # the speaker once per intent. "engagement" IS the swarm id for swarm agents.
+    _MESH_CONTEXT.set({"identity": identity, "swarm": str(intent.get("engagement") or "")})
     _scope_name = f"swarm:{intent.get('engagement') or '_default'}:{identity}"
     facts: list[dict] = []
     parse_fails = 0
@@ -693,13 +723,38 @@ def _work_intent(
             # Wire-protocol flag, not a tunable: worker replies are ONE JSON
             # decision. On unless the operator sets swarm_json_mode=false.
             cfg["response_format_json"] = bool(cfg.get("swarm_json_mode", True))
+            # CONTEXT COMPACTION (field 2026-12-06, review): the pass loop
+            # appended full replies + results forever with no compaction — a
+            # long intent walked into the provider's context window. Same
+            # engine and trigger the think loop uses (one opinion, compact.py).
+            try:
+                trigger, keep = _compaction_trigger(cfg)
+                compacted = _compact_messages(messages, trigger_chars=trigger, **({"keep_recent": keep} if keep else {}))
+                if compacted is not messages:
+                    messages[:] = compacted
+                    print(f"[{route or 'worker'}] context compacted → {sum(len(str(m.get('content',''))) for m in messages) // 1000}k chars")
+            except Exception as compact_error:  # noqa: BLE001 — compaction never breaks the pass
+                print(f"[{route or 'worker'}] compaction skipped: {compact_error}")
             tap = _reasoning_tap(turn, on_reasoning)
             response = _generate_with_retry(generate, messages, cfg, tap)
         except Exception as e:  # noqa: BLE001 — provider errors become 'blocked'
             return {"state": "blocked", "facts": facts, "note": _failure_note(f"provider error: {e}", route, doubt)}
 
         if not isinstance(response, str) or response.startswith("Error:"):
-            return {"state": "blocked", "facts": facts, "note": _failure_note(str(response), route, doubt)}
+            # KEEP ASKING UNTIL IT WORKS (operator 2026-12-06): transport-class failures
+            # retry on the operator cadence (5s × 3, then 10s) instead of burning a pass —
+            # three rate-limited passes used to BLOCK the whole engagement. The attempt
+            # count goes to stdout so the run log shows it counting.
+            retry_attempt = 0
+            while isinstance(response, str) and _transport_retryable(response):
+                retry_attempt += 1
+                delay = _operator_retry_delay(retry_attempt)
+                print(f"[{route or 'worker'}] attempt {retry_attempt} failed — retrying in {delay:.0f}s ({str(response)[:120]})")
+                time.sleep(delay)
+                tap = _reasoning_tap(turn, on_reasoning)
+                response = _generate_with_retry(generate, messages, cfg, tap)
+            if not isinstance(response, str) or response.startswith("Error:"):
+                return {"state": "blocked", "facts": facts, "note": _failure_note(str(response), route, doubt)}
 
         # --- decision (parsed EXACTLY ONCE, failure ≠ completion) --------
         decision = _parse_decision(response)
@@ -831,7 +886,12 @@ def _work_intent(
                         ),
                     })
                     continue
-                return {"state": "blocked", "facts": facts, "note": f"asked operator twice — treating as stuck: {str(decision.get('question') or '')[:120]}"}
+                # "asked operator:" is the WAITING prefix agent._after_pass
+                # matches (field 2026-12-06, review): this note said "asked
+                # operator twice — …", which never matched, so the
+                # reached-the-ask-budget path could not land the agent in
+                # the waiting state it exists for.
+                return {"state": "blocked", "facts": facts, "note": f"asked operator: asked twice with no answer — {str(decision.get('question') or '')[:120]}"}
             parse_fails += 1
             if parse_fails >= 3:
                 return {"state": "blocked", "facts": facts, "note": "decisions never carried a tool_name (3 strikes — without a tool_name there is nothing to run)"}
@@ -901,6 +961,10 @@ def _work_intent(
         tool_calls_made += 1
         complete_rejections = 0   # real tool evidence — gate trusts progress again
         recent_results.append(result_str[:300])
+        # BOUNDED (rule 7): the fixation guard reads only the last 6 —
+        # the list used to grow one entry per result for the whole run
+        if len(recent_results) > 12:
+            del recent_results[: len(recent_results) - 12]
         with contextlib.suppress(Exception):
             from suijin.server.tools.lib.model_routing import should_escalate
 

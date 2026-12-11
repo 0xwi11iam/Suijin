@@ -202,9 +202,12 @@ def _announce_system(message: str) -> None:
     (phase changes, confirmed exploits), not model speech."""
     with contextlib.suppress(OSError):
         mesh_dir().mkdir(parents=True, exist_ok=True)
+        _rotate_gc()
+        sys_p = _gc_log()
+        pre = sys_p.stat().st_size if sys_p.exists() else 0  # first write: no file yet
         with _gc_log().open("a", encoding="utf-8") as f:
             f.write(f"{_stamp()}|{os.getpid()}|system|{_engagement_tag()}|{str(message)[:400]}\n")
-        _tail_reset()
+        _tail_reset(pre)
 
 
 def refresh_runtime_block() -> None:
@@ -321,9 +324,15 @@ def broadcast(message: str, name: str = "") -> str:
 
     with contextlib.suppress(OSError):
         mesh_dir().mkdir(parents=True, exist_ok=True)
+        _rotate_gc()
+        gc_p = _gc_log()
+        pre = gc_p.stat().st_size if gc_p.exists() else 0  # first broadcast: no file yet
         with _gc_log().open("a", encoding="utf-8") as f:
             f.write(f"{_stamp()}|{os.getpid()}|{name or 'agent'}|{_engagement_tag()}|{msg}\n")
-        _tail_reset()
+        # reset to the PRE-WRITE size (not 0): our own line is not re-polled,
+        # teammates' lines after our last poll are not skipped, and the next
+        # poll reads a few bytes instead of the whole history
+        _tail_reset(pre)
         # OUR voice closes the unanswered window: everything a teammate
         # says AFTER this point is a message we haven't replied to yet
         _node["last_outbound_gc"] = _gc_log().stat().st_size
@@ -381,23 +390,81 @@ def dm_remote(ref: str, message: str, name: str = "") -> str:
 
 
 def _tail(path: Path, offset: float) -> tuple[list[str], float]:
-    """Lines appended to `path` since `offset` (mtime gate)."""
+    """Lines appended to `path` since a BYTE offset (was mtime-gated
+    whole reads — every think turn re-read the entire gc.log whenever
+    anything changed anywhere, the per-turn O(history) scan that grew
+    with run length; 2026-12-07 efficiency round). A trailing partial
+    line (a writer mid-append) is held back: the offset rewinds to its
+    start so the next poll delivers it complete. An offset past the end
+    means the file was rotated/recreated — restart from its top."""
     with contextlib.suppress(OSError):
-        mtime = path.stat().st_mtime
-        if mtime <= offset:
+        size = path.stat().st_size
+        if offset > size:
+            offset = 0.0  # rotation/recreation — the live feed restarts
+        if size <= offset:
             return [], offset
-        lines = [ln for ln in path.read_text(encoding="utf-8", errors="replace").splitlines() if ln.strip()]
-        return lines, mtime
+        with path.open("rb") as fh:
+            fh.seek(int(offset))
+            raw = fh.read()
+        if not raw.endswith(b"\n"):
+            cut = raw.rfind(b"\n")
+            if cut == -1:
+                return [], offset  # nothing complete appended yet
+            raw = raw[: cut + 1]
+        lines = [ln for ln in raw.decode("utf-8", errors="replace").splitlines() if ln.strip()]
+        return lines, offset + len(raw)
     return [], offset
+
+
+#: first-poll / reset clamp: an agent joining reads the recent WINDOW, not
+#: the whole history (matches what the render shows — the last GC_KEEP)
+_RECENT_WINDOW = 64 * 1024
+#: gc.log cap — one archived generation (gc.log.1), rotation checked on append
+_GC_MAX_BYTES = 16 * 1024 * 1024
+
+
+def _recent_start(path: Path) -> float:
+    with contextlib.suppress(OSError):
+        return float(max(0, path.stat().st_size - _RECENT_WINDOW))
+    return 0.0
+
+
+def _rotate_gc() -> None:
+    """Bound gc.log (rule 7): one .1 generation, checked on append.
+    Readers hold byte offsets — _tail's offset>size guard restarts them
+    on the fresh file, and outbound markers do the same."""
+    with contextlib.suppress(OSError):
+        gc = _gc_log()
+        if gc.exists() and gc.stat().st_size > _GC_MAX_BYTES:
+            gc.replace(gc.with_name(gc.name + ".1"))
+
+
+def _last_lines(path: Path, count: int, window: int = _RECENT_WINDOW) -> list[str]:
+    """The last `count` non-empty lines WITHOUT reading the whole file —
+    a reverse window big enough for the ask (render only ever used the
+    tail; the old whole-reads fed a slice that threw everything away)."""
+    with contextlib.suppress(OSError):
+        size = path.stat().st_size
+        if not size:
+            return []
+        with path.open("rb") as fh:
+            fh.seek(max(0, size - window))
+            raw = fh.read().decode("utf-8", errors="replace")
+        return [ln for ln in raw.splitlines() if ln.strip()][-count:]
+    return []
 
 
 _tail_state: dict = {"gc": 0.0, "dm": {}, "gc_lines": [], "dm_lines": [], "wire": 0.0}
 
 
-def _tail_reset() -> None:
-    _tail_state["gc"] = 0.0
+def _tail_reset(at: float | None = None) -> None:
+    """Reset the poll offsets. `at` = the size captured BEFORE our own
+    append (2026-12-07: resetting to 0 made the next poll re-read the
+    whole file from scratch — after every single broadcast). No `at`
+    (mesh start) = start from the recent window, not byte zero."""
+    _tail_state["gc"] = _recent_start(_gc_log()) if at is None else float(at)
     _tail_state["dm"] = {}
-    _tail_state["wire"] = 0.0
+    _tail_state["wire"] = _recent_start(_wire_inbox())
 
 
 def poll_chat() -> list[str]:
@@ -440,7 +507,9 @@ def render_chat_block() -> str:
     engagement) — the agent can self-filter relevance without burning
     a reasoning turn on it (2026-10-02: lab-target chatter from an
     unrelated engagement's session confused the run's opening turn)."""
-    gc_lines, _ = _tail(_gc_log(), 0.0)
+    # BOUNDED READ (2026-12-07): the render only ever used the last
+    # GC_KEEP lines — the old call re-read the WHOLE gc.log every turn
+    gc_lines = _last_lines(_gc_log(), GC_KEEP * 3)
     if not gc_lines and not _tail_state["dm_lines"]:
         return ""
     _peer_summaries = {int(p.get("pid") or 0): str(p.get("summary", ""))[:50] for p in peers()}
@@ -490,6 +559,8 @@ def unanswered_team_lines() -> list[str]:
             return []
         offset = _node.get("last_outbound_gc", 0)
         size = gc.stat().st_size
+        if offset > size:
+            offset = 0  # rotation/recreation — restart from the fresh file
         if size <= offset:
             return []
         with gc.open("rb") as fh:
@@ -572,7 +643,7 @@ def duplicate_work_line(last_action_texts: list[str]) -> str:
         paths = set(_re.findall(r"(/[A-Za-z0-9_.\-/]{4,60})", blob))
         if not paths:
             return ""
-        for ln in gc.read_text(errors="replace").splitlines()[-80:]:
+        for ln in _last_lines(gc, 80):
             with contextlib.suppress(Exception):
                 _ts, pid, name, msg = ln.split("|", 3)
                 their = _peer_summaries.get(int(pid), "").lower()
@@ -1024,7 +1095,7 @@ def _handle_wire(req: dict) -> dict:
         pid = os.getpid()
         p = mesh_dir() / f"{pid}-state.json"
         with contextlib.suppress(Exception):
-            return {"digest": json.loads(p.read_text())[:4000] if False else json.loads(p.read_text())}
+            return {"digest": json.loads(p.read_text())}
         return {"digest": {}}
     if op == "STATUS":
         return {"text": status()[:4000]}

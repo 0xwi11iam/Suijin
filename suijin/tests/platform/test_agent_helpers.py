@@ -268,34 +268,19 @@ def test_payload_generator():
 
 
 def test_supervisor_patterns():
-    from suijin.modules.agent.lib.supervisor import (
-        _detect_bookkeeping_loop,
-        _detect_missed_flag,
-        _detect_repeating_tool,
-        analyze_trace,
-    )
+    # RETIRED 2026-12-07 alongside the coach sweep: only the detectors the
+    # reflex assessor imports still exist (bookkeeping_loop / analyze_trace
+    # gone with the machinery).
+    from suijin.modules.agent.lib.supervisor import _detect_missed_flag, _detect_repeating_tool
 
-    # Repeating tool
     trace = [
         {"tool_name": "nmap", "thought": "scanning"},
         {"tool_name": "nmap", "thought": "still scanning"},
         {"tool_name": "nmap", "thought": "scanning again"},
     ]
     assert _detect_repeating_tool(trace) is not None
-    # Bookkeeping loop
-    trace2 = [
-        {"tool_name": "write_note", "thought": "note"},
-        {"tool_name": "job_list", "thought": "checking"},
-        {"tool_name": "record_finding", "thought": "recording"},
-        {"tool_name": "check_knowledge", "thought": "checking kg"},
-    ]
-    assert _detect_bookkeeping_loop(trace2) is not None
-    # Missed flag
     trace3 = [{"tool_name": "http_request", "tool_output": "FLAG{test_flag_123}", "thought": "interesting"}]
     assert _detect_missed_flag(trace3) is not None
-    # analyze_trace integration
-    assert analyze_trace([]) is None
-    assert analyze_trace(trace) is not None
 
 
 def test_oracle_anomaly():

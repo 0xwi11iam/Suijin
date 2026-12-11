@@ -1,6 +1,6 @@
 import { Tooltip } from "@/components/ui/tooltip";
 import { Disclosure } from "@/components/ui/disclosure";
-import { getFindingPriority } from "@0/engine/dist/shared/finding-priority.js";
+import { getFindingPriority } from "@/engine/shared/finding-priority";
 import { useDeferredValue, useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";

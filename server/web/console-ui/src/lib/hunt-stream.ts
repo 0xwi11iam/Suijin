@@ -1,4 +1,4 @@
-import { accessMilestoneFromArtifact, type AccessMilestone } from "@0/engine/dist/shared/access-milestone.js";
+import { accessMilestoneFromArtifact, type AccessMilestone } from "@/engine/shared/access-milestone";
 /**
  * Hunt-lane event types and parsing helpers.
  *
@@ -57,7 +57,6 @@ export type osecHuntEvent =
       duration_ms?: number;
     };
 
-export type HuntEventKind = osecHuntEvent["kind"];
 
 /**
  * Regex that matches a `path/with/slashes.ext:lineno` reference inside a

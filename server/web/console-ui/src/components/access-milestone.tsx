@@ -1,8 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
 import { useBackendApi } from "@/api";
-import { accessMilestoneFromArtifact, appendAccessMilestone, visibleAccessMilestones } from "@0/engine/dist/shared/access-milestone.js";
+import { accessMilestoneFromArtifact, appendAccessMilestone, visibleAccessMilestones } from "@/engine/shared/access-milestone";
 import { Link } from "react-router-dom";
-import type { AccessMilestone } from "@0/engine/dist/shared/access-milestone.js";
+import type { AccessMilestone } from "@/engine/shared/access-milestone";
 export function AccessMilestoneBanner({ milestone, scanId, at }: { milestone: AccessMilestone; scanId: string; at?: number }) {
   const verifiedAt = milestone.verifiedAt ?? at;
   const date = verifiedAt !== undefined && Number.isFinite(verifiedAt) && Math.abs(verifiedAt) <= 8_640_000_000_000_000 ? new Date(verifiedAt) : null;
@@ -31,14 +31,3 @@ export function AccessMilestoneBanner({ milestone, scanId, at }: { milestone: Ac
   </section>;
 }
 
-/** Assessment context, without assigning unrelated artifacts to this finding. */
-export function AssessmentAccessMilestones({ scanId }: { scanId: string }) {
-  const { client, getScanEvents } = useBackendApi();
-  const events = useQuery({ queryKey: ["scan-events", client.backendId, scanId], queryFn: () => getScanEvents(scanId), refetchInterval: 3000 });
-  const milestones = (events.data?.events ?? []).reduce<Array<{ milestone: AccessMilestone; at: number }>>((items, event) => {
-    const milestone = accessMilestoneFromArtifact(event.eventType, event.payload, scanId, event.id);
-    return milestone ? appendAccessMilestone(items, { milestone, at: event.timestamp }) : items;
-  }, []);
-  if (!milestones.length) return null;
-  return <section className="space-y-3" aria-label="Assessment access milestones"><h3 className="text-sm font-medium">Assessment access milestones</h3>{visibleAccessMilestones(milestones).map(({ milestone, at }) => <AccessMilestoneBanner key={milestone.key} milestone={milestone} scanId={scanId} at={at} />)}</section>;
-}

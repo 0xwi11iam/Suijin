@@ -1,5 +1,5 @@
 import { useState } from "react";
-import type { ConsoleSessionSnapshot } from "@0/engine/shared";
+import type { ConsoleSessionSnapshot } from "@/engine/shared";
 import { Disclosure } from "@/components/ui/disclosure";
 import { Input } from "@/components/ui/input";
 import { JsonView } from "@/console/json-view";

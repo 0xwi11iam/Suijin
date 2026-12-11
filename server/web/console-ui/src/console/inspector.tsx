@@ -1,6 +1,6 @@
 import { ContextRing } from "@/components/ui/context-ring";
 import { Disclosure } from "@/components/ui/disclosure";
-import type { ConsoleSessionSnapshot, HarnessUiEvent, HarnessViewBlock } from "@0/engine/shared";
+import type { ConsoleSessionSnapshot, HarnessUiEvent, HarnessViewBlock } from "@/engine/shared";
 import { Link } from "react-router-dom";
 import { TaskProgressList } from "./task-progress";
 import { Button } from "@/components/ui/button";

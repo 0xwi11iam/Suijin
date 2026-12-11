@@ -8,7 +8,7 @@ import type {
   DesktopConsoleSessionStatus,
   DesktopConsoleTurnBudget,
   DesktopConsoleUsage,
-} from "@0/engine/shared";
+} from "@/engine/shared";
 
 export interface ToolCallState {
   id: string;

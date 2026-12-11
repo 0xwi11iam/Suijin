@@ -221,35 +221,8 @@ class TestDeadPathsRevived:
         lines = am.what_worked("http://t")
         assert any("rce" in ln for ln in lines)
 
-    def test_supervisor_llm_call_matches_generate_contract(self):
-        """The every-15th-iter deep analysis was DEAD: prompt=/system=
-        kwargs mismatched the (messages, max_tokens=…) seam and the
-        TypeError was swallowed. It must now go through as messages."""
-        import asyncio
-
-        from suijin.modules.agent.lib.supervisor import analyze_trace_with_llm
-
-        calls = []
-
-        async def fake_generate(messages, config=None, on_delta=None, **kw):
-            calls.append((messages, kw))
-            return "focus on the upload endpoint"
-
-        trace = [{"tool_name": "http_request", "thought": "probing", "success": True}]
-        out = asyncio.run(analyze_trace_with_llm(trace, {"current_phase": "recon"}, fake_generate))
-        assert out == "focus on the upload endpoint"
-        assert calls and isinstance(calls[0][0], list) and calls[0][0][0]["role"] == "system"
-        assert calls[0][1].get("max_tokens") == 150
-
-    def test_supervisor_llm_dead_contract_still_never_raises(self):
-        import asyncio
-
-        from suijin.modules.agent.lib.supervisor import analyze_trace_with_llm
-
-        async def broken_generate(messages, **kw):
-            raise RuntimeError("provider down")
-
-        assert asyncio.run(analyze_trace_with_llm([{"tool_name": "x"}], {}, broken_generate)) is None
+    # RETIRED 2026-12-07: the supervisor LLM deep pass (analyze_trace_with_llm)
+    # had no production caller and retired with the coach sweep.
 
     def test_oracle_llm_hypotheses_now_reach_the_model(self):
         import asyncio

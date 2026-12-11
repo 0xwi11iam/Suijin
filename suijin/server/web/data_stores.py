@@ -21,6 +21,7 @@ import threading
 import time
 from pathlib import Path
 
+from suijin.server.web import ops_common
 from suijin.server.web.data_hub import (
     OPERATOR,
     PUBLIC,
@@ -39,14 +40,13 @@ from suijin.server.web.data_hub import (
 
 
 def _cfg() -> Path:
-    from suijin.server.platform.lib.workspace import WORKSPACE_DIR
-
-    return Path(WORKSPACE_DIR)
+    # ONE HOME (field 2026-12-06, rule 4): the twins of these helpers live in
+    # ops_common — this wrapper keeps the module's call sites unchanged.
+    return ops_common.cfg()
 
 
 def _rt() -> Path:
-    base = _cfg()
-    return base.parent if base.name == "config" else base
+    return ops_common.rt()
 
 
 def _swarm_db() -> Path:
@@ -60,15 +60,18 @@ def _engagements_root() -> Path:
 # ── small caches: the catalog is polled, so summaries are reused for a few seconds ───────────
 
 _CACHE: dict[str, tuple[float, object]] = {}
+_CACHE_LOCK = threading.Lock()
 _TTL = 5.0
 
 
 def _cached(key: str, build, ttl: float = _TTL):
-    hit = _CACHE.get(key)
-    if hit and time.time() - hit[0] < ttl:
-        return hit[1]
-    value = build()
-    _CACHE[key] = (time.time(), value)
+    with _CACHE_LOCK:
+        hit = _CACHE.get(key)
+        if hit and time.time() - hit[0] < ttl:
+            return hit[1]
+    value = build()  # build OUTSIDE the lock — builders read stores
+    with _CACHE_LOCK:
+        _CACHE[key] = (time.time(), value)
     return value
 
 
@@ -230,7 +233,7 @@ def _swarm_status() -> list[dict]:
             if busy
             else ("armed" if cfg.get("swarm_autopilot", True) not in (False, 0, "false") else "off"),
             "pause_flag": pause_flag,
-            "leader": m2 if False else m1,
+            "leader": m1,  # was `m2 if False else m1` — dead conditional from an abandoned edit
             "supervisor": m2 or m1,
             "worker": m3 or m2 or m1,
             "planner": routing.get("planner") or "",
@@ -242,14 +245,7 @@ def _swarm_status() -> list[dict]:
 
 def _jobs() -> list[dict]:
     """Background jobs started in THIS process (the registry is in-memory per process)."""
-    with contextlib.suppress(Exception):
-        from suijin.server.tools.lib import job_registry
-
-        rows = []
-        for job in sorted(job_registry.list_jobs(), key=lambda item: item.get("started_at") or 0, reverse=True):
-            rows.append({key: value for key, value in job.items() if not str(key).startswith("_")})
-        return rows
-    return []
+    return ops_common.jobs()
 
 
 def _structured_files() -> list[dict]:
@@ -283,7 +279,7 @@ def _tracked_pids() -> list[dict]:
 
 # ── engagements ────────────────────────────────────────────────────────────────────────────
 
-ENGAGEMENT_SKIP = {"home", "tmp"}  # the agent's userland and scratch: big, and it can hold secrets
+ENGAGEMENT_SKIP = ops_common.ENGAGEMENT_SKIP  # ONE home (rule 4): defined in ops_common
 
 
 def _engagement_folders() -> list[Path]:
@@ -333,7 +329,7 @@ def _engagement_summary(folder: Path) -> dict:
                 exploits = len((json.loads(catalog.read_text()) or {}).get("entries") or {})
         return {
             "id": folder.name,
-            "kind": str(meta.get("kind") or ("chat" if False else "engagement")) if meta else "legacy",
+            "kind": str(meta.get("kind") or "engagement") if meta else "legacy",
             "name": str(meta.get("name") or folder.name),
             "target": str(meta.get("target") or ""),
             "permissions": str(meta.get("permissions") or ""),
@@ -379,8 +375,10 @@ def _engagement_rows() -> list[dict]:
     findings = _engagement_findings()
     rows = []
     for folder in _engagement_folders():
-        row = _engagement_summary(folder)
-        row["findings"] = findings.get(folder.name, 0)
+        # COPY BEFORE MUTATE (field 2026-12-06, review): _engagement_summary is
+        # TTL-cached — writing "findings" into the cached dict in place let a
+        # concurrent reader hit "dict changed size during iteration".
+        row = {**_engagement_summary(folder), "findings": findings.get(folder.name, 0)}
         rows.append(row)
     rows.sort(key=lambda row: row.get("lastActivity") or "", reverse=True)
     return rows
@@ -389,6 +387,11 @@ def _engagement_rows() -> list[dict]:
 def register_engagements() -> None:
     """One set of stores per engagement folder; folders that are gone are forgotten."""
     unregister("engagement")  # the id "engagement" itself does not exist; "engagement.<slug>.*" do
+    # CACHE EVICTION (field 2026-12-06, review): unregister dropped the stores
+    # but the TTL cache kept every deleted engagement's summary forever.
+    with _CACHE_LOCK:
+        for key in [key for key in _CACHE if key.startswith("engagement.")]:
+            _CACHE.pop(key, None)
     for folder in _engagement_folders():
         base = f"engagement.{folder.name}"
         label = folder.name
@@ -576,21 +579,11 @@ def _mesh_peers() -> list[dict]:
 
 def _mesh_chat() -> list[dict]:
     """The mesh group chat, newest first: `ts|src|eng|…|msg` lines."""
-    file = _rt() / "mesh" / "gc.log"
-    rows = []
-    if file.is_file():
-        with contextlib.suppress(OSError):
-            for line in file.read_text(errors="replace").splitlines()[-400:]:
-                parts = line.split("|")
-                if len(parts) >= 3:
-                    rows.append(
-                        {"ts": parts[0], "src": parts[1], "engagement": parts[2], "message": "|".join(parts[3:])[:400]}
-                    )
-    rows.reverse()
-    return rows
+    return ops_common.gc_chat_rows(_rt() / "mesh" / "gc.log")
 
 
 _SYSTEM: dict = {"at": 0.0, "value": {}, "sampling": False}
+_SYSTEM_SPAWN_LOCK = threading.Lock()
 SYSTEM_SAMPLE_S = 5.0
 
 
@@ -606,9 +599,12 @@ def _sample_system() -> None:
 def _system_stats() -> list[dict]:
     """The latest system sample, instantly. Collecting one takes about two seconds on macOS
     (reading disk counters), so it is never done on a request path: a background thread samples."""
-    if not _SYSTEM["sampling"]:
-        _SYSTEM["sampling"] = True
-        threading.Thread(target=_sample_system, daemon=True, name="system-stats").start()
+    # SPAWN IS ATOMIC (field 2026-12-06, review): check-then-act without a
+    # lock let two concurrent requests each start a forever-sampler thread.
+    with _SYSTEM_SPAWN_LOCK:
+        if not _SYSTEM["sampling"]:
+            _SYSTEM["sampling"] = True
+            threading.Thread(target=_sample_system, daemon=True, name="system-stats").start()
     if not _SYSTEM["value"]:
         return []
     return [{**_SYSTEM["value"], "sampled_age_s": round(time.time() - _SYSTEM["at"], 1)}]

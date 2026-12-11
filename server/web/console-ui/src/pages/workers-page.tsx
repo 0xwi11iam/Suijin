@@ -1,6 +1,6 @@
 import { LoadingState } from "@/components/state-panel";
 import { useNavigate } from "react-router-dom";
-import { DEFAULT_AUTONOMY_MODE } from "@0/engine/dist/shared/desktop-console.js";
+import { DEFAULT_AUTONOMY_MODE } from "@/engine/shared/desktop-console";
 import { createChatOnExecutionHost } from "@/console/model-source";
 import { backendRouteHref } from "@/console/chat-host";
 import { Tooltip } from "@/components/ui/tooltip";
@@ -10,7 +10,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Play, Plus, Trash2, Square, RefreshCw } from "lucide-react";
 import { localControlFetch } from "@/api";
 import { useBackendSelection } from "@/backend-context";
-import type { BackendDescriptor } from "@0/engine/dist/shared/backend-protocol.js";
+import type { BackendDescriptor } from "@/engine/shared/backend-protocol";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";

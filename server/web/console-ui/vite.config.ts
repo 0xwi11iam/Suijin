@@ -9,30 +9,33 @@ const rootDir = fileURLToPath(new URL(".", import.meta.url));
 const { version } = JSON.parse(readFileSync(resolve(rootDir, "package.json"), "utf8")) as { version: string };
 
 export default defineConfig({
-  define: { __ZERO_VERSION__: JSON.stringify(version) },
+  define: { __SUIJIN_VERSION__: JSON.stringify(version) },
   plugins: [react(), tailwindcss()],
   resolve: {
     alias: {
       "@": resolve(rootDir, "src"),
-      // 0's upstream source, carried verbatim in zero/src (see zero/README.md). Upstream files import
-      // their own modules through this alias, so they never resolve to the console's modified copies.
-      "@zero": resolve(rootDir, "zero/src"),
     },
   },
   server: {
     host: "127.0.0.1",
     port: 5173,
     strictPort: true,
-    hmr: { host: "127.0.0.1", ...(process.env.ZERO_DEV_FRONTEND_PORT ? { clientPort: Number(process.env.ZERO_DEV_FRONTEND_PORT) } : {}) },
+    hmr: { host: "127.0.0.1" },
   },
   build: {
     outDir: "dist",
     emptyOutDir: true,
     rolldownOptions: {
-      // Two documents: the console, and the new-engagement landing (0's new-thread screen, kept in
-      // its own document so its stylesheet stays out of the console). Served same-origin at
-      // /zero/home.html by the console's static handler.
-      input: { operations: resolve(rootDir, "index.html"), "zero-home": resolve(rootDir, "zero/home.html") },
+      input: { operations: resolve(rootDir, "index.html") },
+      // STABLE FILENAMES (field 2026-12-07): hashed names meant every rebuild
+      // orphaned the operator's open tab — its index.html pointed at assets that
+      // no longer existed, so pages came back unstyled, blank or dead. Fixed
+      // names get overwritten in place: an open tab survives every rebuild.
+      output: {
+        entryFileNames: "assets/operations.js",
+        chunkFileNames: "assets/[name].js",
+        assetFileNames: "assets/[name][extname]",
+      },
     },
   },
 });

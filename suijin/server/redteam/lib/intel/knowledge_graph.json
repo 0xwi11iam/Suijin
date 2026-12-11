@@ -183,5 +183,59 @@
       "0",
       "0"
     ]
+  },
+  "http://t": {
+    "verified": [
+      {
+        "rule": "sqli: login bypass (EXP-001)",
+        "evidence": "POC verified by catalog_exploit (EXP-001)",
+        "confidence": 1.0,
+        "verified_at": "2026-12-06T08:49:08.039867+00:00",
+        "last_seen": "2026-12-06T08:49:28.614228+00:00"
+      },
+      {
+        "rule": "rce: one (EXP-001)",
+        "evidence": "POC verified by catalog_exploit (EXP-001)",
+        "confidence": 1.0,
+        "verified_at": "2026-12-06T08:49:08.115756+00:00",
+        "last_seen": "2026-12-06T08:49:08.115772+00:00"
+      },
+      {
+        "rule": "sqli: t (EXP-001)",
+        "evidence": "POC verified by catalog_exploit (EXP-001)",
+        "confidence": 1.0,
+        "verified_at": "2026-12-06T08:49:28.197533+00:00",
+        "last_seen": "2026-12-06T08:49:28.817330+00:00"
+      },
+      {
+        "rule": "sqli: real proof (EXP-001)",
+        "evidence": "POC verified by catalog_exploit (EXP-001)",
+        "confidence": 1.0,
+        "verified_at": "2026-12-06T08:49:28.312994+00:00",
+        "last_seen": "2026-12-06T08:49:28.313007+00:00"
+      },
+      {
+        "rule": "sqli: computed sqli (EXP-001)",
+        "evidence": "POC verified by catalog_exploit (EXP-001)",
+        "confidence": 1.0,
+        "verified_at": "2026-12-06T08:49:28.383402+00:00",
+        "last_seen": "2026-12-06T08:49:28.383419+00:00"
+      },
+      {
+        "rule": "auth_bypass: vertical bypass (EXP-001)",
+        "evidence": "POC verified by catalog_exploit (EXP-001)",
+        "confidence": 1.0,
+        "verified_at": "2026-12-06T08:49:28.453612+00:00",
+        "last_seen": "2026-12-06T08:49:28.453626+00:00"
+      },
+      {
+        "rule": "ssrf: metadata (EXP-001)",
+        "evidence": "POC verified by catalog_exploit (EXP-001)",
+        "confidence": 1.0,
+        "verified_at": "2026-12-06T08:49:28.682224+00:00",
+        "last_seen": "2026-12-06T08:49:28.682242+00:00"
+      }
+    ],
+    "_updated": "2026-12-06T08:49:28.817347+00:00"
   }
 }

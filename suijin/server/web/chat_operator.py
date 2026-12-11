@@ -29,8 +29,14 @@ from __future__ import annotations
 import contextlib
 import json
 import re
+import time
 import uuid
 from typing import Callable
+
+from suijin.server.providers.lib import (
+    is_retryable_transport_error as providers_transport_retryable,
+    operator_retry_delay as providers_retry_delay,
+)
 
 #: Model steps in one turn (a step is one reply, with or without a tool).
 CHAT_MAX_STEPS = 12
@@ -329,8 +335,13 @@ def _response_problem(response) -> str | None:
     return None
 
 
-def _model_step(generate_step: Callable, messages: list[dict], emit_delta: Callable) -> tuple[object, str]:
-    """One model call. Live reasoning pieces are streamed to the operator as they arrive."""
+def _model_step(generate_step: Callable, messages: list[dict], emit_delta: Callable, on_retry: Callable | None = None, cancelled: Callable | None = None) -> tuple[object, str]:
+    """One model call. Live reasoning pieces are streamed to the operator as they arrive.
+
+    KEEP ASKING UNTIL IT WORKS (operator 2026-12-06): a provider failure retries — 5 seconds
+    between the first three attempts, 10 seconds after, forever — and every attempt is
+    announced through ``on_retry(attempt, delay, error)`` so the error card shows the count.
+    The wait is sliced so Stop/Delete land mid-wait."""
     pieces: list[str] = []
 
     def on_delta(kind, text):
@@ -339,11 +350,35 @@ def _model_step(generate_step: Callable, messages: list[dict], emit_delta: Calla
             with contextlib.suppress(Exception):
                 emit_delta("reasoning", str(text))
 
-    try:
-        response = generate_step(messages, on_delta)
-    except Exception as error:  # noqa: BLE001 — a provider failure is the turn's error, never a crash
-        response = f"Error: {type(error).__name__}: {error}"
-    return response, "".join(pieces).strip()
+    attempt = 0
+    # QUOTA DEATH IS LOUD, NOT SILENT (field 2026-12-08, "it just died. didn't do any
+    # work"): a provider rate limit (Z.ai 1302) retried forever hung the turn silently.
+    # Rate-limit failures are announced with the reason, and after 8 straight ones the
+    # turn ends with a clear error — the quota resets on its own; retrying for hours
+    # helps nobody.
+    rate_limit_streak = 0
+    while True:
+
+        try:
+            response = generate_step(messages, on_delta)
+            return response, "".join(pieces).strip()
+        except Exception as error:  # noqa: BLE001 — retried per the operator's cadence, never a crash
+            attempt += 1
+            is_rate_limit = "1302" in str(error) or "rate limit" in str(error).lower()
+            # CADENCE (operator 2026-12-08): attempt 1 → 5s, 2–9 → 10s, 10+ → 30s
+            delay = 5.0 if attempt == 1 else 10.0 if attempt < 10 else 30.0
+            # 429 NEVER ENDS THE TURN (operator 2026-12-08): the error shows, the retry
+            # continues on the same cadence — the quota resets on its own.
+            announce = RuntimeError(
+                f"provider rate-limited (plan quota) — attempt {attempt}, retrying in {delay:.0f}s"
+            ) if is_rate_limit else error
+            if on_retry is not None:
+                with contextlib.suppress(Exception):
+                    on_retry(attempt, delay, announce)
+            for _ in range(max(1, int(delay / 0.5))):
+                if cancelled is not None and cancelled():
+                    return f"Error: {type(error).__name__}: {error}", "".join(pieces).strip()
+                time.sleep(0.5)
 
 
 def _record_thought(thought: str, streamed: str, record: Callable) -> None:
@@ -364,6 +399,8 @@ def run_turn(
     run_tool: Callable,
     emit_delta: Callable,
     record: Callable,
+    paused: Callable | None = None,
+    max_tool_rounds: int = 16,
     cancelled: Callable[[], bool] | None = None,
     after_tool: Callable[[], None] | None = None,
     pending: Callable[[], str | None] | None = None,
@@ -383,7 +420,15 @@ def run_turn(
         {"role": "user", "content": user_text},
     ]
     steps = 0
+    # PAUSE HOLDS AT THE ROUND BOUNDARY (operator 2026-12-09): the messages accumulated
+    # so far are the state; the same conversation continues on unpause. Nothing is
+    # discarded — pause only delays the next model round.
+    while paused is not None and paused():
+        if cancelled():
+            return {"state": "cancelled", "reply": "", "steps": steps, "note": "paused", "capped": False}
+        time.sleep(0.5)
     empties = 0
+    transport_retries = 0
     nudges = 0
     for _ in range(max_steps):
         if cancelled():
@@ -392,7 +437,15 @@ def run_turn(
             extra = pending()
             if extra:
                 messages.append({"role": "user", "content": f"The operator sent this while you were working: {extra}"})
-        response, streamed = _model_step(generate_step, messages, emit_delta)
+        response, streamed = _model_step(
+            generate_step, messages, emit_delta,
+            on_retry=lambda attempt, delay, error: record(
+                "assistant.message",
+                phase="error",
+                content=f"attempt {attempt} failed — retrying in {delay:.0f}s ({type(error).__name__}: {str(error)[:140]})",
+            ),
+            cancelled=cancelled,
+        )
         problem = _response_problem(response)
         # A reasoning model that never emits content hands its reasoning back AS the response
         # (see providers generate): that is a missing answer, not one — and it already streamed.
@@ -419,6 +472,23 @@ def run_turn(
             ]
             continue
         if problem:
+            # KEEP ASKING UNTIL IT WORKS (operator 2026-12-06): a transport-class failure
+            # (provider unreachable / rate-limited / timed out) retries on the operator's
+            # cadence — the attempt count journals into the error card each round. Hard
+            # config errors (invalid key, unknown model) still end the turn for a human.
+            if isinstance(response, str) and providers_transport_retryable(response):
+                transport_retries += 1
+                delay = providers_retry_delay(transport_retries)
+                record(
+                    "assistant.message",
+                    phase="error",
+                    content=f"attempt {transport_retries} failed — retrying in {delay:.0f}s ({str(response)[7:170]})",
+                )
+                for _ in range(max(1, int(delay / 0.5))):
+                    if cancelled():
+                        return {"state": "error", "reply": "", "steps": steps, "note": "cancelled", "capped": False}
+                    time.sleep(0.5)
+                continue
             note = (
                 f"the model returned an empty reply {CHAT_EMPTY_RETRIES + 1} times" if problem == "empty" else problem
             )
@@ -429,6 +499,9 @@ def run_turn(
         steps += 1
         _record_thought(step["thought"], streamed, record)
         use_tool = step["action"] == "use_tool" and bool(step["tool_name"])
+        if steps >= max_tool_rounds:
+            record("assistant.message", content=f"Stopping here \u2014 this turn hit the {max_tool_rounds}-round tool limit. Send a message to continue.", phase="error")
+            return {"state": "error", "reply": "", "steps": steps, "note": f"tool-round cap ({max_tool_rounds})", "capped": True}
         if step["reply"]:
             record("assistant.message", content=step["reply"], phase="step" if use_tool else "final")
         if not use_tool:
@@ -443,6 +516,14 @@ def run_turn(
         record("tool.call", id=call_id, name=step["tool_name"], args=step["tool_args"])
         try:
             result = run_tool(step["tool_name"], step["tool_args"])
+            # STOP WORK / OPERATOR QUESTION (operator 2026-12-09): the tool itself says
+            # the closing line (or asks the operator's question) and ends the turn. The
+            # line is recorded as the final say; the frontend treats it like any say.
+            if isinstance(result, dict) and result.get("__end_turn__"):
+                end_record = result.get("record") or {}
+                record("assistant.message", content=str(end_record.get("content") or ""), phase="final")
+                state = "stopped_by_agent" if result.get("state") == "stopped_by_agent" else "question"
+                return {"state": state, "reply": str(end_record.get("content") or ""), "steps": steps + 1, "note": "", "capped": False}
             result_text = result if isinstance(result, str) else json.dumps(result, default=str, ensure_ascii=False)
         except Exception as error:  # noqa: BLE001 — a tool error feeds back to the model
             result_text = f"Error: {type(error).__name__}: {error}"
@@ -466,7 +547,15 @@ def run_turn(
             ),
         }
     )
-    response, streamed = _model_step(generate_step, messages, emit_delta)
+    response, streamed = _model_step(
+        generate_step, messages, emit_delta,
+        on_retry=lambda attempt, delay, error: record(
+            "assistant.message",
+            phase="error",
+            content=f"attempt {attempt} failed — retrying in {delay:.0f}s ({type(error).__name__}: {str(error)[:140]})",
+        ),
+        cancelled=cancelled,
+    )
     note = f"hit the {max_steps}-step tool limit"
     if _response_problem(response):
         record("assistant.message", content=_STEP_CAP_NOTE, phase="final")

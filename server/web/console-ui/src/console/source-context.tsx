@@ -1,4 +1,4 @@
-import type { ConsoleSessionSnapshot } from "@0/engine/shared";
+import type { ConsoleSessionSnapshot } from "@/engine/shared";
 import { Link } from "react-router-dom";
 import { Disclosure } from "@/components/ui/disclosure";
 

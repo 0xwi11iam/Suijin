@@ -6,7 +6,7 @@ import type {
   DesktopConsoleDecisionResponse,
   DesktopConsoleOperatorAnswer,
   DesktopConsoleOperatorQuestion,
-} from "@0/engine/shared";
+} from "@/engine/shared";
 import { FileCode, Globe, MessageSquare, Shield, Wrench } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";

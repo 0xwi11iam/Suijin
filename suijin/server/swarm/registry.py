@@ -31,6 +31,37 @@ from typing import Any
 SWARM_STATUSES = ("defining", "running", "paused", "stopped", "done")
 _LEGACY_STATUSES = ("legacy",)
 
+# THE LEADER'S AUTHORITY (operator 2026-12-07): every axis a leader can be granted,
+# default minimal. A knob only binds where a path EXISTS — `fleet` is honest in the
+# UI about the leader having no spawn/kill path today; the mesh axes are enforced
+# server-side (workers never leave their swarm; supervisor reads and external speech
+# are checked + audited at the endpoint that carries them).
+DEFAULT_LEADER_PERMISSIONS: dict = {
+    "fleet": False,
+    "mesh_supervisor": False,
+    "mesh_external": False,
+    "findings_direct": False,
+    "tools": "recon",
+    "max_turns": 200,
+}
+
+LEADER_TOOL_TIERS = ("recon", "exploitation", "maximum")
+
+
+def leader_permissions(definition: dict | None) -> dict:
+    """The swarm's leader permissions, defaults filled in — readers never guess."""
+    perms = dict(DEFAULT_LEADER_PERMISSIONS)
+    stored = (definition or {}).get("leader") or {}
+    if isinstance(stored, dict):
+        for key in DEFAULT_LEADER_PERMISSIONS:
+            if key in stored:
+                perms[key] = stored[key]
+    if perms["tools"] not in LEADER_TOOL_TIERS:
+        perms["tools"] = "recon"
+    return perms
+
+
+
 #: env override for tests (the tests never write into the real runtime root)
 _ROOT_ENV = "SUIJIN_TARGETS_ROOT"
 
@@ -63,13 +94,25 @@ def _scope_for(target: str) -> list[str]:
     and every subdomain. This is what the operator AUTORISED by naming the target —
     no separate allowlist to forget (the live block, 2026-11-29)."""
     import re as _re
-    host = slugify(target).replace("-", "-")
     # slugify lowercased and dashed; the real host needs the original dots back
     raw = _re.sub(r"[^a-z0-9.\-]+", "", str(target or "").lower().strip())
-    if not raw or "." not in raw:
+    if not raw:
         return []
     esc = _re.escape(raw)
-    return [f"^{esc}$", f"^www\.{esc}$", f"^.*\.{esc}$"]
+    # A BARE WORD IS A BRAND, NOT A HOST (field 2026-12-08, operator: "immutable is
+    # outside engagement scope"): "immutable" returned an EMPTY scope, and an empty
+    # scope blocked everything — including immutable.com itself. A word the operator
+    # types authorizes the word and every dot-form of it.
+    tld = r"[a-z]{2,}"
+    if "." not in raw:
+        return [
+            fr"^{esc}$",
+            fr"^{esc}\.{tld}$",
+            fr"^www\.{esc}\.{tld}$",
+            fr"^.*\.{esc}\.{tld}$",
+            fr"^.*\.{esc}$",
+        ]
+    return [fr"^{esc}$", fr"^www\.{esc}$", fr"^.*\.{esc}$"]
 
 
 def new_swarm_id(moment: float | None = None) -> str:
@@ -115,6 +158,7 @@ def create(
         "chat": str(chat or ""),
         "headless": bool(headless),
         "status": "defining",
+        "leader": {"permissions": dict(DEFAULT_LEADER_PERMISSIONS)},
         "created": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
     }
     # SWARMS ARE FOLDERS NAMED BY THE OPERATOR (operator 2026-11-30: "when defined,

@@ -35,6 +35,11 @@ export function toolRowTitle(call: Pick<ToolCallState, "name" | "arguments" | "r
 }
 
 /** The file tools' dropdown: the path, nothing else. */
+
+/** The cataloguer's verdict line, parsed — only a CONFIRMED verdict gets the box. */
+
+
+/** The file tools' dropdown: the path, nothing else. */
 export function filePathFromCall(call: Pick<ToolCallState, "name" | "arguments" | "result">): string | undefined {
   if (!/^(read_file|read|file_read|write_file|file_write)$/.test(short(call.name))) return undefined;
   try {
@@ -47,15 +52,6 @@ export function filePathFromCall(call: Pick<ToolCallState, "name" | "arguments" 
   }
 }
 
-export interface EngagementCard {
-  title: string;
-  target: string;
-  path: string;
-}
-
-/** The one card a started engagement earns (walk 2026-11-29): the model said "Open
- *  engagement" as dead text — the console builds the clickable card itself, from the
- *  tool result, the way it builds the exploit box. */
 export function engagementCardFromResult(result: unknown): EngagementCard | null {
   // the transcript may hand the result over as raw JSON text (seen on the walk: the
   // object branch matched nothing, so the card never rendered)
@@ -73,8 +69,6 @@ export function engagementCardFromResult(result: unknown): EngagementCard | null
   };
 }
 
-export interface ExploitBox { expId: string; severity: string; cvss: string; title: string; target?: string }
-
 /** The cataloguer's verdict line, parsed — only a CONFIRMED verdict gets the box. */
 export function exploitBoxFromResult(result: unknown): ExploitBox | undefined {
   const text = typeof result === "string" ? result : result === undefined || result === null ? "" : JSON.stringify(result);
@@ -82,3 +76,13 @@ export function exploitBoxFromResult(result: unknown): ExploitBox | undefined {
   if (!m) return undefined;
   return { expId: m[1]!.toUpperCase().replace(/[\s_]/g, "-"), severity: m[2]!.toUpperCase(), cvss: m[3]!, title: m[4]!.trim(), target: m[5]?.trim() };
 }
+
+export interface EngagementCard {
+  title: string;
+  target: string;
+  path: string;
+}
+
+export interface ExploitBox { expId: string; severity: string; cvss: string; title: string; target?: string }
+
+/** The cataloguer's verdict line, parsed — only a CONFIRMED verdict gets the box. */

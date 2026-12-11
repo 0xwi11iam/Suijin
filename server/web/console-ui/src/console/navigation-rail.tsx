@@ -14,6 +14,7 @@ import { usePersistentState } from "@/lib/use-persistent-state";
 import { useQuery } from "@tanstack/react-query";
 import { useBackendApi } from "@/api";
 import { WORKSPACE_DESTINATIONS, canonicalWorkspacePath } from "@/lib/workspace-navigation";
+import { DevConsole } from "./dev-console";
 
 /** Pinned navigation reserves space; temporary hover/focus expansion overlays it. */
 export function ConsoleNavigationRail({ settingsHref, onHistorySlot }: { settingsHref: string; onHistorySlot?: (element: HTMLDivElement | null) => void }) {
@@ -92,7 +93,9 @@ export function ConsoleNavigationRail({ settingsHref, onHistorySlot }: { setting
       </section>
       <div aria-label="Workspace destinations" className="relative isolate mt-2 w-60 shrink-0 space-y-0.5">
         <SelectionHighlight activeKey={currentPath} revision={String(expanded)} />
-        {destinations.map(({to,label,icon:Icon})=><Tooltip key={to} content={label === "Findings" ? `${label} (${findingCount})` : label} side="right"><NavLink to={to} aria-label={label === "Findings" ? `${label} (${findingCount})` : label} data-ui-selected={currentPath === to || currentPath.startsWith(`${to}/`) || undefined} className={cn(control,"relative z-10",(currentPath === to || currentPath.startsWith(`${to}/`)) && "text-foreground")}>
+        {/* THE DEV CONSOLE HIDES HERE (operator 2026-12-09): right-click Memory
+            opens the draggable backend overlay — no menu, no other affordance. */}
+        {destinations.map(({to,label,icon:Icon})=><Tooltip key={to} content={label === "Findings" ? `${label} (${findingCount})` : label} side="right"><NavLink to={to} aria-label={label === "Findings" ? `${label} (${findingCount})` : label} data-ui-selected={currentPath === to || currentPath.startsWith(`${to}/`) || undefined} onContextMenu={to === "/memory" ? (event) => { event.preventDefault(); window.dispatchEvent(new CustomEvent("suijin-devconsole")); } : undefined} className={cn(control,"relative z-10",(currentPath === to || currentPath.startsWith(`${to}/`)) && "text-foreground")}>
           {/* every destination its own icon colour (operator 2026-11-29: "icons need to have
               separately colored icons") — the map lives in CSS on data-rail-color */}
           <Icon aria-hidden="true" className="size-4 shrink-0" data-rail-icon={label} /><span aria-hidden={compact} className="console-navigation-label min-w-0 flex-1 truncate text-sm">{label}</span>
@@ -100,11 +103,12 @@ export function ConsoleNavigationRail({ settingsHref, onHistorySlot }: { setting
         </NavLink></Tooltip>)}
       </div>
       <div className="console-navigation-footer mt-0.5 flex w-60 shrink-0 flex-col gap-0.5">
-        <Tooltip content="Settings" side="right"><NavLink to={settingsHref} aria-label="Settings" className={cn(control, currentPath.startsWith("/settings") && "bg-muted/70 text-foreground")}><Settings aria-hidden="true" className="size-4 shrink-0" /><span aria-hidden={compact} className="console-navigation-label min-w-0 flex-1 truncate text-sm">Settings</span><span aria-hidden={compact} aria-label={`Version ${__ZERO_VERSION__}`} className="console-navigation-label ml-auto font-mono text-[10px] text-muted-foreground/60">v{__ZERO_VERSION__}</span></NavLink></Tooltip>
+        <Tooltip content="Settings" side="right"><NavLink to={settingsHref} aria-label="Settings" className={cn(control, currentPath.startsWith("/settings") && "bg-muted/70 text-foreground")}><Settings aria-hidden="true" className="size-4 shrink-0" /><span aria-hidden={compact} className="console-navigation-label min-w-0 flex-1 truncate text-sm">Settings</span><span aria-hidden={compact} aria-label={`Version ${__SUIJIN_VERSION__}`} className="console-navigation-label ml-auto font-mono text-[10px] text-muted-foreground/60">v{__SUIJIN_VERSION__}</span></NavLink></Tooltip>
         {showAccount && <div className={cn("flex min-w-0 flex-col gap-0.5", compact ? "w-8" : "ml-1 w-[232px]")}>
           <div className={cn("h-8 shrink-0 [&_button]:h-8 [&_button]:rounded-[var(--radius-control)]", compact ? "w-8" : "w-full")}><TeamAccount rail collapsed={compact} /></div>
         </div>}
       </div>
+      <DevConsole />
     </nav>
   </div>;
 }

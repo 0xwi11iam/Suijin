@@ -18,8 +18,7 @@
     "rootDir": ".",
     "outDir": "dist",
     "paths": {
-      "@/*": ["src/*"],
-      "@zero/*": ["zero/src/*"]
+      "@/*": ["src/*"]
     },
     "types": ["vite/client"]
   },

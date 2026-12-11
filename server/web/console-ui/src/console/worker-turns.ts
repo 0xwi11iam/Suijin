@@ -1,4 +1,4 @@
-import type { ConsoleSessionSnapshot, ConsoleWorker } from "@0/engine/shared";
+import type { ConsoleSessionSnapshot, ConsoleWorker } from "@/engine/shared";
 import type { ReducedTurn } from "./transcript";
 
 function timestamp(value:unknown):number|undefined {

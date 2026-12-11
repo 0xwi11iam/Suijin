@@ -236,13 +236,7 @@ def test_terminal_warns_on_literal_tmp():
 class TestPostmortemFixes:
     """Field-run lessons (postmortem 2026-10-08), each pinned."""
 
-    def test_oracle_mismatch_detector(self):
-        from suijin.modules.agent.lib.supervisor import _detect_question_recycling
-
-        spiral = [{"thought": f"Decisive script #{i} to settle the /shop/goto chain"} for i in range(3)]
-        out = _detect_question_recycling(spiral)
-        assert out and "ORACLE MISMATCH" in out and "mcp_browser_goto" in out
-        assert _detect_question_recycling([{"thought": "map the surface"}] * 5) is None
+    # test_oracle_mismatch_detector RETIRED 2026-12-07 (supervisor sweep retired)
 
     def test_write_file_returns_absolute_path(self, tmp_path, monkeypatch):
         monkeypatch.setenv("SUIJIN_ENV", str(tmp_path / ".env"))
@@ -385,12 +379,4 @@ class TestCommsIncentives:
             child.wait()
             mesh._node["me"] = None
 
-    def test_radio_silence_detector(self):
-        from suijin.modules.agent.lib.supervisor import _detect_silent_teammate
-
-        quiet = [{"tool_name": "http_request", "thought": "peer said /admin dead; testing /login"}] * 12
-        assert _detect_silent_teammate(quiet) is not None
-        spoke = quiet[:-1] + [{"tool_name": "mesh_broadcast", "thought": "x"}]
-        assert _detect_silent_teammate(spoke) is None
-        no_mesh_signal = [{"tool_name": "http_request", "thought": "recon"}] * 12
-        assert _detect_silent_teammate(no_mesh_signal) is None
+    # test_radio_silence_detector RETIRED 2026-12-07 (supervisor sweep retired)

@@ -2,8 +2,8 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode }
 import { Link, useNavigate } from "react-router-dom";
 import { consoleErrorMessage } from "./provider-error";
 import { ArrowDown, ArrowUp, Box, Monitor, Pause, ChevronDown, Plus, FolderSearch, ListChecks, ShieldCheck, Wrench, Play } from "lucide-react";
-import type { ConsoleSessionSnapshot, ConsoleWorker, DesktopConsoleDecisionResponse } from "@0/engine/shared";
-import { SLASH_COMMANDS } from "@0/engine/dist/shared/slash-commands.js";
+import type { ConsoleSessionSnapshot, ConsoleWorker, DesktopConsoleDecisionResponse } from "@/engine/shared";
+import { SLASH_COMMANDS } from "@/engine/shared/slash-commands.js";
 import { Tooltip } from "@/components/ui/tooltip";
 import { Button } from "@/components/ui/button";
 import { ModelIcon, ProviderIcon } from "@/components/provider-icon";

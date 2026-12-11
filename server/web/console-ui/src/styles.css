@@ -495,7 +495,7 @@
   overflow: hidden;
   border: 1px solid var(--border);
   border-radius: var(--radius-control, 8px);
-  background: color-mix(in oklab, var(--muted) 38%, transparent);
+  background: rgba(0, 0, 0, 0.45); /* darker than the page — the code sits on black, not on gray (operator 2026-12-07) */
   font-family: var(--font-mono);
   font-size: 12px;
   line-height: 1.65;
@@ -583,7 +583,7 @@ button.json-toggle:hover {
   padding: 8px 10px;
   border: 1px solid var(--border);
   border-radius: var(--radius-control, 8px);
-  background: color-mix(in oklab, var(--muted) 38%, transparent);
+  background: rgba(0, 0, 0, 0.45); /* darker than the page — the code sits on black, not on gray (operator 2026-12-07) */
   font-family: var(--font-mono);
   font-size: 12px;
   line-height: 1.6;
@@ -701,3 +701,25 @@ button.json-toggle:hover {
 .dark .text-destructive svg.lucide[data-rail-icon] { color: #ef6a6a !important; }
 
 
+
+
+/* COMPOSER PLACEHOLDER (field 2026-12-07): the vendor css ships an unlayered
+   ::placeholder{color:currentColor} that silently beats every Tailwind utility
+   (layered rules lose to unlayered ones). This rule is unlayered too, and its
+   selector is more specific — so the placeholder finally reads gray, not white. */
+textarea[data-suijin-home-textarea]::placeholder,
+textarea[data-composer-textarea]::placeholder {
+  color: var(--muted-foreground);
+  opacity: 0.8;
+}
+
+/* COMPOSER ICONS INHERIT (field 2026-12-08): the global dark-mode lucide tint
+   (#22d3ee wash, line ~620) was painting the composer's pause/send icons cyan no
+   matter what color the button set \u2014 a direct rule on the svg beats inherited
+   currentColor. Icons inside the composer follow their button's color like every
+   other element. */
+.console-composer svg.lucide,
+.console-frame .console-composer svg.lucide,
+[data-chat-printer] svg.lucide {
+  color: inherit;
+}

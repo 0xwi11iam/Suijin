@@ -761,7 +761,15 @@ async def run_red_team_async(config, objective, api_key=None, resume_state=None,
         _signal._suijin_interrupted = True
         raise KeyboardInterrupt
 
-    _old_sigint = _signal.signal(_signal.SIGINT, _sigint)
+    try:
+        _old_sigint = _signal.signal(_signal.SIGINT, _sigint)
+    except ValueError:
+        # signal handlers install only in the process MAIN thread — an
+        # engagement runner reached from a worker thread (inline swarm
+        # agents, embedded callers) must not die at startup for a handler
+        # it cannot own (field 2026-12-06, review). The restore below
+        # suppresses its own failure, so nothing else references this.
+        _old_sigint = None
     _signal._suijin_interrupted = False
     _signal._suijin_sigterm = False
 
@@ -829,10 +837,8 @@ async def run_red_team_async(config, objective, api_key=None, resume_state=None,
         from suijin.modules.tools.lib.dispatch import reset_fetched_auth_pages as _raf
 
         _raf()
-    with contextlib.suppress(Exception):
-        from suijin.modules.agent.lib.supervisor import reset_cooldowns as _sc_reset
-
-        _sc_reset()
+    # supervisor reset_cooldowns call removed 2026-12-07: the coach sweep it
+    # cooled was retired (no production callers since the reflex assessor).
     with contextlib.suppress(Exception):
         from suijin.modules.agent.lib.mode_governor import reset_verdict_ledger as _vl_reset
 
@@ -2163,6 +2169,8 @@ async def run_red_team_async(config, objective, api_key=None, resume_state=None,
         # SIGTERM/exception backstop already wrote the bundle, this is a
         # no-op instead of a second file.
         try:
+            with contextlib.suppress(Exception):
+                _events.flush()  # the bundle derives FROM THE JOURNAL — batched tail must be on disk
             _sje = CRASH_SAVER.save("conclusion")
             if _sje is None and CRASH_SAVER.last_path is None:
                 from suijin.modules.tools.lib.engagement_bundle import save_engagement
@@ -2327,6 +2335,8 @@ async def run_red_team_async(config, objective, api_key=None, resume_state=None,
         # (normal, exception, KeyboardInterrupt). Idempotent: the
         # conclusion save above already claimed the once-flag.
         with contextlib.suppress(Exception):
+            with contextlib.suppress(Exception):
+                _events.flush()
             CRASH_SAVER.save("end")
         # END_AUDIT ON EVERY EXIT (2026-10-20): field forensics found a
         # declined engagement whose unwind NEVER reached the normal
@@ -2391,8 +2401,10 @@ async def run_red_team_async(config, objective, api_key=None, resume_state=None,
             _mesh.stop()
         with contextlib.suppress(Exception):
             # restore the PRIOR sigint handler — the custom one used to
-            # outlive the engagement (Ctrl+C at the menu still flipped flags)
-            _signal.signal(_signal.SIGINT, _old_sigint)
+            # outlive the engagement (Ctrl+C at the menu still flipped flags).
+            # None = we never owned it (non-main thread); leaving it alone.
+            if _old_sigint is not None:
+                _signal.signal(_signal.SIGINT, _old_sigint)
         with contextlib.suppress(Exception):
             # HUSK PRUNE (v7.2): a launch that died before iteration 1
             # (crash, instant abort, double-launch) leaves an engagement
@@ -2556,6 +2568,8 @@ def run_red_team(config, objective, api_key=None, resume_state=None):
         with contextlib.suppress(Exception):
             from suijin.modules.tools.lib.engagement_bundle import CRASH_SAVER
 
+            with contextlib.suppress(Exception):
+                _events.flush()
             CRASH_SAVER.save("crash")
             if CRASH_SAVER.last_path is not None:
                 _resume = f"\nsaved — resume: [bold]suijin load {CRASH_SAVER.last_path.name}[/bold]"

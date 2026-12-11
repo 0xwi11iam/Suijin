@@ -1,4 +1,4 @@
-import type { ImpactAssessment, PresentationEvent } from "@0/engine/shared";
+import type { ImpactAssessment, PresentationEvent } from "@/engine/shared";
 
 export type ScanSummary = {
   totalFindings: number;

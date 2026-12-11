@@ -1,4 +1,4 @@
-import type { RunRecord } from "@0/engine/shared";
+import type { RunRecord } from "@/engine/shared";
 
 export function filterRuns(runs: RunRecord[], query: string): RunRecord[] {
   const terms = query.trim().toLowerCase().split(/\s+/).filter(Boolean);

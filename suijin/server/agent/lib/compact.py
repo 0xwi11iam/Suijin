@@ -108,3 +108,34 @@ def compact(messages: list, trigger_chars: int = DEFAULT_TRIGGER_CHARS, keep_rec
         # pins ride DIRECTLY above the most-recent window (highest salvage)
         return system + [summary, pin_block] + recent
     return out
+
+
+def resolve_trigger(config: dict | None) -> tuple[int, int | None]:
+    """(trigger_chars, keep_recent) for the model's REAL context window —
+    the ONE opinion on when compaction fires (think_node and worker_loop
+    both ask here; rule 4). Same contract as the inline logic this was
+    extracted from: small/local windows fire early at 70% with a 6-message
+    floor; big windows at 90% with a 160k-char floor and the default
+    keep-window; no metadata → the conservative default trigger."""
+    LOCAL_WINDOW_MAX = 8192  # ≤ this = local/small model: compact early, keep 6
+    try:
+        win_tokens = resolve_window(config)
+        if win_tokens <= LOCAL_WINDOW_MAX:
+            return int(win_tokens * 4 * 0.70), 6
+        return max(160_000, int(win_tokens * 4 * 0.90)), None
+    except Exception:  # noqa: BLE001 — window metadata never breaks thinking
+        return 120_000, None
+
+
+def resolve_window(config: dict | None) -> int:
+    """The model's REAL context window in tokens (the one ask; used for
+    both the compaction trigger and the embed budget)."""
+    try:
+        from suijin.modules.providers.lib.model_meta import resolve_context_window
+
+        cfg = config or {}
+        prov = str(cfg.get("provider") or "")
+        mdl = str(cfg.get(f"{prov}_model") or "") if prov else ""
+        return resolve_context_window(prov, mdl, cfg)
+    except Exception:  # noqa: BLE001 — metadata never breaks thinking
+        return 1_000_000

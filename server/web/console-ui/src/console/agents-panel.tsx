@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { ArrowLeft, Check, Circle, CirclePause, X, Info } from "lucide-react";
-import type { ConsoleSessionSnapshot, ConsoleWorker } from "@0/engine/shared";
+import type { ConsoleSessionSnapshot, ConsoleWorker } from "@/engine/shared";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";

@@ -235,22 +235,6 @@ export function JsonView({ value, text, defaultCollapsed = false, className, max
             {summary?.label} · {size.toLocaleString()} {size === 1 ? "char" : "chars"}
           </span>
           <span className="flex-1" />
-          <Tooltip content="Collapse or expand every container">
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-xs"
-              aria-label={rootCollapsed ? "Expand all" : "Collapse all"}
-              onClick={() => setCollapsed(rootCollapsed ? new Set() : new Set(allPaths))}
-            >
-              <span className="font-mono text-[10px] leading-none">{rootCollapsed ? "[+]" : "[-]"}</span>
-            </Button>
-          </Tooltip>
-          <Tooltip content={wrap ? "Long values on one line" : "Wrap long values"}>
-            <Button type="button" variant="ghost" size="icon-xs" aria-label={wrap ? "Stop wrapping" : "Wrap"} aria-pressed={wrap} onClick={() => setWrap((current) => !current)}>
-              <span className="font-mono text-[10px] leading-none">↵</span>
-            </Button>
-          </Tooltip>
           <Tooltip content={copied ? "Copied" : "Copy the formatted JSON"}>
             <Button type="button" variant="ghost" size="icon-xs" aria-label="Copy JSON" onClick={() => void copy()}>
               {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}

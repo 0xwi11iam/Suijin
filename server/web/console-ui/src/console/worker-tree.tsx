@@ -4,7 +4,7 @@ import { AgentAvatar } from "./agent-avatar";
 import { Link } from "react-router-dom";
 import { Check, Circle, CirclePause } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import type { ConsoleWorker } from "@0/engine/shared";
+import type { ConsoleWorker } from "@/engine/shared";
 
 export const isCancellation = (text?: string) => Boolean(text && /^(?:This operation was aborted\.?|The operation was aborted\.?|AbortError(?::.*)?|Workbench cancelled.*|Turn cancelled by operator.*)$/i.test(text.trim()));
 const active = (worker: ConsoleWorker) => ["running", "queued"].includes(worker.status);

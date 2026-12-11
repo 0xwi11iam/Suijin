@@ -1,21 +1,17 @@
 import { ActivityMark, ChatHistorySkeleton } from "@/console/loading-state";
-import { useSwarms, type OpsSwarm } from "@/ops/api";
-import { Layers, Bot } from "lucide-react";
 import { SelectionHighlight } from "../ui/components/selection-highlight";
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject, Fragment } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { useNavigate } from "react-router-dom";
 import { Link } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronDown, Crosshair, Monitor, Server, SquarePen, Trash2, Ellipsis, Columns2, MessageSquare, Waves, Folder } from "lucide-react";
-import { BackendDescriptorSchema, parseBackendHandshake, type BackendDescriptor } from "@0/engine/dist/shared/backend-protocol.js";
+import { ChevronDown, Crosshair, Monitor, Server, Trash2, MessageSquare, Folder } from "lucide-react";
+import { BackendDescriptorSchema, parseBackendHandshake, type BackendDescriptor } from "@/engine/shared/backend-protocol";
 import { createBackendApi, localControlFetch, useBackendApi } from "@/api";
 import { useBackendSelection } from "@/backend-context";
 import { useTeamAccess } from "./team-access";
-import { Tooltip } from "./ui/tooltip";
 import { Button } from "./ui/button";
-import { DropdownMenu } from "./ui/dropdown-menu";
 import { Disclosure } from "./ui/disclosure";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "./ui/dialog";
+import { requestSidebarDelete } from "./sidebar-delete-dialog";
 import { rememberSidebarActivity, sessionFolder, sidebarChatDetails, sidebarChatTitle, sortSidebarChats, type SidebarChatActivity } from "@/console/sidebar-chat-order";
 import { orderSessionRail } from "@/console/session-rail-order";
 import { CHAT_DRAG_MIME } from "@/console/dock-workspace";
@@ -44,7 +40,6 @@ export function HostSidebarChatHistory(props: HostHistoryProps) {
   const navigate = useNavigate();
   const selection = useBackendSelection();
   const team = useTeamAccess();
-  const readOnly = team.enabled && team.user?.role === "viewer";
   const [sort, setSort] = usePersistentState<"updated" | "name">("host-sidebar-sort", "updated");
   const [creatingHost, setCreatingHost] = useState<string | null>(null);
   const [creationError, setCreationError] = useState("");
@@ -120,15 +115,12 @@ const HostChatGroup = memo(function HostChatGroup({ host, navigationVersion, onS
   const [openingId, setOpeningId] = useState<string | null>(null);
   const selectionVersion = navigationVersion;
   const [error, setError] = useState("");
-  const [deletion, setDeletion] = useState<{ id: string; saved: boolean; title: string } | null>(null);
   const activityHistory = useRef<{ account: string; values: Map<string, SidebarChatActivity> }>({ account, values: new Map() });
   if (activityHistory.current.account !== account) activityHistory.current = { account, values: new Map() };
   const rows = useMemo(() => {
-    // A BARE SWARM ID IS NOT A CHAT (operator screenshots 2026-11-30): the swarm is
-    // its own folder row with its agent children — a "swarm 2026 11 30 112057" chat
-    // row inside a phantom folder of the same name is noise. The leader chat lives
-    // INSIDE the swarm row too (its leader-agent child) — never flat in General.
-    const isSwarmPseudo = (id: string) => /^swarm-\d{4}-\d{6}/.test(id) || /^leader-swarm-\d{4}-\d{6}/.test(id);
+    // A BARE SWARM ID IS NOT A CHAT (operator screenshots 2026-11-30): swarm and
+    // leader sessions are the swarm's own surface, never chat rows.
+    const isSwarmPseudo = (id: string) => /^(?:leader-)?swarm-\d{4}-(?:\d{2}-){2}\d{6}$/.test(id) || /^(?:leader-)?swarm-\d{4}-\d{6}$/.test(id);
     const live = history.data?.live.filter(session => session.status !== "closed" && !isSwarmPseudo(session.id) && (team.enabled || (selectedBackendId === host.id && selectedId === session.id) || (session.messageCount ?? 0) > 0 || session.status !== "ready")) ?? [];
     const active = new Set(history.data?.live.filter(session => session.status !== "closed").flatMap(session => [session.id, ...(session.savedId ? [session.savedId] : [])]));
     const saved = history.data?.saved.filter(session => !session.archived && !active.has(session.id) && !isSwarmPseudo(session.id) && (team.enabled || session.messageCount > 0)) ?? [];
@@ -139,8 +131,6 @@ const HostChatGroup = memo(function HostChatGroup({ host, navigationVersion, onS
   // AUTO TARGET FOLDERS (2026-11-23): one folder per target, derived from
   // session metadata on every render — no manual setup, no Targets section.
   const [folderState, setFolderState] = usePersistentState<Record<string, boolean>>(`host-sidebar-target-folders:${host.id}`, {});
-  const swarmsQuery = useSwarms(5000);
-  const swarmRows: OpsSwarm[] = swarmsQuery.data?.swarms ?? [];
   const folders = useMemo(() => {
     const map = new Map<string, { key: string; label: string; rows: (typeof rows)[number][]; timestamp: number; working: boolean; chat: boolean }>();
     for (const row of rows) {
@@ -165,10 +155,10 @@ const HostChatGroup = memo(function HostChatGroup({ host, navigationVersion, onS
         const selected = openingId === session.id || selectedBackendId === host.id && selectedId === session.id;
         return <div key={row.key} data-ui-selected={selected || undefined} className="sidebar-history-row group relative z-10 flex min-w-0 items-start rounded-[var(--radius-control)] hover:bg-muted/50">
           <Button variant="row" size="sm" asChild className="min-w-0 flex-1 justify-start px-3 font-normal h-auto min-h-8 py-1.5">
-            <a onPointerEnter={() => { if (prefetchTimer.current) clearTimeout(prefetchTimer.current); prefetchTimer.current = setTimeout(() => prefetch(session.id, isSaved), 80); }} onPointerLeave={() => { if (prefetchTimer.current) clearTimeout(prefetchTimer.current); }} onFocus={() => prefetch(session.id, isSaved)} aria-busy={openingId === session.id || undefined} href={backendRouteHref(host.id, `/chats/${isSaved ? "saved/" : ""}${encodeURIComponent(session.id)}`)} draggable={true} onDragStart={event => { suppressClickUntil.current = Number.POSITIVE_INFINITY; event.dataTransfer.setData(CHAT_DRAG_MIME, JSON.stringify({ id: session.id, sessionId: session.id, backendId: host.id, title, saved: isSaved })); event.dataTransfer.effectAllowed = "copy"; }} onDragEnd={() => { suppressClickUntil.current = Date.now() + 350; }} onClick={event => { if (Date.now() < suppressClickUntil.current) { event.preventDefault(); return; } if (!event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey && event.button === 0) { event.preventDefault(); if (isSaved) void resume(session.id, title); else { if (currentApi.client.backendId === host.id && row.kind === "live") cache.setQueryData<import("@0/engine/shared").DesktopConsoleSession[]>(["console-sessions"], previous => [...(previous ?? []).filter(item => item.id !== session.id), row.session]); open(session.id, title); } } }}><span title={detail ? `${title} — ${detail}` : title} className="line-clamp-2 min-w-0 flex-1 text-left leading-snug"><span className="block whitespace-normal break-words">{title}</span>{detail && <span className="block truncate text-xs text-muted-foreground">{detail}</span>}</span></a>
+            <a onPointerEnter={() => { if (prefetchTimer.current) clearTimeout(prefetchTimer.current); prefetchTimer.current = setTimeout(() => prefetch(session.id, isSaved), 80); }} onPointerLeave={() => { if (prefetchTimer.current) clearTimeout(prefetchTimer.current); }} onFocus={() => prefetch(session.id, isSaved)} aria-busy={openingId === session.id || undefined} href={backendRouteHref(host.id, `/chats/${isSaved ? "saved/" : ""}${encodeURIComponent(session.id)}`)} draggable={true} onDragStart={event => { suppressClickUntil.current = Number.POSITIVE_INFINITY; event.dataTransfer.setData(CHAT_DRAG_MIME, JSON.stringify({ id: session.id, sessionId: session.id, backendId: host.id, title, saved: isSaved })); event.dataTransfer.effectAllowed = "copy"; }} onDragEnd={() => { suppressClickUntil.current = Date.now() + 350; }} onClick={event => { if (Date.now() < suppressClickUntil.current) { event.preventDefault(); return; } if (!event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey && event.button === 0) { event.preventDefault(); if (isSaved) void resume(session.id, title); else { if (currentApi.client.backendId === host.id && row.kind === "live") cache.setQueryData<import("@/engine/shared").DesktopConsoleSession[]>(["console-sessions"], previous => [...(previous ?? []).filter(item => item.id !== session.id), row.session]); open(session.id, title); } } }}><span title={detail ? `${title} — ${detail}` : title} className="line-clamp-2 min-w-0 flex-1 text-left leading-snug"><span className="block whitespace-normal break-words">{title}</span>{detail && <span className="block truncate text-xs text-muted-foreground">{detail}</span>}</span></a>
           </Button>
           {row.kind === "live" && ["working", "cancelling"].includes(row.session.status) && <span role="status" aria-label={row.session.status === "cancelling" ? "Stopping" : "Working"} className={cn("mr-2 flex size-4 shrink-0 items-center justify-center self-start mt-[9px] text-muted-foreground", !readOnly && "group-hover:opacity-0 group-has-[:focus-visible]:opacity-0 [@media(hover:none)]:opacity-0")}><ActivityMark compact /></span>}
-          {!readOnly && <Button variant="ghost" size="icon-xs" disabled={busy || unavailable} style={{ pointerEvents: "auto" }} className="sidebar-history-delete absolute right-1 z-20 pointer-events-none opacity-0 text-muted-foreground hover:text-destructive group-hover:pointer-events-auto group-hover:opacity-100 group-has-[:focus-visible]:pointer-events-auto group-has-[:focus-visible]:opacity-100 [@media(hover:none)]:pointer-events-auto [@media(hover:none)]:opacity-100" aria-label={`Delete ${title}`} onClick={() => setDeletion({ id: session.id, title, saved: isSaved })}><Trash2 className="size-3.5" /></Button>}
+          {!readOnly && <Button variant="ghost" size="icon-xs" disabled={busy || unavailable} className="sidebar-history-delete absolute right-1 z-20 pointer-events-none opacity-0 text-muted-foreground hover:text-destructive group-hover:pointer-events-auto group-hover:opacity-100 group-has-[:focus-visible]:pointer-events-auto group-has-[:focus-visible]:opacity-100 [@media(hover:none)]:pointer-events-auto [@media(hover:none)]:opacity-100" aria-label={`Delete ${title}`} onClick={() => askDelete(session.id, title, isSaved)}><Trash2 className="size-3.5" /></Button>}
         </div>;
   };
 
@@ -197,7 +187,7 @@ const HostChatGroup = memo(function HostChatGroup({ host, navigationVersion, onS
         live: [...previous.live.filter(item => item.id !== session.id), session],
         saved: previous.saved,
       } : { live: [session], saved: [] });
-      if (currentApi.client.backendId === host.id) cache.setQueryData<import("@0/engine/shared").DesktopConsoleSession[]>(["console-sessions"], previous => [...(previous ?? []).filter(item => item.id !== session.id), session]);
+      if (currentApi.client.backendId === host.id) cache.setQueryData<import("@/engine/shared").DesktopConsoleSession[]>(["console-sessions"], previous => [...(previous ?? []).filter(item => item.id !== session.id), session]);
       if (stillSelected()) open(session.id, session.title || title);
       void cache.invalidateQueries({ queryKey: key });
     } catch { if (stillSelected()) { setError("Couldn’t open this chat. Try again."); onPendingChatChange?.(null); } }
@@ -207,9 +197,7 @@ const HostChatGroup = memo(function HostChatGroup({ host, navigationVersion, onS
     if (saved || currentApi.client.backendId !== host.id || unavailable) return;
     void cache.prefetchQuery({ queryKey: consoleSnapshotKey(host.id, id, team.user?.workspaceId, team.user?.userId), queryFn: ({ signal }) => api.getConsoleSnapshot(id, signal), staleTime: 1000, gcTime: 300000 });
   };
-  const remove = async () => {
-    if (!deletion || readOnly || busy) return;
-    setDeletion(null);
+  const remove = async (id: string, saved: boolean) => {
     // SNAPPY (operator 2026-11-30): the row leaves the list the moment you confirm —
     // the query data is patched locally and the request runs behind it. The old flow
     // awaited the whole stop-and-unlink before the row moved; that read as lag.
@@ -217,26 +205,36 @@ const HostChatGroup = memo(function HostChatGroup({ host, navigationVersion, onS
       if (!previous) return previous;
       return {
         ...previous,
-        sessions: (previous.sessions ?? []).filter(session => session.id !== deletion.id),
-        saved: (previous.saved ?? []).filter(session => session.id !== deletion.id),
+        sessions: (previous.sessions ?? []).filter(session => session.id !== id),
+        saved: (previous.saved ?? []).filter(session => session.id !== id),
       };
     });
+    // THE RESURRECTION PURGE (field 2026-12-08): the hero chip-flow seeds created
+    // sessions into the ["console-sessions"] cache; a delete that only patched the
+    // sidebar let the hero re-open the DELETED session from the stale cache on the
+    // next submit. Same purge, same moment.
+    cache.setQueryData<Array<{ id: string }>>(["console-sessions"], previous => (previous ?? []).filter(session => session.id !== id));
     // DELETING THE OPEN SESSION (beta test 2026-11-30: the page kept the deleted
     // chat's header, a frozen "Starting the hunt" row and 404 polling): tell the
     // workspace so it leaves the dead route immediately.
-    window.dispatchEvent(new CustomEvent("suijin:session-deleted", { detail: { id: deletion.id } }));
+    window.dispatchEvent(new CustomEvent("suijin:session-deleted", { detail: { id } }));
     setError("");
     setBusy(true);
     // DELETE THROUGH THE MOUNTED API — the per-host policy instance can
     // fail capability checks and silently swallow the delete (field bug
     // 2026-11-15: trash did nothing). currentApi is the mounted backend.
-    try { if (deletion.saved) await currentApi.deleteSavedConsoleSession(deletion.id); else await currentApi.deleteConsoleSession(deletion.id); await cache.invalidateQueries({ queryKey: key }); }
-    catch { setError("Couldn’t delete this chat. Try again."); }
+    // Failures THROW so the stable shell-level dialog surfaces them.
+    try { if (saved) await currentApi.deleteSavedConsoleSession(id); else await currentApi.deleteConsoleSession(id); await cache.invalidateQueries({ queryKey: key }); }
     finally { setBusy(false); }
+  };
+  const askDelete = (id: string, askTitle: string, saved: boolean) => {
+    if (readOnly || busy) return;
+    // ASK THE SHELL (field 2026-12-06): the confirm dialog lives above every route swap
+    // (SidebarDeleteDialog) — a route flip can no longer close it mid-confirm.
+    requestSidebarDelete({ id, title: askTitle, hostName: host.name, perform: () => remove(id, saved) });
   };
   const Icon = host.id === "local" ? Monitor : Server;
   if (offline && rows.length === 0) return null;
-  const statusLabel = `${host.name} — ${offline ? "Disconnected" : history.isError ? "Connected; chats unavailable" : "Connected"}`;
   return <Disclosure open={groupOpen} onOpenChange={setGroupOpen} className="mb-2" triggerClassName="group flex h-8 w-full items-center gap-2.5 rounded-[var(--radius-control)] border border-transparent px-1.5 text-xs text-muted-foreground hover:bg-muted/50" summary={<><Icon className="size-4 shrink-0" /><span className="min-w-0 truncate text-left">{host.id === "local" && /darwin|mac/i.test(host.platform?.os ?? "") ? "My Mac" : host.name}</span><ChevronDown className="size-3 transition-transform group-aria-expanded:rotate-180" /></>}>
     {history.isError && !history.data ? <Button size="xs" variant="ghost" onClick={() => void history.refetch()}>Retry loading chats</Button> : history.isPending ? <ChatHistorySkeleton /> : <div className="relative isolate">
       <SelectionHighlight activeKey={`${selectedBackendId}:${openingId ?? selectedId}`} revision={rows.map(row => row.key).join(":") + JSON.stringify(folderState)} />
@@ -244,35 +242,16 @@ const HostChatGroup = memo(function HostChatGroup({ host, navigationVersion, onS
         <Button variant="row" size="sm" asChild className="justify-start px-3 font-normal text-muted-foreground"><Link to="/chats?new=1"><MessageSquare className="size-3.5" />New chat</Link></Button>
         <Button variant="row" size="sm" asChild className="justify-start px-3 font-normal text-muted-foreground"><Link to="/chats?new=1&kind=engagement"><Crosshair data-rail-icon="New engagement" className="size-3.5" />New engagement</Link></Button>
       </div>
-      {rows.length === 0 && <p className="px-3 py-2 text-xs text-muted-foreground">{filter ? "No matching chats." : "No chats yet."}</p>}
+      {folders.length === 0 && <p className="px-3 py-2 text-xs text-muted-foreground">{filter ? "No matching chats." : "No chats yet."}</p>}
       {folders.map(folder => {
         const open = folderState[folder.key] ?? true;
         return <Disclosure key={folder.key} open={open} onOpenChange={value => setFolderState(current => ({ ...current, [folder.key]: value }))} className="mb-0.5" triggerClassName="group flex h-7 w-full items-center gap-1.5 rounded-[var(--radius-control)] px-2 text-xs text-muted-foreground hover:bg-muted/50" summary={<>{folder.chat ? <MessageSquare className="size-3.5 shrink-0" /> : <Folder className="size-3.5 shrink-0" />}<span className="min-w-0 flex-1 truncate text-left font-medium text-foreground/80">{folder.label}</span><span className="shrink-0 rounded-full bg-muted px-1.5 py-0.5 font-mono text-[10px] tabular-nums">{folder.rows.length}</span><ChevronDown className="size-3 shrink-0 transition-transform group-aria-expanded:rotate-180" /></>}>
           <div className="mb-1 flex flex-col gap-0.5 pl-2">
             {folder.rows.map(row => renderRow(row))}
-            {!folder.chat && swarmRows.filter(swarm => swarm.target === folder.label.toLowerCase()
-              // AN ENGAGEMENT IS NOT ALSO A SWARM ROW (operator 2026-12-03: "why did it make a
-              // new swarm, I just asked for an engagement"). A hunt spawns under the session's
-              // own id; the chat row already represents it, so the folder must not list both.
-              && !(history.data?.live ?? []).some(session => session.id === swarm.id)).map(swarm => <Fragment key={swarm.id}>
-              <Link to={`/swarm?swarm=${encodeURIComponent(swarm.id)}`} className="group flex h-7 items-center gap-1.5 rounded-[var(--radius-control)] px-2 pl-5 text-xs text-muted-foreground hover:bg-muted/50">
-                <Layers className="size-3 shrink-0" />
-                <span className="min-w-0 flex-1 truncate">{swarm.title || swarm.id}</span>
-                {swarm.status === "running" && <span aria-label="running" className="size-1.5 shrink-0 translate-y-[4px] rounded-full bg-emerald-500 animate-pulse" />}
-                <span className="shrink-0 rounded-full bg-muted px-1.5 py-0.5 font-mono text-[10px]">{swarm.status}</span>
-              </Link>
-              {(swarm.agentsInFolder || []).map(agentId => (
-                <Link key={agentId} to={agentId === "leader-agent" ? `/chats/leader-${swarm.id}` : `/swarm?swarm=${encodeURIComponent(swarm.id)}`} className="flex h-6 items-center gap-1.5 rounded-[var(--radius-control)] px-2 pl-8 text-[11px] text-muted-foreground/80 hover:text-foreground">
-                  <Bot className="size-3 shrink-0" />
-                  <span className="min-w-0 flex-1 truncate">{agentId === "leader-agent" ? "leader-agent" : agentId}</span>
-                </Link>
-              ))}
-            </Fragment>)}
           </div>
         </Disclosure>;
       })}
     </div>}
     {error && <p role="alert" className="px-2 py-1 text-xs text-destructive">{error}</p>}
-    <Dialog open={Boolean(deletion)} onOpenChange={open => { if (!open) setDeletion(null); }}><DialogContent><DialogHeader><DialogTitle>Delete chat?</DialogTitle><DialogDescription>Delete “{deletion?.title}” from {host.name}? This cannot be undone.</DialogDescription></DialogHeader><DialogFooter><Button variant="outline" disabled={busy} onClick={() => setDeletion(null)}>Cancel</Button><Button variant="destructive" disabled={busy} onClick={() => void remove()}>Delete chat</Button></DialogFooter></DialogContent></Dialog>
   </Disclosure>;
 });

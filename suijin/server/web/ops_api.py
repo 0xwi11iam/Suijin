@@ -23,23 +23,27 @@ import io
 import json
 import os
 import re
+import shutil
 import sqlite3
 import tempfile
+import threading
 import time
+from collections import deque
 from pathlib import Path
 
-from fastapi import APIRouter, Body
+from fastapi import APIRouter, Body, HTTPException
 from fastapi.responses import JSONResponse
 
 from suijin.server.swarm import lifecycle
 from suijin.server.web import box_status
+from suijin.server.web import ops_common
 from suijin.server.web.console_api import _clean_finding_title
 from suijin.server.web.data_hub import redact
 
 router = APIRouter(prefix="/api/ops", tags=["ops"])
 
-SAFE_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.\-]{0,159}$")
-ENGAGEMENT_SKIP = {"home", "tmp"}  # the agent's userland and scratch: not browsable from the console
+SAFE_ID = ops_common.SAFE_ID
+ENGAGEMENT_SKIP = ops_common.ENGAGEMENT_SKIP  # ONE home (rule 4): defined in ops_common
 AGENT_ACTIONS = ("pause", "resume", "stop", "steer")
 SWARM_ACTIONS = ("pause", "resume", "stop", "steer")
 STEER_CAP = 500
@@ -49,14 +53,13 @@ STEER_CAP = 500
 
 
 def _cfg() -> Path:
-    from suijin.server.platform.lib.workspace import WORKSPACE_DIR
-
-    return Path(WORKSPACE_DIR)
+    # ONE HOME (field 2026-12-06, rule 4): the twins of these helpers live in
+    # ops_common — this wrapper keeps the module's call sites unchanged.
+    return ops_common.cfg()
 
 
 def _rt() -> Path:
-    base = _cfg()
-    return base.parent if base.name == "config" else base
+    return ops_common.rt()
 
 
 def _db() -> sqlite3.Connection | None:
@@ -69,11 +72,65 @@ def _db() -> sqlite3.Connection | None:
 
 
 def _tail(path: Path, lines: int = 40) -> list[str]:
+    """Last `lines` of a log WITHOUT loading the whole file (field
+    2026-12-06, review): coordinator/mesh logs are unbounded, and this
+    runs on every overview poll. Read a window from the end, split, keep
+    the tail; a window shorter than the ask (few newlines) falls back to
+    the full read so short files never truncate."""
     if not path.is_file():
         return []
     with contextlib.suppress(OSError):
+        size = path.stat().st_size
+        window = min(size, max(lines * 200, 16_384))
+        with path.open("rb") as fh:
+            fh.seek(size - window)
+            chunk = fh.read().decode("utf-8", errors="replace")
+        result = chunk.splitlines()[-lines:]
+        if len(result) >= lines or window >= size:
+            return result
+        # window had fewer lines than asked — rare; pay the full read
         return path.read_text(errors="replace").splitlines()[-lines:]
     return []
+
+
+# ── events stats: one parse per file VERSION, not per request ──────────
+# (field 2026-12-06, review: engagement_detail re-read the whole unbounded
+# journal on every page view to count lines/kinds/agents. Keyed by mtime+size,
+# so the numbers only recompute when the journal actually changed.)
+_EVENTS_STATS_CACHE: dict[str, tuple[tuple, dict]] = {}
+_EVENTS_STATS_LOCK = threading.Lock()
+_EVENTS_STATS_CAP = 64
+
+
+def _events_stats(events: Path) -> dict:
+    try:
+        stamp = (events.stat().st_mtime_ns, events.stat().st_size)
+    except OSError:
+        return {"kinds": {}, "lines": 0, "agents": {}}
+    key = str(events)
+    with _EVENTS_STATS_LOCK:
+        cached = _EVENTS_STATS_CACHE.get(key)
+        if cached and cached[0] == stamp:
+            return cached[1]
+    kinds: dict[str, int] = {}
+    lines = 0
+    agents: dict[str, int] = {}
+    with contextlib.suppress(OSError):
+        for line in events.read_text(errors="replace").splitlines():
+            lines += 1
+            with contextlib.suppress(ValueError):
+                record = json.loads(line)
+                kind = str(record.get("kind") or "?")
+                kinds[kind] = kinds.get(kind, 0) + 1
+                agent = str(record.get("agent") or "")
+                if agent:
+                    agents[agent] = agents.get(agent, 0) + 1
+    stats = {"kinds": kinds, "lines": lines, "agents": agents}
+    with _EVENTS_STATS_LOCK:
+        if len(_EVENTS_STATS_CACHE) >= _EVENTS_STATS_CAP:
+            _EVENTS_STATS_CACHE.pop(next(iter(_EVENTS_STATS_CACHE)))
+        _EVENTS_STATS_CACHE[key] = (stamp, stats)
+    return stats
 
 
 def _bus() -> tuple[str, int] | None:
@@ -230,22 +287,12 @@ def _mesh() -> dict:
         from suijin.server.agent.lib import mesh
 
         out["peers"] = [dict(p) for p in mesh.peers() if isinstance(p, dict)]
-    for line in _tail(_rt() / "mesh" / "gc.log", 50)[::-1]:
-        parts = line.split("|")
-        if len(parts) >= 3:
-            out["chat"].append(
-                {"ts": parts[0], "src": parts[1], "engagement": parts[2], "message": "|".join(parts[3:])[:400]}
-            )
+    out["chat"] = ops_common.gc_chat_rows(_rt() / "mesh" / "gc.log", max_lines=50)
     return redact(out)
 
 
 def _jobs() -> list[dict]:
-    with contextlib.suppress(Exception):
-        from suijin.server.tools.lib import job_registry
-
-        rows = [{k: v for k, v in job.items() if not str(k).startswith("_")} for job in job_registry.list_jobs()]
-        return redact(sorted(rows, key=lambda r: r.get("started_at") or 0, reverse=True))
-    return []
+    return redact(ops_common.jobs())
 
 
 def _daemons() -> list[dict]:
@@ -414,16 +461,8 @@ def engagement_detail(engagement_id: str) -> dict | JSONResponse:
     lines = 0
     agents: dict[str, int] = {}
     if events.is_file():
-        with contextlib.suppress(OSError):
-            for line in events.read_text(errors="replace").splitlines():
-                lines += 1
-                with contextlib.suppress(ValueError):
-                    record = json.loads(line)
-                    kind = str(record.get("kind") or "?")
-                    kinds[kind] = kinds.get(kind, 0) + 1
-                    agent = str(record.get("agent") or "")
-                    if agent:
-                        agents[agent] = agents.get(agent, 0) + 1
+        stats = _events_stats(events)
+        kinds, lines, agents = stats["kinds"], stats["lines"], stats["agents"]
     audit: dict = {}
     for path in sorted((folder / "audit_trails").glob("*.json")) if (folder / "audit_trails").is_dir() else []:
         with contextlib.suppress(OSError, ValueError):
@@ -474,16 +513,17 @@ def engagement_detail(engagement_id: str) -> dict | JSONResponse:
     state = folder / "state"
     # paused/status for the workspace header (2026-11-29 beta: the pause buttons
     # showed both states at once because the page had nothing to read)
-    paused = False
     status = ""
     with contextlib.suppress(Exception):
         conn2 = _db()
         if conn2 is not None:
-            row = conn2.execute(
-                "SELECT status FROM agents WHERE swarm = ? ORDER BY rowid DESC LIMIT 1", (engagement_id,)
-            ).fetchone()
-            status = str(row[0]) if row else ""
-            conn2.close()
+            try:
+                row = conn2.execute(
+                    "SELECT status FROM agents WHERE swarm = ? ORDER BY rowid DESC LIMIT 1", (engagement_id,)
+                ).fetchone()
+                status = str(row[0]) if row else ""
+            finally:
+                conn2.close()  # was happy-path-only: a failed SELECT leaked the connection
     paused = status == "paused"
     return {
         "id": engagement_id,
@@ -724,7 +764,7 @@ def _spawn_agents(swarm: str, mission: str, host: int, boxed: int, mode: str = "
         brain_m = str((brain or {}).get("model") or "").strip()
         identity, pid = lifecycle._spawn_agent(
             addr[1], mission=mission, swarm=swarm, model=brain_m,
-            mode=mode, permissions=permissions, agent_kind=agent_kind)
+            mode=mode, permissions=permissions, agent_kind=agent_kind, role="host")
         spawned["host"].append({"id": identity, "pid": pid})
     if boxed:
         from suijin.server.box import hypervisor as hyp
@@ -744,7 +784,17 @@ def _spawn_agents(swarm: str, mission: str, host: int, boxed: int, mode: str = "
             )
         box_addr = hyp.coordinator_addr_for_boxes(addr[1])
         for _ in range(boxed):
-            identity = f"agent-{int(time.time()) % 10000}-{os.urandom(2).hex()}-sbx"
+            # BOXED AGENTS CLAIM THEIR FOLDER IDENTITY TOO (operator 2026-12-06:
+            # agent-NNNN-box, not a random -sbx hex) — same registry claim as host
+            # agents; the random identity is the fallback for non-registry spawns.
+            identity: str | None = None
+            with contextlib.suppress(Exception):
+                from suijin.server.swarm import registry as _reg
+
+                if _reg.load(swarm):
+                    identity = _reg.claim_agent_folder(swarm, "box")
+            if not identity:
+                identity = f"agent-{int(time.time()) % 10000}-{os.urandom(2).hex()}-sbx"
             name = hyp.spawn_sandbox_agent(box_addr, identity, swarm, mission=mission)
             if name:
                 spawned["boxed"].append({"id": identity, "box": name})
@@ -849,8 +899,494 @@ def ops_swarm_get(swarm_id: str):
     return {"swarm": data, "agents": agents, "open_intents": intents}
 
 
+# ── swarm audit trail (tamper-evident, hash-chained) ────────────────────────────
+
+
+def _swarm_audit_dir(swarm_id: str) -> Path | None:
+    from suijin.server.swarm import registry
+
+    return registry.find_folder(swarm_id)
+
+
+@router.get("/swarm/{swarm_id}/audit")
+def ops_swarm_audit(swarm_id: str):
+    """The swarm's full audit chain, oldest first."""
+    from suijin.server.swarm import audit
+
+    folder = _swarm_audit_dir(swarm_id)
+    if folder is None:
+        return JSONResponse({"error": "no such swarm"}, status_code=404)
+    return {"swarm": swarm_id, "records": audit.read_chain(folder)}
+
+
+@router.get("/swarm/{swarm_id}/audit/verify")
+def ops_swarm_audit_verify(swarm_id: str):
+    """Recompute the hash chain — reports tamper status honestly."""
+    from suijin.server.swarm import audit
+
+    folder = _swarm_audit_dir(swarm_id)
+    if folder is None:
+        return JSONResponse({"error": "no such swarm"}, status_code=404)
+    result = audit.verify(folder)
+    result["swarm"] = swarm_id
+    return result
+
+
+# ── per-swarm metrics (REAL DATA ONLY — nothing fabricated) ─────────────────────
+# Host CPU/RAM are sampled live via psutil into a per-swarm in-memory ring.
+# Boxed-agent and cost series are NOT instrumented yet: the endpoints say so
+# explicitly instead of serving invented numbers (operator 2026-12-06: "all
+# system data needs to be accurate").
+
+_METRIC_RINGS: dict[str, dict[str, deque]] = {}
+_METRIC_RING_CAP = 240  # 240 samples at ≥1s spacing = 4+ minutes of history
+_METRIC_MIN_INTERVAL_S = 1.0
+
+
+def _sample_metrics(swarm_id: str) -> dict:
+    now = time.monotonic()
+    ring = _METRIC_RINGS.setdefault(swarm_id, {})
+    last = ring.get("_last_sample_ts")
+    if last is not None and now - last < _METRIC_MIN_INTERVAL_S and ring.get("cpu"):
+        return {"cpu": list(ring["cpu"]), "ram": list(ring["ram"]), "disk": list(ring.get("disk") or []), "sampled": False}
+    import psutil
+
+    cpu = psutil.cpu_percent(interval=None)
+    ram = psutil.virtual_memory().percent
+    disk = psutil.disk_usage("/").percent
+    ring.setdefault("cpu", deque(maxlen=_METRIC_RING_CAP)).append({"t": _now_iso(), "cpu": cpu})
+    ring.setdefault("ram", deque(maxlen=_METRIC_RING_CAP)).append({"t": _now_iso(), "ram": ram})
+    ring.setdefault("disk", deque(maxlen=_METRIC_RING_CAP)).append({"t": _now_iso(), "disk": disk})
+    ring["_last_sample_ts"] = now
+    return {"cpu": list(ring["cpu"]), "ram": list(ring["ram"]), "disk": list(ring["disk"]), "sampled": True}
+
+
+@router.get("/swarm/{swarm_id}/metrics")
+def ops_swarm_metrics(swarm_id: str):
+    """Real per-swarm data: uptime, agent counts, findings, host CPU/RAM series.
+    Boxed resource series and per-swarm cost are NOT instrumented yet — the
+    response says so explicitly rather than showing invented numbers."""
+    import datetime
+
+    import psutil
+
+    from suijin.server.swarm import registry
+
+    data = registry.load(swarm_id)
+    if data is None:
+        return JSONResponse({"error": "no such swarm"}, status_code=404)
+    conn = _db()
+    agents: list[dict] = []
+    findings: list[dict] = []
+    if conn is not None:
+        try:
+            agents = [
+                {"id": r[0], "status": r[1], "role": r[2] if len(r) > 2 else None,
+                 "heartbeat_age_s": round(max(0.0, time.time() - (r[3] or 0)))}
+                for r in conn.execute(
+                    "SELECT id, status, current_intent, last_heartbeat FROM agents WHERE swarm = ? ORDER BY id",
+                    (swarm_id,),
+                ).fetchall()
+            ]
+            rows = conn.execute(
+                "SELECT id, title, severity, created_at FROM findings WHERE engagement = ? ORDER BY created_at DESC LIMIT 20",
+                (swarm_id,),
+            ).fetchall()
+            for r in rows:
+                title, exp_id, _band, cvss = _clean_finding_title(str(r[1] or ""))
+                findings.append({"id": r[0], "title": title, "severity": r[2], "cvss": cvss, "exp_id": exp_id})
+        except sqlite3.Error as exc:
+            raise HTTPException(status_code=500, detail=f"swarm database unreadable: {exc}") from exc
+        finally:
+            conn.close()
+    host_live = sum(1 for a in agents if a["heartbeat_age_s"] < 90 and not str(a["id"]).endswith(("box", "sbx")))
+    box_live = sum(1 for a in agents if a["heartbeat_age_s"] < 90 and not host_live or a["id"].endswith(("box", "sbx")))
+    box_live = max(0, box_live - host_live if box_live and host_live else box_live)
+    created = str(data.get("created") or "")
+    samples = _sample_metrics(swarm_id)
+    # READS ARE NOT AUDITED (field 2026-12-06): the trail records ACTIONS only — a
+    # metrics poll every 3s would flood audit.jsonl and drown the real history.
+    created_ts = datetime.datetime.fromisoformat(created.replace("Z", "+00:00")) if created else None
+    uptime_s = max(0, int(time.time() - created_ts.timestamp())) if created_ts else None
+    configured = data.get("agents") or {}
+    return {
+        "swarm": swarm_id,
+        "title": data.get("title"),
+        "target": data.get("target"),
+        "status": data.get("status"),
+        "leader_permissions": registry.leader_permissions(data),
+        "uptime_s": uptime_s,
+        "counts": {
+            "host": host_live,
+            "boxed": box_live,
+            "remote": 0,
+            "remote_note": "remote agents are not wired yet — slot reserved in the UI",
+            "configured_host": configured.get("host"),
+            "configured_boxed": configured.get("boxed"),
+        },
+        "agents": agents,
+        "findings": findings,
+        "series": {
+            "host_cpu": samples["cpu"],
+            "host_ram": samples["ram"],
+            "host_disk": samples.get("disk") or [],
+            "host_note": "host-wide psutil sample (the console process's machine)",
+            "boxed": None,
+            "boxed_note": "not instrumented yet — container stats wiring pending",
+        },
+        "cost": None,
+        "cost_note": "per-agent usage attribution not wired yet — no invented dollars",
+    }
+
+
+@router.post("/swarm/{swarm_id}/divert")
+def ops_swarm_divert(swarm_id: str, body: dict | None = None):
+    """DIVERT ATTENTION (operator 2026-12-06): prompt the swarm's leader to look
+    into the selected agent — and consider a larger workforce if it is drowning."""
+    body = body or {}
+    agent = str(body.get("agent") or "").strip()
+    if not agent or not SAFE_ID.match(agent):
+        return JSONResponse({"error": "a valid agent id is required"}, status_code=400)
+    from suijin.server.swarm import audit, registry
+
+    folder = _swarm_audit_dir(swarm_id)
+    if folder is None or registry.load(swarm_id) is None:
+        return JSONResponse({"error": "no such swarm"}, status_code=404)
+    leader_session = f"leader-{swarm_id}"
+    prompt = (
+        f"DIVERT ATTENTION — look into {agent} now: read its recent journal and current intent, "
+        "verify it is making real progress on the swarm's target, and decide whether it needs "
+        "redirection or a larger workforce allocated around it. Report your assessment."
+    )
+    from suijin.server.web import console_api as _console
+
+    result = _console._chat_message(leader_session, prompt)
+    audit.append(folder, "leader.divert", "operator", {"agent": agent, "leader_session": leader_session})
+    return {"ok": True, "leader_session": leader_session, "prompt": prompt, "chat": result}
+
+
 def _now_iso() -> str:
     return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+
+
+@router.post("/swarm/{swarm_id}/rename")
+def ops_swarm_rename(swarm_id: str, body: dict | None = None):
+    """Operator rename — the same registry.rename the leader uses; id never changes."""
+    body = body or {}
+    title = str(body.get("title") or "").strip()
+    if not title:
+        return JSONResponse({"error": "a title is required"}, status_code=400)
+    from suijin.server.swarm import audit, registry
+
+    renamed = registry.rename(swarm_id, title[:80])
+    if renamed is None:
+        return JSONResponse({"error": "no such swarm"}, status_code=404)
+    folder = registry.find_folder(swarm_id)
+    if folder is not None:
+        audit.append(folder, "swarm.rename", "operator", {"title": renamed.get("title")})
+    return {"ok": True, "swarm": renamed}
+
+
+@router.patch("/swarm/{swarm_id}/leader")
+def ops_swarm_leader_permissions(swarm_id: str, body: dict | None = None):
+    """Set the leader's authority (Task 3, operator 2026-12-07). Every axis is stored
+    in swarm.json, defaults minimal, the change audited. A knob only binds where a
+    path exists — the response carries that truth per axis."""
+    body = body or {}
+    from suijin.server.swarm import audit, registry
+
+    data = registry.load(swarm_id)
+    if data is None:
+        return JSONResponse({"error": "no such swarm"}, status_code=404)
+    incoming = body.get("permissions")
+    if not isinstance(incoming, dict):
+        return JSONResponse({"error": "permissions object required"}, status_code=400)
+    perms = registry.leader_permissions(data)
+    changed: dict = {}
+    for key, value in incoming.items():
+        if key not in registry.DEFAULT_LEADER_PERMISSIONS:
+            return JSONResponse({"error": f"unknown permission {key!r}"}, status_code=400)
+        if key == "tools":
+            if value not in registry.LEADER_TOOL_TIERS:
+                return JSONResponse({"error": f"tools must be one of {list(registry.LEADER_TOOL_TIERS)}"}, status_code=400)
+        elif key == "max_turns":
+            try:
+                value = max(1, min(10_000, int(value)))
+            except (TypeError, ValueError):
+                return JSONResponse({"error": "max_turns must be a number"}, status_code=400)
+        else:
+            value = bool(value)
+        if perms.get(key) != value:
+            changed[key] = {"from": perms.get(key), "to": value}
+        perms[key] = value
+    stored = dict(data.get("leader") or {})
+    stored["permissions"] = perms
+    data["leader"] = stored
+    registry.save(data)
+    folder = registry.find_folder(swarm_id)
+    if folder is not None:
+        audit.append(folder, "leader.permissions", "operator", {"changed": changed})
+    return {"ok": True, "permissions": perms, "changed": changed}
+
+
+@router.delete("/swarm/{swarm_id}/agents/{identity}")
+def ops_swarm_agent_delete(swarm_id: str, identity: str):
+    """Delete ONE headless agent like an engagement (operator 2026-12-07): kill the
+    process from its pid file before the roster row goes, remove its folder — its
+    mesh threads die with it — and put the kill in the chain. The leader and the
+    swarm itself are refused here: they leave through the swarm delete."""
+    if not SAFE_ID.match(swarm_id or "") or not SAFE_ID.match(identity or ""):
+        return JSONResponse({"error": "bad id"}, status_code=400)
+    from suijin.server.swarm import audit, registry
+
+    if registry.load(swarm_id) is None:
+        return JSONResponse({"error": "no such swarm"}, status_code=404)
+    if identity == "leader-agent":
+        return JSONResponse({"error": "the leader is not deletable — delete the swarm instead"}, status_code=409)
+    # KILL BEFORE THE ROWS GO: pid files, not the roster (it has no pid column)
+    from suijin.server.swarm.lifecycle import kill_agent
+
+    signalled = kill_agent(identity, 15)
+    _publish(f"/agent/{identity}/kill", {"swarm": swarm_id})
+    conn = _db()
+    if conn is not None:
+        try:
+            conn.execute("DELETE FROM agents WHERE swarm = ? AND id = ?", (swarm_id, identity))
+            conn.commit()
+        except sqlite3.Error:
+            pass
+        finally:
+            conn.close()
+    folder = registry.find_folder(swarm_id)
+    folder_removed = False
+    if folder is not None:
+        agent_dir = folder / "agents" / identity
+        if agent_dir.is_dir():
+            shutil.rmtree(agent_dir, ignore_errors=True)
+            folder_removed = True
+        with contextlib.suppress(Exception):
+            audit.append(folder, "agent.kill", "operator", {"identity": identity, "signalled": signalled})
+    return {
+        "ok": True,
+        "identity": identity,
+        "signalled": signalled,
+        "folder_removed": folder_removed,
+        "note": "the agent was signalled; its folder, roster row and mesh threads are gone — the kill is in the chain",
+    }
+
+
+# ── THE MESH (operator 2026-12-07): swarm-private conversations, per-folder storage ────
+
+
+def _mesh_identity_dir(swarm_id: str, identity: str) -> Path | None:
+    from suijin.server.swarm import registry
+
+    folder = registry.find_folder(swarm_id)
+    if folder is None:
+        return None
+    if identity == "operator":
+        return folder / "operator"
+    return folder / "agents" / identity
+
+
+@router.get("/swarm/{swarm_id}/mesh/threads")
+def ops_swarm_mesh_threads(swarm_id: str):
+    """Every conversation in the swarm, one row per owner×thread — the rail the
+    Mesh page renders. Owners are identities; the operator row is the injects."""
+    from suijin.server.swarm import mesh_store, registry
+
+    if registry.load(swarm_id) is None:
+        return JSONResponse({"error": "no such swarm"}, status_code=404)
+    folder = registry.find_folder(swarm_id)
+    threads: list[dict] = []
+    if folder is not None:
+        agents_dir = folder / "agents"
+        owners: list[Path] = []
+        if agents_dir.is_dir():
+            owners.extend(p for p in sorted(agents_dir.iterdir()) if p.is_dir())
+        op_dir = folder / "operator"
+        if op_dir.is_dir():
+            owners.append(op_dir)
+        for owner_dir in owners:
+            for thread in mesh_store.threads(owner_dir, "out"):
+                entries = mesh_store.read(owner_dir, "out", thread)
+                last = entries[-1] if entries else {}
+                threads.append({
+                    "swarm": swarm_id,
+                    "owner": owner_dir.name,
+                    "thread": thread,
+                    "entries": len(entries),
+                    "last_ts": str(last.get("ts") or ""),
+                    "last_body": str(last.get("body") or "")[:120],
+                })
+    return {"swarm": swarm_id, "threads": threads}
+
+
+@router.get("/swarm/{swarm_id}/mesh/group")
+def ops_swarm_mesh_group(swarm_id: str):
+    """THE GROUP CHAT (operator mock 2026-12-07): every mesh message in the swarm —
+    all owners, both directions — merged into one timeline, oldest first, deduped by
+    hash. This is what clicking a swarm folder opens."""
+    from suijin.server.swarm import mesh_store, registry
+
+    if registry.load(swarm_id) is None:
+        return JSONResponse({"error": "no such swarm"}, status_code=404)
+    folder = registry.find_folder(swarm_id)
+    if folder is None:
+        return {"swarm": swarm_id, "entries": []}
+    seen: set[str] = set()
+    entries: list[dict] = []
+    agents_dir = folder / "agents"
+    owners: list[Path] = []
+    if agents_dir.is_dir():
+        owners.extend(d for d in sorted(agents_dir.iterdir()) if d.is_dir())
+    op_dir = folder / "operator"
+    if op_dir.is_dir():
+        owners.append(op_dir)
+    for owner_dir in owners:
+        for direction in ("out", "in"):
+            for thread in mesh_store.threads(owner_dir, direction):
+                for entry in mesh_store.read(owner_dir, direction, thread):
+                    h = str(entry.get("hash") or "")
+                    if h in seen:
+                        continue
+                    seen.add(h)
+                    entries.append(entry)
+    entries.sort(key=lambda e: str(e.get("ts") or ""))
+    return {"swarm": swarm_id, "entries": entries}
+
+
+@router.get("/swarm/{swarm_id}/mesh/thread")
+def ops_swarm_mesh_thread(swarm_id: str, owner: str = "", thread: str = "", direction: str = "out"):
+    """One conversation, oldest first, with its chain verdict — the transcript pane."""
+    from suijin.server.swarm import mesh_store, registry
+
+    if not SAFE_ID.match(owner or "") or not SAFE_ID.match(thread or ""):
+        return JSONResponse({"error": "bad owner or thread"}, status_code=400)
+    owner_dir = _mesh_identity_dir(swarm_id, owner)
+    if owner_dir is None or registry.load(swarm_id) is None:
+        return JSONResponse({"error": "no such swarm"}, status_code=404)
+    entries = mesh_store.read(owner_dir, direction, thread)
+    return {
+        "swarm": swarm_id,
+        "owner": owner,
+        "thread": thread,
+        "direction": direction,
+        "entries": entries,
+        "chain": mesh_store.verify(owner_dir, direction, thread),
+    }
+
+
+@router.post("/swarm/{swarm_id}/mesh/send")
+def ops_swarm_mesh_send(swarm_id: str, body: dict | None = None):
+    """The operator speaks into one thread (actor "operator"): persisted to the
+    operator's own out folder FIRST, then published — the write is the truth."""
+    body = body or {}
+    to = str(body.get("to") or "").strip()
+    text = str(body.get("body") or "").strip()
+    if not to or not SAFE_ID.match(to):
+        return JSONResponse({"error": "a valid recipient (an agent id, leader-agent, or swarm) is required"}, status_code=400)
+    if not text:
+        return JSONResponse({"error": "a message body is required"}, status_code=400)
+    from suijin.server.swarm import mesh_store, registry
+
+    if registry.load(swarm_id) is None:
+        return JSONResponse({"error": "no such swarm"}, status_code=404)
+    owner_dir = _mesh_identity_dir(swarm_id, "operator")
+    if owner_dir is None:
+        return JSONResponse({"error": "no such swarm"}, status_code=404)
+    envelope = mesh_store.append(owner_dir, "out", to, {
+        "swarm": swarm_id,
+        "from": "operator",
+        "to": to,
+        "thread": to,
+        "body": text[:8000],
+        "ts": _now_iso(),
+    })
+    sent = _publish(f"/mesh/{swarm_id}/{to}", {"envelope": envelope})
+    return {"ok": True, "envelope": envelope, "published": bool(sent)}
+
+
+@router.get("/mesh/target")
+def ops_mesh_target_threads(target: str = ""):
+    """The leaders' target-folder channel — what leaders of swarms homed to this
+    target said outside their swarms. One chain per target folder."""
+    from suijin.server.swarm import mesh_store, registry
+
+    clean = registry.slugify(target) if hasattr(registry, "slugify") else str(target)
+    channel = mesh_store.target_channel(registry.targets_root(), clean)
+    return {"target": clean, "entries": mesh_store.read_channel(channel), "chain": mesh_store.verify_channel(channel)}
+
+
+@router.post("/mesh/target/send")
+def ops_mesh_target_send(body: dict | None = None):
+    """Speak on a target-folder channel. The operator always may; a LEADER may only
+    when its swarm granted mesh_external (checked here, audited in its own chain)."""
+    body = body or {}
+    target = str(body.get("target") or "").strip()
+    text = str(body.get("body") or "").strip()
+    sender = str(body.get("from") or "operator").strip()
+    if not target or not text:
+        return JSONResponse({"error": "target and body are required"}, status_code=400)
+    from suijin.server.swarm import mesh_store, registry
+
+    clean = registry.slugify(target) if hasattr(registry, "slugify") else target
+    swarm_id = str(body.get("swarm") or "").strip()
+    if sender != "operator":
+        if not SAFE_ID.match(swarm_id):
+            return JSONResponse({"error": "a leader send needs its swarm id"}, status_code=400)
+        data = registry.load(swarm_id)
+        if data is None:
+            return JSONResponse({"error": "no such swarm"}, status_code=404)
+        perms = registry.leader_permissions(data)
+        if not perms.get("mesh_external"):
+            folder = registry.find_folder(swarm_id)
+            if folder is not None:
+                with contextlib.suppress(Exception):
+                    from suijin.server.swarm import audit
+
+                    audit.append(folder, "leader.permission.denied", "coordinator",
+                                 {"axis": "mesh_external", "attempted": "target channel"})
+            return JSONResponse({"error": "this leader was not granted mesh_external"}, status_code=403)
+    channel = mesh_store.target_channel(registry.targets_root(), clean)
+    envelope = mesh_store.append_channel(channel, {
+        "channel": clean,
+        "from": sender,
+        "swarm": swarm_id,
+        "body": text[:8000],
+        "ts": _now_iso(),
+    })
+    _publish(f"/mesh/target/{clean}", {"envelope": envelope})
+    return {"ok": True, "envelope": envelope}
+
+
+@router.get("/swarm/{swarm_id}/mesh/verify")
+def ops_swarm_mesh_verify(swarm_id: str):
+    """Walk EVERY mesh chain in the swarm (Task 8): tamper-evidence for the whole
+    conversation graph, one verdict per file."""
+    from suijin.server.swarm import mesh_store, registry
+
+    if registry.load(swarm_id) is None:
+        return JSONResponse({"error": "no such swarm"}, status_code=404)
+    folder = registry.find_folder(swarm_id)
+    verdicts: list[dict] = []
+    if folder is not None:
+        scan_root = folder / "agents"
+        owners: list[Path] = []
+        if scan_root.is_dir():
+            owners.extend(p for p in sorted(scan_root.iterdir()) if p.is_dir())
+        op_dir = folder / "operator"
+        if op_dir.is_dir():
+            owners.append(op_dir)
+        for owner_dir in owners:
+            for direction in ("in", "out"):
+                for thread in mesh_store.threads(owner_dir, direction):
+                    verdict = mesh_store.verify(owner_dir, direction, thread)
+                    verdicts.append({"owner": owner_dir.name, "thread": thread, "direction": direction, **verdict})
+    ok = all(v["ok"] for v in verdicts) if verdicts else True
+    return {"swarm": swarm_id, "ok": ok, "chains": verdicts}
+
+
 
 
 @router.post("/swarms")
@@ -903,6 +1439,16 @@ def ops_swarm_define(body: dict | None = None):
         }))
         (_leader_dir / "events.jsonl").touch()
     definition["leaderChat"] = f"leader-{swarm}"
+    # AUDIT THE BIRTH (operator 2026-12-06: tamper-evident trail starts at create)
+    from suijin.server.swarm import audit as _swarm_audit
+    from suijin.server.swarm import registry as _registry_for_dir
+
+    _audit_dir = _registry_for_dir.find_folder(swarm)
+    if _audit_dir is not None:
+        _swarm_audit.append(_audit_dir, "swarm.define", "operator", {
+            "title": title, "target": target, "host": host, "boxed": boxed,
+            "lanes": lanes, "launch_requested": bool(body.get("start")),
+        })
     start = bool(body.get("start")) and bool(host or boxed)
     # start=false, or no agents asked: define ONLY — the definition records what was
     # asked, nothing spawns, no coordinator wakes, no lane queues (the lane is work
@@ -953,19 +1499,77 @@ def ops_swarm_delete(swarm_id: str):
     conn = _db()
     if conn is not None:
         try:
+            # KILL BEFORE THE ROSTER ROWS GO (field 2026-12-07): /cmd/stop is fire-and-forget
+            # on the bus — an agent mid-turn can miss it, and once `DELETE FROM agents` runs
+            # the identities are gone, so nothing can ever find those processes again. The
+            # roster has NO pid column (checked live): pids live in the lifecycle's
+            # per-identity pid files, which the earlier "pid column" guard silently never
+            # read on a real install. Read the identities while they exist and TERM each.
+            with contextlib.suppress(Exception):
+                from suijin.server.swarm.lifecycle import kill_agent as _kill_agent
+
+                for row in conn.execute("SELECT id FROM agents WHERE swarm = ?", (swarm_id,)).fetchall():
+                    with contextlib.suppress(Exception):
+                        _kill_agent(str(row[0]), 15)
             conn.execute("DELETE FROM agents WHERE swarm = ?", (swarm_id,))
-            conn.execute("DELETE FROM intents WHERE swarm = ?", (swarm_id,))
+            # the intents purge must not roll back the agents purge (or vice versa):
+            # each stands alone, then one commit
+            with contextlib.suppress(sqlite3.Error):
+                conn.execute("DELETE FROM intents WHERE swarm = ?", (swarm_id,))
             conn.commit()
         except sqlite3.Error:
             pass
         finally:
             conn.close()
-    removed = registry.delete(swarm_id)
+    # AUDIT SURVIVES THE FOLDER — COPY BEFORE THE DELETE (field 2026-12-07): the
+    # preserve step ran AFTER registry.delete had already rmtree'd the folder, so
+    # every delete answered audit_preserved:null while its note claimed otherwise.
+    # The chain moves to ~/.suijin/audit/<id>.audit.jsonl (operator 2026-12-06).
+    from suijin.server.swarm import audit as _audit
+
+    old_folder = _swarm_audit_dir(swarm_id)
+    kept = None
+    if old_folder is not None and _audit.audit_path(old_folder).exists():
+        kept = _rt() / "audit" / f"{swarm_id}.audit.jsonl"
+        kept.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy(_audit.audit_path(old_folder), kept)
+    # ZERO-DELAY DELETE (operator rule 2026-12-08): the click answers instantly.
+    # The kills above already ran (they are fast); the folder sweep, the audit move
+    # and the chat-folder cleanup continue in a background thread. The response is
+    # the truth at click time — the sweep lands a second later.
+    import threading as _threading
+
+    def _finish_delete():
+        with contextlib.suppress(Exception):
+            from suijin.server.swarm import audit as _audit
+
+            old_folder = _swarm_audit_dir(swarm_id)
+            if old_folder is not None and _audit.audit_path(old_folder).exists():
+                kept = _rt() / "audit" / f"{swarm_id}.audit.jsonl"
+                kept.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy(_audit.audit_path(old_folder), kept)
+        with contextlib.suppress(Exception):
+            registry.delete(swarm_id)
+        with contextlib.suppress(Exception):
+            from suijin.server.web import console_api as _console
+
+            for stale in (str(swarm_id), f"leader-{swarm_id}"):
+                with contextlib.suppress(Exception):
+                    _console.session_close(stale, _via_swarm_delete=True)
+
+    _threading.Thread(target=_finish_delete, daemon=True, name=f"delete-{swarm_id}").start()
     return {
         "ok": True,
-        "folder_removed": removed,
-        "note": "stopped, then removed — definition, folder and roster rows together",
+        "folder_removed": "in progress",
+        "audit_preserved": "in progress",
+        "note": "stopped, then removed — definition, folder, roster rows and chat folders together; audit chain preserved",
     }
+    if folder_for_audit is not None:
+        with contextlib.suppress(Exception):
+            from suijin.server.swarm import audit as _delete_audit
+
+            _delete_audit.append(folder_for_audit, "swarm.delete", "operator", {"swarm": swarm_id})
+
 
 
 @router.post("/swarm/stop-all")
@@ -996,6 +1600,11 @@ def ops_swarm_action(action: str, body: dict | None = None):
                 flag.parent.mkdir(parents=True, exist_ok=True)
                 flag.write_text(str(time.time()))
         _set_status(swarm, None, "paused")
+        with contextlib.suppress(Exception):
+            from suijin.server.swarm import registry as _registry
+
+            if swarm:
+                _registry.set_status(swarm, "paused")  # the page reads paused NOW, not after the next done-check
         note = "agents finish their current step, then hold"
     elif action == "resume":
         sent = _publish("/cmd/resume", scope)
@@ -1004,12 +1613,23 @@ def ops_swarm_action(action: str, body: dict | None = None):
             with contextlib.suppress(OSError):
                 flag.unlink(missing_ok=True)
         _set_status(swarm, None, "active")
+        with contextlib.suppress(Exception):
+            from suijin.server.swarm import registry as _registry
+
+            if swarm:
+                _registry.set_status(swarm, "running")
         note = "agents continue from where they held"
     elif action == "stop":
         if swarm:
             sent = _publish("/cmd/stop", scope)
             _publish("/cmd/delete", scope)
-            note = "the swarm's agents exit at their next step"
+            # THE PAGE TELLS THE TRUTH (field 2026-12-07): the registry used to keep
+            # saying "running" after a stop while the agents were gone.
+            with contextlib.suppress(Exception):
+                from suijin.server.swarm import registry as _registry
+
+                _registry.set_status(swarm, "stopped")
+            note = "the swarm's agents exit at their next step — the definition stays, spawn again to re-run it"
         else:
             return JSONResponse({"error": "stopping everything is /api/ops/swarm/stop-all"}, status_code=400)
     else:
@@ -1017,6 +1637,13 @@ def ops_swarm_action(action: str, body: dict | None = None):
             return JSONResponse({"error": "a message is required to steer"}, status_code=400)
         sent = _publish("/cmd/steer", {"message": message, **scope})
         note = "read at each agent's next step"
+    if swarm and sent:
+        # AUDIT (operator 2026-12-06: tamper-evident trail on every swarm action)
+        from suijin.server.swarm import audit as _audit
+
+        folder = _swarm_audit_dir(swarm)
+        if folder is not None:
+            _audit.append(folder, f"fleet.{action}", "operator", {"message": message[:200]} if action == "steer" else None)
     return {
         "ok": sent,
         "action": action,
@@ -1093,8 +1720,6 @@ def ops_boxes_summon(body: dict | None = None):
     created = hyp.pool_refill_to(n, on_log=log.append, engagement=str(body.get("engagement") or "default"))
     box_status.refresh_now()
     return {"ok": True, "created": created, "target": n, "log": log}
-    body = body or {}
-
 
 @router.post("/boxes/destroy-idle")
 def ops_boxes_destroy_idle():
@@ -1217,7 +1842,12 @@ def fs_file(path: str = ""):
             {"error": f"{size} bytes — too big to open (cap {int(_FILES_LIMIT / 1024)} KB)"}, status_code=413
         )
     with contextlib.suppress(OSError, UnicodeDecodeError):
-        return {"path": str(target.relative_to(_fs_root())), "text": target.read_text(errors="replace")}
+        # MASKED LIKE EVERY OTHER DOOR (field 2026-12-06): this route returned raw text —
+        # `path=config/.env` served every provider key verbatim and `config/credentials*`
+        # the vault raw, while the data hub masks everything it serves. Same rule here.
+        from suijin.server.web.data_hub import mask_text
+
+        return {"path": str(target.relative_to(_fs_root())), "text": mask_text(target.read_text(errors="replace"))}
     return JSONResponse({"error": "not readable text"}, status_code=415)
 
 

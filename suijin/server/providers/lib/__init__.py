@@ -636,9 +636,15 @@ def _stream_chat(url, headers, payload, on_delta=None):
                         _emit(on_delta, "reasoning", rpiece)
             if _idle["killed"]:
                 return 0, "".join(content), "".join(reasoning), usage, "stream idle: closed by watchdog"
+            # WATCHDOG RELEASE (field 2026-12-07, review): a finished stream
+            # used to leave its watchdog polling every 2s for up to the 600s
+            # total cap — one dead thread per streaming call, dozens per
+            # minute under a swarm. The stream is done: stop the loop.
+            _idle["killed"] = True
             return 200, "".join(content), "".join(reasoning), usage, ""
     except Exception as e:
         logger.debug(f"stream transport error: {e}")
+        _idle["killed"] = True  # the watchdog must not outlive a failed call either
         if _idle["killed"]:
             return 0, "".join(content), "".join(reasoning), usage, "stream idle: closed by watchdog"
         return 0, "".join(content), "".join(reasoning), usage, str(e)[:200]
@@ -685,11 +691,52 @@ def _transient_transport(diag: str) -> bool:
     return any(k in d for k in ("dns", "getaddrinfo", "connection", "timeout", "tls", "transport failure"))
 
 
+def is_retryable_transport_error(text: str) -> bool:
+    """KEEP ASKING UNTIL IT WORKS (operator 2026-12-06): transport-class failures
+    (unreachable / rate-limited / timeouts / 5xx) retry on the operator cadence —
+    5s between the first three attempts, 10s after, until they work. Hard config
+    errors (invalid key, unknown model, no credits) do NOT loop — those need a human."""
+    text = str(text or "")
+    if not text.startswith("Error:"):
+        return False
+    low = text.lower()
+    hard = ("invalid", "api key", "401", "402", "403", "404", "not found", "unknown model", "model not found")
+    if any(k in low for k in hard):
+        return False
+    return any(k in low for k in ("unreachable", "rate-limited", "rate limit", "429", "timeout", "timed out", "500", "502", "503", "504", "connection", "dns"))
+
+
+def operator_retry_delay(attempt: int) -> float:
+    """The operator's cadence: 5 seconds between the first three attempts, 10 after."""
+    return 5.0 if attempt <= 3 else 10.0
+
+
 def _retry_sleep(attempt: int, last_diag: str) -> float:
     """Backoff between attempts: 2s·2^n for HTTP-class errors (fail fast,
     failover is cheaper), 5s·2^n capped at 30s for transport-class ones
     (waiting out the blip is cheaper than dying)."""
     return min(30, 5 * 2**attempt) if _transient_transport(last_diag) else 2 * 2**attempt
+
+
+def _classify_provider_error(label: str, err: str) -> tuple[str | None, bool]:
+    """(canonical_error_or_None, retryable) — the ONE opinion on provider
+    error classes (rule 4, 2026-12-07): paid-wall (402/credit/billing),
+    bad key (401/auth/invalid), transient (quota/429/rate/overloaded —
+    and unknown, which retries under the operator's keep-asking doctrine).
+    The four legacy provider blocks hand-rolled these maps and had
+    diverged (HF silently retried a dead key forever)."""
+    e = err.lower()
+    if "402" in e or "credit" in e or "billing" in e or "payment required" in e:
+        return "Error: 402", False
+    if (
+        "401" in e
+        or "authentication" in e
+        or "invalid_api_key" in e
+        or ("api_key" in e and "invalid" in e)
+        or ("api key" in e and "invalid" in e)
+    ):
+        return f"Error: Invalid {label} API Key", False
+    return None, True  # quota / 429 / rate / overload / unknown → keep asking
 
 
 # ----------------------------------------------------------------------
@@ -900,6 +947,22 @@ def generate(
         config = _merged
 
     provider = config.get("provider", "deepseek").lower()
+    # WHAT THE USER SAYS IS WHAT APPLIES (operator 2026-12-06: "make sure what I configure
+    # doesn't lie"): the model's own provider prefix is authoritative. A stale `provider`
+    # config key must never route a `zai:glm-5.3-flash` call through another transport —
+    # that mismatch sent a paid-plan model through a dead gateway and 429'd the hunt.
+    model_ref = str(config.get("model") or "").strip()
+    if ":" in model_ref and not model_ref.startswith("openai:"):
+        prefix, bare = model_ref.split(":", 1)
+        prefix = prefix.strip().lower()
+        with contextlib.suppress(Exception):
+            from suijin.modules.providers.lib.registry import PROVIDER_REGISTRY as _PREFIX_REGISTRY
+
+            if prefix and prefix != provider and prefix in _PREFIX_REGISTRY:
+                provider = prefix
+                config = dict(config)
+                config["model"] = bare.strip()
+                model_ref = bare.strip()
     temp = temperature if temperature is not None else config.get("temperature", 0.4)
     mtokens = max_tokens if max_tokens is not None else config.get("max_tokens_per_request", 8000)
 
@@ -961,13 +1024,11 @@ def generate(
                     pass
                 return response.text
             except Exception as e:
-                err_str = str(e).lower()
-                if "quota" in err_str or "429" in err_str:
-                    logger.warning("Gemini quota exhausted")
-                elif "api_key" in err_str or "invalid" in err_str:
-                    return "Error: Invalid Gemini API Key"
+                canonical, retryable = _classify_provider_error("Gemini", str(e))
+                if canonical:
+                    return canonical
                 logger.warning(f"Gemini attempt {attempt + 1} failed: {e}")
-                time.sleep(5 * (2**attempt))
+                time.sleep(_retry_sleep(attempt, str(e)))
         return "Error: Gemini API Timeout"
 
     # ---------- HuggingFace ----------
@@ -999,10 +1060,10 @@ def generate(
                     return f"\u4dc2\n{reasoning}\n\u4dc2\n" + (msg.content or "")
                 return msg.content or ""
             except Exception as e:
-                err_str = str(e).lower()
-                if "402" in err_str or "payment required" in err_str:
-                    return "Error: 402"
-                time.sleep(5 * (2**attempt))
+                canonical, retryable = _classify_provider_error("HuggingFace", str(e))
+                if canonical:
+                    return canonical
+                time.sleep(_retry_sleep(attempt, str(e)))
         return "Error: HF API Timeout"
 
     # ---------- Anthropic ----------
@@ -1074,15 +1135,11 @@ def generate(
                         text_parts.append(block.text)
                 return "".join(text_parts)
             except Exception as e:
-                err_str = str(e).lower()
-                if "401" in err_str or "authentication" in err_str or "invalid_api_key" in err_str:
-                    return "Error: Invalid Anthropic API Key"
-                if "402" in err_str or "credit" in err_str or "billing" in err_str:
-                    return "Error: 402"
-                if "rate" in err_str or "429" in err_str or "overloaded" in err_str:
-                    logger.warning("Anthropic rate-limited or overloaded")
+                canonical, retryable = _classify_provider_error("Anthropic", str(e))
+                if canonical:
+                    return canonical
                 logger.warning(f"Anthropic attempt {attempt + 1} failed: {e}")
-                time.sleep(5 * (2**attempt))
+                time.sleep(_retry_sleep(attempt, str(e)))
         return "Error: Anthropic API Timeout"
 
     # ---------- AMD ----------
@@ -1128,7 +1185,7 @@ def generate(
                     logger.warning(f"AMD error {resp.status_code}: {resp.text[:200]}")
             except Exception as e:
                 logger.warning(f"AMD request failed: {e}")
-            time.sleep(5 * (2**attempt))
+            time.sleep(_retry_sleep(attempt, str(e)))
         return "Error: AMD API Timeout"
 
     # ---------- DeepSeek ----------
@@ -1371,12 +1428,15 @@ def provider_override(key: str, cfg: dict | None = None) -> dict:
 def save_provider_override(key: str, override: dict) -> None:
     p = providers_json_path()
     p.parent.mkdir(parents=True, exist_ok=True)
+    # Field 2026-12-06: `json` was never imported here — the NameError was
+    # swallowed and `data` stayed {}, so EVERY save rewrote the file with only
+    # the current key, silently destroying every other provider's override.
+    import json as _json
+
     data = {}
     with contextlib.suppress(Exception):
         if p.is_file():
-            data = json.loads(p.read_text()) or {}
-    import json as _json
-
+            data = _json.loads(p.read_text()) or {}
     data[key] = override
     p.write_text(_json.dumps(data, indent=2))
 

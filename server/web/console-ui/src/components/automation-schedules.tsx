@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { CalendarClock, ChevronRight, RefreshCw } from "lucide-react";
-import type { SecurityWorkflow } from "@0/engine/shared";
+import type { SecurityWorkflow } from "@/engine/shared";
 import { useBackendApi } from "@/api";
 import { useTeamAccess } from "@/components/team-access";
 import { Button } from "@/components/ui/button";

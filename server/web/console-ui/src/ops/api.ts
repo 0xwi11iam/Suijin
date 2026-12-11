@@ -210,16 +210,12 @@ export function useOps() {
       const suffix = params.size ? `?${params}` : "";
       return webFetchJson<T>(`${path}${suffix}`, { signal });
     },
-    send: <T,>(path: string, method: "POST" | "DELETE", body?: unknown) => webFetchJson<T>(path, request(method, body)),
+    send: <T,>(path: string, method: "POST" | "DELETE" | "PATCH", body?: unknown) => webFetchJson<T>(path, request(method, body)),
   }), [webFetchJson, client.backendId]);
 }
 
 export const OPS_KEY = ["ops"] as const;
 
-export function useOverview(interval = 3000) {
-  const ops = useOps();
-  return useQuery({ queryKey: [...OPS_KEY, "overview"], queryFn: ({ signal }) => ops.get<OpsOverview>("/api/ops/overview", undefined, signal), refetchInterval: interval });
-}
 
 export function useEngagements() {
   const ops = useOps();

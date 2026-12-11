@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from "react";
 
 export type WebTheme = "light" | "dark";
-export const WEB_THEME_STORAGE_KEY = "zero-web-theme";
+export const WEB_THEME_STORAGE_KEY = "suijin-web-theme"; // renamed from 0's key (2026-12-07 de-0)
 const listeners = new Set<() => void>();
 let theme: WebTheme = "dark";
 let initialized = false;

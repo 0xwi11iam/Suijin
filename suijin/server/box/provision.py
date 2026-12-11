@@ -135,7 +135,17 @@ def _stream_install(cmd: str, name: str, log) -> tuple[bool, str]:
         f"set -o pipefail; export PATH=$HOME/google-cloud-sdk/bin:$HOME/go/bin:$HOME/.local/bin:$PATH; DEBIAN_FRONTEND=noninteractive {cmd}"
     )
     try:
-        proc = subprocess.Popen(argv, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace")
+        proc = subprocess.Popen(
+            argv,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
+            errors="replace",
+            # ENGINE RULE (server/box/engine.py:147): a child that inherits
+            # an open pipe hangs forever waiting on it — the installer runs
+            # inside boxes, exactly where this bit container CLIs before.
+            stdin=subprocess.DEVNULL,
+        )
     except Exception as e:  # noqa: BLE001
         return False, f"spawn failed: {e}"
     lines: list[str] = []
@@ -159,6 +169,7 @@ def _stream_install(cmd: str, name: str, log) -> tuple[bool, str]:
             log(f"  {name} exceeded {_TOOL_TIMEOUT_S}s — killing and moving on")
             with contextlib.suppress(Exception):
                 proc.kill()
+                proc.wait(timeout=10)  # reap — a killed-but-unreaped proc is a zombie
             return False, "\n".join(lines[-6:])
         if time.time() - last_activity[0] >= _IDLE_HEARTBEAT_S:
             log(f"  still installing {name} ({int(time.time() - t0)}s, no new output) …")

@@ -318,26 +318,25 @@ async def think_node(state: dict, *, generate_fn, config: dict = None, route_too
 
     # Build system prompt using the skill-based builder. (The BF2 blue
     # seam lived here; blue team is discontinued — returns at a later time.)
-    if True:
-        from suijin.modules.agent.lib.prompts.base import build_agent_system_prompt, engagement_order
+    from suijin.modules.agent.lib.prompts.base import build_agent_system_prompt, engagement_order
 
-        if not state.get("_prompt_user_base"):
-            with contextlib.suppress(Exception):
-                state["_prompt_user_base"] = (state.get("_run_config") or {}).get("_prompt_user_base")
-        system_prompt = build_agent_system_prompt(state)
-        # COMPACT ORDER (turns 2+): the full contract rode every turn as
-        # pure re-parse cost; the standing one-liner keeps the pressure
-        # (target + both hunt rules) without the ceremony
-        user_turn = engagement_order(state.get("original_objective", ""), compact=iteration > 1)
-        # FULL-AUTO (unattended CI): the strongest-position correction — the
-        # static doctrine encourages asking; this override sits on the order
-        # itself (last-user-message attention slot)
-        if str((state.get("_run_config") or {}).get("autonomy") or "").strip().lower() == "full":
-            user_turn += (
-                "\n\nUNATTENDED MODE: no human is attending this engagement. Do NOT ask_operator — "
-                "there is nobody to answer. Decide with your best professional judgment, keep the "
-                "engagement moving, and record any open questions in your final report."
-            )
+    if not state.get("_prompt_user_base"):
+        with contextlib.suppress(Exception):
+            state["_prompt_user_base"] = (state.get("_run_config") or {}).get("_prompt_user_base")
+    system_prompt = build_agent_system_prompt(state)
+    # COMPACT ORDER (turns 2+): the full contract rode every turn as
+    # pure re-parse cost; the standing one-liner keeps the pressure
+    # (target + both hunt rules) without the ceremony
+    user_turn = engagement_order(state.get("original_objective", ""), compact=iteration > 1)
+    # FULL-AUTO (unattended CI): the strongest-position correction — the
+    # static doctrine encourages asking; this override sits on the order
+    # itself (last-user-message attention slot)
+    if str((state.get("_run_config") or {}).get("autonomy") or "").strip().lower() == "full":
+        user_turn += (
+            "\n\nUNATTENDED MODE: no human is attending this engagement. Do NOT ask_operator — "
+            "there is nobody to answer. Decide with your best professional judgment, keep the "
+            "engagement moving, and record any open questions in your final report."
+        )
 
     # Add state context (chain, todos) after the skill+tools prompt
     chain_context = format_chain_context(
@@ -350,36 +349,20 @@ async def think_node(state: dict, *, generate_fn, config: dict = None, route_too
     # Feed the agent its own recent output so it sees all tool results
     # Context compaction (A7): compress old history BEFORE it is embedded
     # into the prompt (recent message slices + summaries below read the
-    # compacted list). The trigger scales with the model's context window
-    # (models.dev / config override / 1M fallback — see model_meta).
-    LOCAL_WINDOW_MAX = 8192  # ≤ this = local/small model: compact early, keep 6
-    _win_tokens = 1_000_000
+    # compacted list). The trigger scales with the model's REAL context
+    # window — and the opinion lives ONCE, in compact.resolve_trigger
+    # (rule 4; worker_loop asks the same helper). History since 2026-09-17:
+    # fire at 90% of the window (gauge snaps down, grows again to the next
+    # 90% crossing); local/small models fire early at 70% with a 6-message
+    # keep floor (a 4k window's output+summary headroom is a bigger share).
     try:
-        from suijin.modules.providers.lib.model_meta import resolve_context_window
+        from suijin.modules.agent.lib.compact import resolve_trigger as _resolve_trigger
+        from suijin.modules.agent.lib.compact import resolve_window as _resolve_window
 
-        _cfg0 = config or {}
-        _prov0 = str(_cfg0.get("provider") or "")
-        _mdl0 = str(_cfg0.get(f"{_prov0}_model") or "") if _prov0 else ""
-        _win_tokens = resolve_context_window(_prov0, _mdl0, _cfg0)
-        # COMPACT AT 90% OF THE REAL WINDOW (2026-09-17): the operator's
-        # cycle — the gauge climbs toward 100%, at 90% compaction fires,
-        # the gauge SNAPS DOWN, and the context grows again until the next
-        # 90% crossing. Window size is the model's REAL limit (models.dev),
-        # measured in CHARS = tokens×4. 90% leaves room for the output
-        # turn + the compaction summary itself.
-        if _win_tokens <= LOCAL_WINDOW_MAX:
-            # LOCAL MODELS (field report 2026-09-30): a small window with
-            # the big-model floor never compacted — prefill crawled past
-            # the real limit into 180s timeouts. 70% of the window fires
-            # EARLY (output + summary headroom is a bigger fraction of a
-            # 4k window), and the keep-floor shrinks to 6 messages.
-            _win_trigger = int(_win_tokens * 4 * 0.70)
-            _keep_recent = 6
-        else:
-            _win_trigger = int(_win_tokens * 4 * 0.90)
-            _win_trigger = max(160_000, _win_trigger)  # floor: 160k chars (≈40k tok)
-            _keep_recent = None  # compact() default (16)
+        _win_tokens = _resolve_window(config)
+        _win_trigger, _keep_recent = _resolve_trigger(config)
     except Exception:  # noqa: BLE001 — window metadata never breaks thinking
+        _win_tokens = 1_000_000
         _win_trigger = 120_000
         _keep_recent = None
     try:

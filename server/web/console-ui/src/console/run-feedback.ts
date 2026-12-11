@@ -1,4 +1,4 @@
-import type { ConsoleSessionSnapshot } from "@0/engine/shared";
+import type { ConsoleSessionSnapshot } from "@/engine/shared";
 import type { ReducedTurn } from "./transcript";
 
 export interface RunFeedback {

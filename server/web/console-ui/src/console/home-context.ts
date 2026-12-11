@@ -1,4 +1,4 @@
-import type { ConsoleSessionSnapshot } from "@0/engine/shared";
+import type { ConsoleSessionSnapshot } from "@/engine/shared";
 import type { ProjectResponse } from "@/components/console-control/contracts";
 
 export interface HomeSuggestion { icon:"code"|"shield"|"plan"; label:string; hint:string; prompt:string }

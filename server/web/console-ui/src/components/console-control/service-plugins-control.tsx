@@ -1,6 +1,6 @@
 import { LoadingState } from "@/components/state-panel";
 import { useRef, useState } from "react";
-import type { ServicePluginItem, ServicePluginsResponse } from "@0/engine/shared";
+import type { ServicePluginItem, ServicePluginsResponse } from "@/engine/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, Plug } from "lucide-react";
 import { useBackendApi } from "@/api";

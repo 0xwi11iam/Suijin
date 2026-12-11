@@ -230,9 +230,6 @@ export function FlashBar() {
   );
 }
 
-export function DismissButton({ onClick, label = "Dismiss" }: { onClick: () => void; label?: string }) {
-  return <Button type="button" variant="ghost" size="icon-xs" aria-label={label} onClick={onClick}><X className="size-3.5" /></Button>;
-}
 
 /** An action that cannot be undone asks first; the destructive ones ask for a word. */
 export function ConfirmDialog({ open, onOpenChange, title, description, confirmLabel = "Confirm", tone = "default", typed, onConfirm, pending, children }: {

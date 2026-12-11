@@ -24,11 +24,18 @@ IMAGE_NAME = "suijin/sandbox-base"
 POOL_PREFIX = "suijin-sbx-pool"
 SBX_PREFIX = "suijin-sbx"
 
-_state: dict = {"at": 0.0, "data": None, "refreshing": False, "freshness_at": 0.0, "fresh": None}
+# "error" starts present-and-empty: snapshot() reads it on every call, and a key that
+# only exists after a failure made the first snapshot of a fresh process raise KeyError
+# — the spawn request that triggered it answered 500 after the swarm was already up.
+_state: dict = {"at": 0.0, "data": None, "refreshing": False, "freshness_at": 0.0, "fresh": None, "error": ""}
 _lock = threading.Lock()
 
 _build: dict = {"state": "idle", "started_at": None, "finished_at": None, "log": [], "error": "", "force": False}
-_build_lock = threading.Lock()
+# REENTRANT ON PURPOSE (field 2026-12-06): start_image_build holds this lock and calls
+# image_build_state(), which re-acquires it — a plain Lock self-deadlocked there, and the
+# held lock then wedged every overview poll (image_build_state is a section of it) until
+# process restart. Same thread re-entering is fine; cross-thread exclusion is unchanged.
+_build_lock = threading.RLock()
 
 
 def _engine_socket() -> str:
@@ -141,6 +148,7 @@ def _refresh() -> None:
         with _lock:
             _state["data"] = data
             _state["at"] = time.time()
+            _state["error"] = ""  # a good refresh clears a stale failure — the board shows today's truth
     except Exception as error:  # noqa: BLE001
         with _lock:
             _state["error"] = f"{type(error).__name__}: {str(error)[:200]}"
@@ -163,8 +171,14 @@ def snapshot() -> dict:
         stale = age is None or age > REFRESH_S
         busy = _state["refreshing"]
         data = dict(_state["data"] or {})
+        error = _state["error"]
     if stale and not busy:
         threading.Thread(target=_refresh, daemon=True, name="box-status").start()
+    # SURFACE THE ERROR (field 2026-12-06, review): a failed refresh used to
+    # leave the board "loading" forever with the reason locked away here —
+    # the operator could not tell a dead engine from a slow one.
+    if error and not data:
+        data["error"] = error
     data["stale"] = bool(stale)
     data["loading"] = _state["data"] is None
     return data

@@ -29,7 +29,6 @@ import contextlib
 import json
 import os
 import queue
-import re
 import signal
 import subprocess
 import sys
@@ -73,7 +72,7 @@ class BrowserCore:
 
     def __init__(self):
         self._queue: "queue.Queue" = queue.Queue()
-        self._results: dict = {}
+        self._results: "OrderedDict[int, dict]" = OrderedDict()
         self._cv = threading.Condition()
         self._seq = 0
         self.engine = "starting"
@@ -83,16 +82,36 @@ class BrowserCore:
         self._pw = None
         threading.Thread(target=self._loop, daemon=True, name="browser-core").start()
 
+    # LEAK CAPS (field 2026-12-06, review — the 22GB class): a long-lived
+    # daemon used to grow two structures forever — _net[key] appended every
+    # browser request with no trim, and _results kept every timed-out op's
+    # result (the worker stores it after the client gave up; nobody popped).
+    _NET_CAP = 2000
+    _RESULTS_CAP = 256
+
     def _loop(self):
+        stack = "none"
         with contextlib.suppress(Exception):
             from patchright.sync_api import sync_playwright as _pw
 
             stack = "patchright"
         with contextlib.suppress(Exception):
-            if self._pw is None:
+            if stack == "none":
                 from playwright.sync_api import sync_playwright as _pw
 
                 stack = "playwright"
+        if stack == "none":
+            # fail LOUD and idle forever instead of NameError-ing this
+            # thread into silence — clients then get a clean "no browser
+            # stack" error instead of a 70s timeout each
+            self.engine = "unavailable (no patchright/playwright)"
+            print(f"[browser-daemon] {self.engine}", flush=True)
+            while True:
+                seq, _fn = self._queue.get()
+                with self._cv:
+                    self._results[seq] = {"ok": False, "error": "browser stack not installed (patchright or playwright required)"}
+                    self._results_cap()
+                    self._cv.notify_all()
         self._pw = _pw().start()
         try:
             self._browser = self._pw.chromium.launch(channel="chrome", headless=True)
@@ -109,7 +128,15 @@ class BrowserCore:
                 out = {"ok": False, "error": f"{e.__class__.__name__}: {str(e)[:200]}"}
             with self._cv:
                 self._results[seq] = out
+                self._results_cap()
                 self._cv.notify_all()
+
+    def _results_cap(self) -> None:
+        """Called with _cv held: forget the OLDEST results past the cap.
+        Entries belong to ops whose client already timed out — nobody is
+        coming to pop them."""
+        while len(self._results) > self._RESULTS_CAP:
+            self._results.popitem(last=False)
 
     def submit(self, fn, timeout: float = 60) -> dict:
         with self._cv:
@@ -142,10 +169,20 @@ class BrowserCore:
         self._contexts[key] = ctx
         self._net[key] = []
         page = ctx.new_page()
-        page.on("request", lambda r: self._net[key].append(
-            {"url": r.url, "method": r.method, "ts": time.time()}) if key in self._net else None
-        )
+        page.on("request", lambda r: self._net_log(key, r))
         return ctx
+
+    def _net_log(self, key: str, r) -> None:
+        """One browser request into the context's traffic log. The list is
+        CAPPED — an agent context living for hours used to append every
+        request forever (the leak class). The `requests` op reads the last
+        50, so keeping the most recent window is the whole contract."""
+        lst = self._net.get(key)
+        if lst is None:
+            return
+        lst.append({"url": r.url, "method": r.method, "ts": time.time()})
+        if len(lst) > self._NET_CAP:
+            del lst[: len(lst) - self._NET_CAP]
 
     def handle(self, req: dict) -> dict:
         agent = str(req.get("agent") or "anon")[:40]
@@ -211,6 +248,22 @@ def serve(host: str = "127.0.0.1", poll: float = 0.05) -> None:
         try:
             buf = b""
             conn.settimeout(60)
+            # TOKEN GATE (field 2026-12-07, opt-in like the bus): when
+            # SUIJIN_BROWSER_TOKEN is set, the FIRST line must be an auth
+            # request carrying it; anything else from an unauthenticated
+            # socket is dropped without an answer.
+            required = os.environ.get("SUIJIN_BROWSER_TOKEN", "").strip()
+            if required:
+                chunk = conn.recv(4096)
+                ok = False
+                with contextlib.suppress(Exception):
+                    first = json.loads(chunk.decode(errors="replace"))
+                    ok = isinstance(first, dict) and first.get("op") == "auth" and str(first.get("token") or "") == required
+                if not ok:
+                    conn.sendall((json.dumps({"ok": False, "error": "auth required"}) + "\n").encode())
+                    conn.close()
+                    return
+                conn.sendall((json.dumps({"ok": True, "authed": True}) + "\n").encode())
             while True:
                 chunk = conn.recv(65536)
                 if not chunk:
@@ -291,22 +344,40 @@ def stop_daemon() -> bool:
     port = read_port()
     if not port:
         return True
-    rc, out = subprocess.run(["pgrep", "-f", "browser_daemon import"], capture_output=True, text=True).stdout, ""
+    # KILL ONLY SUijin's OWN DAEMON (field 2026-12-06, review): pgrep -f
+    # matched ANY process whose command line contained the module name —
+    # an editor with the file open, another user's process on a shared
+    # box — and SIGKILL'd after the grace period. Each pid is verified to
+    # be a python process running this daemon's module before signalling.
     pids = subprocess.run(["pgrep", "-f", "browser_daemon"], capture_output=True, text=True).stdout.split()
-    for pid in pids:
+    mine = [int(p) for p in pids if _pid_is_browser_daemon(int(p))]
+    for pid in mine:
         with contextlib.suppress(Exception):
-            os.kill(int(pid), signal.SIGTERM)
+            os.kill(pid, signal.SIGTERM)
     deadline = time.time() + 8
     while time.time() < deadline:
         if not read_port():
             return True
         time.sleep(0.3)
-    for pid in pids:
+    for pid in mine:
         with contextlib.suppress(Exception):
-            os.kill(int(pid), signal.SIGKILL)
+            os.kill(pid, signal.SIGKILL)
     with contextlib.suppress(Exception):
         port_file().unlink(missing_ok=True)
     return True
+
+
+def _pid_is_browser_daemon(pid: int) -> bool:
+    """True when the pid's command line really is this daemon's serve loop."""
+    with contextlib.suppress(Exception):
+        out = subprocess.run(
+            ["ps", "-p", str(pid), "-o", "command="],
+            capture_output=True, text=True, timeout=3, check=False,
+        ).stdout
+        return "suijin.server.browser_daemon import serve" in out or (
+            "suijin.server.browser_daemon" in out and "serve" in out
+        )
+    return False
 
 
 class BrowserClient:
@@ -322,6 +393,14 @@ class BrowserClient:
         if not port:
             return {"ok": False, "error": "browser daemon did not start"}
         s = socket.create_connection(("127.0.0.1", port), timeout=self.timeout)
+        # TOKEN GATE twin: authenticate first when the env demands it
+        required = os.environ.get("SUIJIN_BROWSER_TOKEN", "").strip()
+        if required:
+            s.sendall((json.dumps({"op": "auth", "token": required}) + "\n").encode())
+            ack = s.recv(256)
+            if b'"authed": true' not in ack and b'"authed":true' not in ack:
+                s.close()
+                return {"ok": False, "error": "browser daemon rejected the token"}
         s.sendall((json.dumps(req) + "\n").encode())
         s.settimeout(self.timeout)
         buf = b""

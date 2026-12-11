@@ -159,3 +159,5 @@ ACTIVE_TASK.md
 wf/
 $TMPDIR/
 .playwright-mcp/
+# local-only standing anti-debt rules (operator ruling 2026-12-06 — never committed)
+LOCAL-AGENT-RULES.md

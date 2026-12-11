@@ -1,4 +1,4 @@
-import type { ConsoleRuntimeSnapshot } from "@0/engine/shared";
+import type { ConsoleRuntimeSnapshot } from "@/engine/shared";
 import { useBackendApi } from "@/api";
 import { configureChatRuntime } from "./model-source";
 import { AccessProgramControl } from "./access-program-control";

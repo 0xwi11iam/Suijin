@@ -10,10 +10,16 @@ def _stealth_ua() -> str:
         return "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
 
 
-def http_alive(urls: str = "") -> str:
-    if not urls:
-        return "Error: urls required"
-    batch = [u.strip() for u in urls.replace("\n", ",").split(",") if u.strip()][:40]
+def http_alive(urls: str | list = "") -> str:
+    # THE MODEL SENDS WHAT COMES NATURALLY (field 2026-12-08): a newline string, a
+    # comma string, or a JSON list — all are the same ask. A list argument crashed
+    # the tool ('list' has no 'replace') instead of just checking the hosts.
+    if isinstance(urls, (list, tuple)):
+        batch = [str(u).strip() for u in urls if str(u).strip()][:40]
+    else:
+        if not urls:
+            return "Error: urls required"
+        batch = [u.strip() for u in str(urls).replace("\n", ",").split(",") if u.strip()][:40]
     out = []
     for u in batch:
         if "://" not in u:

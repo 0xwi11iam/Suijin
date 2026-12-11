@@ -1,5 +1,5 @@
 import { Link, useLocation } from "react-router-dom";
-import type { ConsoleExecutionStatus } from "@0/engine/shared";
+import type { ConsoleExecutionStatus } from "@/engine/shared";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { ChevronDown } from "lucide-react";

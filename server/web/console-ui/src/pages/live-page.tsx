@@ -1,12 +1,12 @@
 import { ChoiceCard } from "@/components/ui/choice-card";
 import { Tooltip } from "@/components/ui/tooltip";
-import { appendAccessMilestone, visibleAccessMilestones } from "@0/engine/dist/shared/access-milestone.js";
+import { appendAccessMilestone, visibleAccessMilestones } from "@/engine/shared/access-milestone";
 import { AccessMilestoneBanner } from "@/components/access-milestone";
 import { useBackendApi } from "@/api";
 import { eventStream } from "@/lib/event-stream";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { NavLink, useSearchParams } from "react-router-dom";
-import { AlertTriangle, ArrowRight, Beaker, Bot, ChevronDown, FileSearch, Radio, Target, Terminal, Zap } from "lucide-react";
+import { AlertTriangle, ArrowRight, Bot, ChevronDown, FileSearch, Radio, Target, Terminal, Zap } from "lucide-react";
 import { PageHeader, PageContent } from "@/components/page-header";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -152,48 +152,11 @@ function findLeadForFileLine(leads: LeadRow[], file: string, line: number): Lead
   return best;
 }
 
-/** Synthetic demo replay so the page is meaningful without a backend. */
-function demoEvents(): GemmaForgeEvent[] {
-  const t0 = Date.now() / 1000;
-  const mk = <T extends GemmaForgeEvent>(e: T) => e;
-  return [
-    mk({ schema: "gemmaforge.events/v1", kind: "scan.start", ts: t0, repo: "examples/express-app", model_id: "google/gemma-4-E2B-it", layer: 17, chunker: "function" }),
-    mk({ schema: "gemmaforge.events/v1", kind: "scan.file", ts: t0 + 0.4, file: "src/router.js", chunks: 12 }),
-    mk({ schema: "gemmaforge.events/v1", kind: "probe.token", ts: t0 + 0.6, token: "app.get(", score: 0.14, position: 1 }),
-    mk({ schema: "gemmaforge.events/v1", kind: "probe.token", ts: t0 + 0.7, token: "'/u/:id'", score: 0.31, position: 2 }),
-    mk({ schema: "gemmaforge.events/v1", kind: "probe.token", ts: t0 + 0.8, token: " db.query(", score: 0.72, position: 12 }),
-    mk({ schema: "gemmaforge.events/v1", kind: "probe.token", ts: t0 + 0.9, token: "'SELECT * FROM users WHERE id='", score: 0.84, position: 18 }),
-    mk({ schema: "gemmaforge.events/v1", kind: "probe.token", ts: t0 + 1.0, token: " + req.params.id", score: 0.93, position: 23 }),
-    mk({ schema: "gemmaforge.events/v1", kind: "probe.alarm", ts: t0 + 1.05, window: [38, 52], top_cwe: "CWE-89", confidence: 0.93 }),
-    mk({ schema: "gemmaforge.events/v1", kind: "scan.lead", ts: t0 + 1.1, file: "src/router.js", start_line: 38, end_line: 52, confidence: 0.93, top_cwe: "CWE-89", rank: 0 }),
-    mk({ schema: "gemmaforge.events/v1", kind: "scan.file", ts: t0 + 1.4, file: "src/exec.js", chunks: 4 }),
-    mk({ schema: "gemmaforge.events/v1", kind: "probe.token", ts: t0 + 1.6, token: "child_process.exec(", score: 0.81, position: 4 }),
-    mk({ schema: "gemmaforge.events/v1", kind: "probe.token", ts: t0 + 1.7, token: " `ping ${host}`", score: 0.88, position: 7 }),
-    mk({ schema: "gemmaforge.events/v1", kind: "probe.alarm", ts: t0 + 1.78, window: [12, 22], top_cwe: "CWE-78", confidence: 0.87 }),
-    mk({ schema: "gemmaforge.events/v1", kind: "scan.lead", ts: t0 + 1.82, file: "src/exec.js", start_line: 12, end_line: 22, confidence: 0.87, top_cwe: "CWE-78", rank: 1 }),
-    mk({ schema: "gemmaforge.events/v1", kind: "scan.end", ts: t0 + 2.4, files_seen: 2, chunks_scored: 16, leads_emitted: 2, elapsed_seconds: 2.4 }),
-  ];
-}
-
-/** Synthetic Hunt-lane events for the demo replay path. */
-function demoHuntEvents(t0: number): osecHuntEvent[] {
-  return [
-    { schema: "0.events/v1", kind: "stage", ts: t0 + 1.2, stage: "audit", transition: "started", role: "attack" },
-    { schema: "0.events/v1", kind: "tool_use", ts: t0 + 1.3, tool: "read_file", turn: 1, args_preview: "src/router.js:38", file: "src/router.js", line: 38, status: "ok", duration_ms: 14 },
-    { schema: "0.events/v1", kind: "tool_use", ts: t0 + 1.5, tool: "shell", turn: 1, args_preview: "grep -n 'db.query' src/router.js", status: "ok", duration_ms: 47 },
-    { schema: "0.events/v1", kind: "finding", ts: t0 + 1.9, finding_id: "f-001", title: "SQL injection via req.params.id", severity: "high", category: "injection", confidence: 0.92, file: "src/router.js", line: 42 },
-    { schema: "0.events/v1", kind: "tool_use", ts: t0 + 2.0, tool: "read_file", turn: 2, args_preview: "src/exec.js:12", file: "src/exec.js", line: 12, status: "ok", duration_ms: 9 },
-    { schema: "0.events/v1", kind: "finding", ts: t0 + 2.3, finding_id: "f-002", title: "Command injection in ping handler", severity: "critical", category: "rce", confidence: 0.88, file: "src/exec.js", line: 17 },
-    { schema: "0.events/v1", kind: "stage", ts: t0 + 2.5, stage: "audit", transition: "completed", role: "attack", duration_ms: 1300 },
-  ];
-}
-
 export function LivePage() {
   const { client } = useBackendApi();
   const [params, setParams] = useSearchParams();
   const eventsUrl = params.get("events") ?? "";
   const huntUrl = params.get("huntEvents") ?? "/api/v1/presentation/events";
-  const demoMode = params.get("demo") === "1";
 
   const [tokens, setTokens] = useState<ProbeTokenRow[]>([]);
   const [alarms, setAlarms] = useState<ProbeAlarmRow[]>([]);
@@ -346,37 +309,10 @@ export function LivePage() {
     baseTsRef.current = null;
   }, []);
 
-  // Demo replay — drives all three lanes off one synthetic timeline.
-  useEffect(() => {
-    if (!demoMode) return;
-    resetState();
-    setConnection("open");
-    setHuntConnection("open");
-    const events = demoEvents();
-    const start = events[0]?.ts ?? Date.now() / 1000;
-    const hunt = demoHuntEvents(start);
-    const timers: ReturnType<typeof setTimeout>[] = [];
-    for (const event of events) {
-      const delay = Math.max(0, (event.ts - start) * 1000);
-      timers.push(setTimeout(() => ingest(event), delay));
-    }
-    for (const event of hunt) {
-      const delay = Math.max(0, (event.ts - start) * 1000);
-      timers.push(setTimeout(() => ingestHunt(event), delay));
-    }
-    const finalDelay = ((events.at(-1)?.ts ?? start) - start) * 1000 + 300;
-    timers.push(setTimeout(() => {
-      setConnection("closed");
-      setHuntConnection("closed");
-    }, finalDelay));
-    return () => {
-      for (const timer of timers) clearTimeout(timer);
-    };
-  }, [demoMode, ingest, ingestHunt, resetState]);
 
   // GemmaForge SSE subscription (Probe + Lead lanes).
   useEffect(() => {
-    if (demoMode || !eventsUrl) return;
+    if (!eventsUrl) return;
     // Don't reset the hunt lane here — the two streams are independent and
     // may connect/disconnect at different times.
     setTokens([]);
@@ -417,11 +353,11 @@ export function LivePage() {
       source?.close();
       setConnection("closed");
     };
-  }, [demoMode, eventsUrl, ingest]);
+  }, [eventsUrl, ingest]);
 
   // 0 SSE subscription (Hunt lane).
   useEffect(() => {
-    if (demoMode || !huntUrl) return;
+    if (!huntUrl) return;
     setHuntCards([]);
     setAccessMilestones([]);
     setHuntConnection("connecting");
@@ -452,11 +388,10 @@ export function LivePage() {
       source?.close();
       setHuntConnection("closed");
     };
-  }, [demoMode, huntUrl, ingestHunt]);
+  }, [huntUrl, ingestHunt]);
 
   const applyUrl = useCallback(() => {
     const next = new URLSearchParams(params);
-    next.delete("demo");
     if (urlDraft.trim()) {
       next.set("events", urlDraft.trim());
     } else {
@@ -470,19 +405,11 @@ export function LivePage() {
     setParams(next, { replace: true });
   }, [params, setParams, urlDraft, huntUrlDraft]);
 
-  const startDemo = useCallback(() => {
-    const next = new URLSearchParams(params);
-    next.delete("events");
-    next.delete("huntEvents");
-    next.set("demo", "1");
-    setParams(next, { replace: true });
-  }, [params, setParams]);
 
   const stopAll = useCallback(() => {
     const next = new URLSearchParams(params);
     next.delete("events");
     next.delete("huntEvents");
-    next.delete("demo");
     setParams(next, { replace: true });
     resetState();
     setConnection("idle");
@@ -517,10 +444,6 @@ export function LivePage() {
         actions={(
           <>
             <ConnectionPill state={combinedConnection} />
-            <Button variant={demoMode ? "outline" : "accent"} onClick={startDemo}>
-              <Beaker />
-              Try demo
-            </Button>
             <Button variant="outline" onClick={stopAll} disabled={combinedConnection === "idle"}>
               Stop
             </Button>

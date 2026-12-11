@@ -100,7 +100,7 @@ _q(
         qid="supervisor.fire_coach",
         choices=(ABSTAIN, "fire"),
         features=(
-            "speakworthy_facts",  # count from facts_brief
+            "speakworthy_facts",  # not instrumented (facts_brief seam retired 2026-12-07)
             "last_intervention_turns_ago",
             "drift_score",
             "heeded_last",

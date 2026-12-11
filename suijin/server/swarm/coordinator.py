@@ -17,7 +17,6 @@ import os
 import sqlite3
 import threading
 import time
-from pathlib import Path
 
 from suijin.server.mesh.bus import BusBroker, BusClient
 
@@ -84,8 +83,48 @@ def swarm_db_path() -> Path:
     return d / "swarm.db"
 
 
+class _LockedDB:
+    """One sqlite connection, many threads (field 2026-12-06, review): the
+    connection is created with check_same_thread=False and shared by the bus
+    listener, the health loop and every inline agent — concurrent statement
+    use raises ProgrammingError, which the per-call-site suppress swallowed,
+    silently dropping claims, heartbeats and fact writes. One re-entrant lock
+    around every statement makes the shared connection safe. The db-level
+    stale sweep keeps its own per-cycle connection — its documented contract."""
+
+    def __init__(self, conn: sqlite3.Connection) -> None:
+        self._conn = conn
+        self._lock = threading.RLock()
+
+    def execute(self, sql: str, parameters: tuple = ()):
+        with self._lock:
+            return self._conn.execute(sql, parameters)
+
+    def executescript(self, script: str):
+        with self._lock:
+            return self._conn.executescript(script)
+
+    def commit(self):
+        with self._lock:
+            return self._conn.commit()
+
+    def rollback(self):
+        with self._lock:
+            return self._conn.rollback()
+
+    def close(self):
+        with self._lock:
+            return self._conn.close()
+
+    def __getattr__(self, name: str):
+        return getattr(self._conn, name)
+
+
 class SwarmCoordinator:
     """The coordinator process — `suijin swarm start`."""
+
+    #: inline agents heartbeat on this cadence (well under the 15s health timeout)
+    INLINE_HB_S = 5.0
 
     def __init__(self, bus_port: int = 0):
         # bus.listen (config): default 127.0.0.1 — safe. Set "0.0.0.0" or a
@@ -99,7 +138,7 @@ class SwarmCoordinator:
 
             _listen = str((load_config() or {}).get("bus", {}).get("listen") or "127.0.0.1")
         self.bus = BusBroker(port=bus_port, host=_listen)
-        self._db: sqlite3.Connection | None = None
+        self._db: _LockedDB | None = None
         self._running = False
         self._health_thread: threading.Thread | None = None
         self._last_work_ts = time.time()
@@ -187,7 +226,7 @@ class SwarmCoordinator:
         with contextlib.suppress(sqlite3.Error):
             db.execute("ALTER TABLE intents ADD COLUMN swarm TEXT DEFAULT 'default'")
         db.commit()
-        return db
+        return _LockedDB(db)
 
     # ── work assignment ──────────────────────────────────────────
 
@@ -197,19 +236,36 @@ class SwarmCoordinator:
         intent, its own LLM calls, its own tool execution. Same power as a
         separate process, 1/25th the memory."""
         print(f"[{identity}] inline agent started (swarm: {swarm})", flush=True)
-        while self._running:
-            intent = self.claim_next_intent(identity)
-            if not intent:
-                time.sleep(3)
-                continue
+        # HEARTBEAT THREAD (field 2026-12-06, review): this loop only wrote
+        # last_hb at register time — the health loop's 15s timeout declared a
+        # LIVE agent dead, requeued its running intent, and a second agent
+        # double-executed it. A tiny timer thread heartbeats while the loop
+        # lives, including through long execute_intent calls.
+        hb_stop = threading.Event()
 
-            print(f"[{identity}] claimed: {intent['text'][:60]}", flush=True)
+        def _heartbeat() -> None:
+            while not hb_stop.wait(self.INLINE_HB_S):
+                self.heartbeat(identity)
 
-            from suijin.server.swarm.worker_loop import execute_intent
+        hb = threading.Thread(target=_heartbeat, daemon=True, name=f"hb-{identity}")
+        hb.start()
+        try:
+            while self._running:
+                intent = self.claim_next_intent(identity)
+                if not intent:
+                    time.sleep(3)
+                    continue
 
-            result = execute_intent(identity, intent)
-            self.complete_intent(identity, intent["id"], result.get("state", "done"))
-            print(f"[{identity}] {result.get('state', 'done')}: {intent['text'][:50]}", flush=True)
+                print(f"[{identity}] claimed: {intent['text'][:60]}", flush=True)
+
+                from suijin.server.swarm.worker_loop import execute_intent
+
+                result = execute_intent(identity, intent)
+                self.complete_intent(identity, intent["id"], result.get("state", "done"))
+                print(f"[{identity}] {result.get('state', 'done')}: {intent['text'][:50]}", flush=True)
+        finally:
+            hb_stop.set()
+            hb.join(timeout=2.0)
 
     def claim_next_intent(self, agent_id: str) -> dict | None:
         self._last_work_ts = time.time()
@@ -244,10 +300,18 @@ class SwarmCoordinator:
             if not row:
                 return None
             iid, text, engagement, parent_fact = row
-            self._db.execute(
+            # CLAIM IS THE UPDATE, NOT THE SELECT (field 2026-12-06, review):
+            # two agents racing the same row both SELECTed it, then both
+            # executed it — the winner's complete_intent was later clobbered
+            # by the loser's. The rowcount is the claim: only the UPDATE that
+            # moved the row returns work.
+            cur = self._db.execute(
                 "UPDATE intents SET state = 'running', agent_id = ?, claimed_at = ? WHERE id = ? AND state = 'open'",
                 (agent_id, time.time(), iid),
             )
+            if cur.rowcount != 1:
+                self._db.commit()
+                return None
             self._db.execute("UPDATE agents SET current_intent = ? WHERE id = ?", (iid, agent_id))
             self._db.commit()
             return {"id": iid, "text": text, "engagement": engagement, "parent_fact": parent_fact}
@@ -291,10 +355,19 @@ class SwarmCoordinator:
         self._agents[agent_id] = {"identity": identity, "last_hb": time.time(), "intent": None}
         self._last_work_ts = time.time()
 
+    _HB_COMMIT_S = 1.0  # batched commit cadence (≤1s lost on a crash; the
+    # staleness windows are 15s health / 120s sweep / 300s row-drop)
+
     def heartbeat(self, agent_id: str):
         with contextlib.suppress(sqlite3.Error):
             self._db.execute("UPDATE agents SET last_heartbeat = ? WHERE id = ?", (time.time(), agent_id))
-            self._db.commit()
+            # COMMIT BATCHING (2026-12-07, efficiency round): 100 agents ×
+            # heartbeat = a commit storm on one writer. Batched to ≤1s —
+            # claims/completes still commit immediately.
+            now = time.monotonic()
+            if now - getattr(self, "_hb_commit_at", 0.0) > self._HB_COMMIT_S:
+                self._db.commit()
+                self._hb_commit_at = now
         if agent_id in self._agents:
             self._agents[agent_id]["last_hb"] = time.time()
 
@@ -371,28 +444,14 @@ class SwarmCoordinator:
                 sweep_db.close()
                 self._autopilot_check(now)
                 self._swarm_done_check(now)
-                # LEDGER ON THE BUS: the tested-ledger snapshot flows to
-                # every node (web console renders it; remote suijins see
-                # what's dead without reading the file)
-                with contextlib.suppress(Exception):
-                    from suijin.server.tools.lib.dead_regions import ledger_rows
-
-                    rows = (
-                        ledger_rows(
-                            engagement="_default",
-                        )
-                        if False
-                        else []
-                    )
-                with contextlib.suppress(Exception):
-                    from suijin.server.agent.lib.mesh import mesh_dir
-
-                    eng_dir = Path(_ws_root_str()) / "engagements" / "_default"
-                    # publish via the bus client (lightweight, no file read)
-                    from suijin.server.tools.lib.dead_regions import recent_dead_regions
-
-                    for r in recent_dead_regions("_default", limit=5):
-                        self._client.publish("/engagement/_default/ledger", r)
+                # LEDGER ON THE BUS — REMOVED (field 2026-12-06, review): this
+                # block was dead twice over. The `rows = ... if False else []`
+                # assignment computed nothing, and the publish below called
+                # `self._client` — an attribute of _MeshBridge, never of the
+                # coordinator — so every cycle raised AttributeError into the
+                # suppress. It also hardcoded the `_default` engagement. The
+                # ledger still reaches every node through the mesh bridge; a
+                # per-engagement bus broadcast belongs to the remote-join work.
                 if requeued or cur.rowcount or (retry.rowcount if retry else 0):
                     print(
                         f"[health] sweep: requeued {requeued} orphaned intent(s), "
@@ -485,6 +544,18 @@ class SwarmCoordinator:
                     (sid, now - 30),
                 ).fetchone()[0]
                 if live:
+                    continue
+                # A PAUSED SWARM IS NOT DONE (field 2026-12-07): paused agents hold with
+                # status='paused', so the live count is 0 — the old check read that as
+                # "done" and the page lied. Paused agents hold the swarm at paused;
+                # done means nothing alive at all.
+                paused = self._db.execute(
+                    "SELECT COUNT(*) FROM agents WHERE swarm = ? AND status = 'paused'",
+                    (sid,),
+                ).fetchone()[0]
+                if paused:
+                    registry.set_status(sid, "paused")
+                    print(f"[registry] swarm {sid} has paused agents → paused (not done)", flush=True)
                     continue
                 registry.set_status(sid, "done")
                 print(f"[registry] swarm {sid} has no work and no live agents → done", flush=True)

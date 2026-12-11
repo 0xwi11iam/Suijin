@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { MessageSquare } from "lucide-react";
-import type { DesktopConsoleSession } from "@0/engine/shared";
+import type { DesktopConsoleSession } from "@/engine/shared";
 import { useBackendApi } from "@/api";
 import { usePersistentState } from "@/lib/use-persistent-state";
 import { useConsoleWorkspace } from "@/console/use-console-workspace";

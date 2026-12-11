@@ -1,4 +1,4 @@
-import type { BackendDescriptor, ImpactAssessment, RunRecord } from "@0/engine/shared";
+import type { BackendDescriptor, ImpactAssessment, RunRecord } from "@/engine/shared";
 import { BackendClient } from "./lib/backend-client";
 import { createTeamClient } from "./lib/team-client";
 export { useBackendApi } from "./backend-context";
@@ -12,7 +12,7 @@ import type {
   ConsoleSessionSnapshot,
   DesktopConsoleDecisionResponse,
   DesktopConsoleSession,
-} from "@0/engine/shared";
+} from "@/engine/shared";
 import type {
   DashboardResponse,
   FindingFamilyResponse,

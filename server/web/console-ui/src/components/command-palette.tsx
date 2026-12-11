@@ -18,7 +18,7 @@ import {
 } from "@/components/ui/dialog";
 
 import type { DashboardResponse, ScanRecord } from "@/types";
-import type { SecurityWorkflow, ServicePluginsResponse } from "@0/engine/shared";
+import type { SecurityWorkflow, ServicePluginsResponse } from "@/engine/shared";
 import { visibleWebSetting, categoryFor, settingLabel } from "./console-control/settings-control";
 import type { PluginsResponse, SettingsResponse } from "./console-control/contracts";
 import type { LearningResponse } from "./learning-panel";
@@ -40,7 +40,7 @@ type PaletteAction = {
 export type SearchMode = "all" | "chats";
 export type SearchRequest = { mode: SearchMode; returnFocus?: HTMLElement };
 export function openAppSearch(mode: SearchMode = "all", returnFocus?: HTMLElement) {
-  window.dispatchEvent(new CustomEvent<SearchRequest>("zero:open-search", { detail: { mode, returnFocus } }));
+  window.dispatchEvent(new CustomEvent<SearchRequest>("suijin:open-search", { detail: { mode, returnFocus } }));
 }
 
 const GROUPS = SEARCH_GROUPS;

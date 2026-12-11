@@ -287,12 +287,8 @@ class TestEngagementScopeResets:
         dispatch.reset_repeat_state()
         assert dispatch._REPEAT_STATE["fails"] == {} and dispatch._REPEAT_STATE["blocked"] == 0
 
-    def test_supervisor_cooldowns_reset(self):
-        from suijin.modules.agent.lib import supervisor
-
-        supervisor._last_fired["loop"] = 40
-        supervisor.reset_cooldowns()
-        assert supervisor._last_fired == {}
+    # test_supervisor_cooldowns_reset RETIRED 2026-12-07: reset_cooldowns
+    # cooled the retired coach sweep; the sweep and its state are gone.
 
     def test_verdict_ledger_resets(self, tmp_path, monkeypatch):
         import suijin.modules.platform.lib.workspace as ws

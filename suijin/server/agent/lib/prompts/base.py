@@ -3,6 +3,7 @@ Base prompt builder — autonomous agent system prompt.
 """
 
 import contextlib
+import os
 import re
 
 from suijin.modules.agent.lib.prompts.tool_registry import build_tool_catalog_prompt
@@ -306,6 +307,16 @@ def _static_prompt_core(phase: str = "informational", state: dict | None = None)
     return _assemble_prompt(state or {}, phase=phase, core_only=True)
 
 
+# THE CACHE HIT (2026-12-07, efficiency round): the system prompt is
+# byte-stable within a phase — the same key MUST return the same STRING
+# OBJECT so the provider's prefix cache (Anthropic ephemeral marker,
+# GLM/OpenAI-compatible automatic prefix caching) hits every turn.
+# Memoizing also removes the ~10ms/turn assembly. Keyed by the exact
+# doctrine inputs; capped; skipped under pytest like the catalog cache
+# (tests mutate pack guides and rebuild deliberately).
+_PROMPT_CACHE_CAP = 64
+
+
 def build_agent_system_prompt(state: dict) -> str:
     """Build the complete system prompt for the current agent turn.
 
@@ -313,6 +324,10 @@ def build_agent_system_prompt(state: dict) -> str:
     engagement boot) REPLACES the generated static core — operator text
     outranks the generated doctrine. Dynamic per-turn context (orders,
     board, phase pressure) is always appended fresh by code.
+
+    Memoized by the doctrine inputs: same key → the same string object,
+    byte for byte — that identity is what the provider's prefix cache
+    keys on, so a hit here is a hit there.
 
     Args:
         state: Current AgentState dict with phase, attack_path_type, etc.
@@ -322,11 +337,34 @@ def build_agent_system_prompt(state: dict) -> str:
     """
     phase = state.get("current_phase", "informational")
     _user_base = str(state.get("_prompt_user_base") or "").strip()
-    if _user_base:
-        return _user_base + "\n\n" + _dynamic_tail(state, phase)
-    return _inject_authorization_record(
-        state, _assemble_prompt(state, phase=phase, core_only=False) + "\n\n" + _dynamic_tail(state, phase)
+    under_pytest = bool(os.environ.get("PYTEST_CURRENT_TEST"))
+    key = (
+        phase,
+        str(state.get("attack_path_type") or ""),
+        str(state.get("original_objective") or ""),
+        _user_base,
     )
+    if not under_pytest:
+        cached = build_agent_system_prompt._cache.get(key)
+        if cached is not None:
+            return cached
+    if _user_base:
+        out = _user_base + "\n\n" + _dynamic_tail(state, phase)
+    else:
+        out = _inject_authorization_record(
+            state, _assemble_prompt(state, phase=phase, core_only=False) + "\n\n" + _dynamic_tail(state, phase)
+        )
+    if not under_pytest:
+        cache = build_agent_system_prompt._cache
+        if len(cache) >= _PROMPT_CACHE_CAP:
+            cache.pop(next(iter(cache)))
+        cache[key] = out
+    return out
+
+
+# the memo lives ON its function (rule: no new module-level mutables —
+# architecture lint; single owner, capped, same guarantee)
+build_agent_system_prompt._cache = {}
 
 
 def _inject_authorization_record(state: dict, prompt: str) -> str:

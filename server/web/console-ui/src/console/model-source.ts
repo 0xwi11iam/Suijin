@@ -1,4 +1,4 @@
-import type { ConsoleCreateSessionInput, ConsoleRuntimeSelection, ConsoleRuntimeSnapshot, DesktopConsoleSession } from "@0/engine/shared";
+import type { ConsoleCreateSessionInput, ConsoleRuntimeSelection, ConsoleRuntimeSnapshot, DesktopConsoleSession } from "@/engine/shared";
 import {localControlFetch,type BackendApi} from "@/api";
 
 /** Model ownership is separate from the engine that executes the chat's tools. */

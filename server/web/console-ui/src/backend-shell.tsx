@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { BrowserRouter } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { BackendDescriptorSchema, BackendListSchema, parseBackendHandshake, type BackendDescriptor } from "@0/engine/dist/shared/backend-protocol.js";
+import { BackendDescriptorSchema, BackendListSchema, parseBackendHandshake, type BackendDescriptor } from "@/engine/shared/backend-protocol";
 import { createBackendApi, localControlFetch } from "./api";
 import { BackendApiContext, BackendSelectionContext } from "./backend-context";
 import { backendRoute } from "./lib/backend-client";
@@ -11,6 +11,7 @@ import { ActivityMark } from "./console/loading-state";
 import { descriptorForRoute } from "./console/chat-host-readiness";
 import { Button } from "./components/ui/button";
 import { TeamAccess } from "./components/team-access";
+import { SidebarDeleteDialog } from "./components/sidebar-delete-dialog";
 
 async function controlJson(path: string, signal?: AbortSignal) {
   const response = await localControlFetch(path, { signal:signal ? AbortSignal.any([signal,AbortSignal.timeout(15000)]) : AbortSignal.timeout(15000) });
@@ -39,7 +40,7 @@ function BackendView({ descriptor, basename }: { descriptor: BackendDescriptor; 
 export function BackendShell() {
   const api = useMemo(() => createBackendApi("local"), []);
   const cache = useMemo(() => new QueryClient(), []);
-  return <BackendApiContext value={api}><QueryClientProvider client={cache}><TeamAccess><ConnectedBackendShell /></TeamAccess></QueryClientProvider></BackendApiContext>;
+  return <BackendApiContext value={api}><QueryClientProvider client={cache}><TeamAccess><ConnectedBackendShell /></TeamAccess><SidebarDeleteDialog /></QueryClientProvider></BackendApiContext>;
 }
 
 function ConnectedBackendShell() {
@@ -90,10 +91,20 @@ function ConnectedBackendShell() {
         const handshake = parseBackendHandshake(result.handshake);
         const nextIdentity = JSON.stringify([handshake.engineId, handshake.serverInstanceId, handshake.capabilities]);
         if (nextIdentity !== identity.current) {
-          // A changed engine epoch/capability contract discards local pending grants and reloads snapshots.
           identity.current = nextIdentity;
-          setSelected(null);setConnectionStatus("connecting");
-          setRefresh(value => value + 1);
+          // SOFT REFRESH (field 2026-12-06): any heartbeat identity change used to re-key the
+          // WHOLE app — BackendView unmounted, the QueryClient was cleared, and every sidebar
+          // row, dialog and composer remounted mid-use (rows vanished under the cursor; the
+          // delete dialog died). Only a protocol-version change is a real contract break that
+          // needs a remount; anything else is patched in place and the polls bring fresh data.
+          if (handshake.protocolVersion !== selected.protocolVersion) {
+            setSelected(null); setConnectionStatus("connecting");
+            setRefresh(value => value + 1);
+          } else {
+            setSelected({ ...descriptor, protocolVersion: handshake.protocolVersion, capabilities: handshake.capabilities, platform: handshake.platform });
+            setConnectionStatus("connected");
+            setBackends(current => current.map(item => item.id === descriptor.id ? descriptor : item));
+          }
         } else { setConnectionStatus("connected"); setBackends(current => current.map(item => item.id === descriptor.id ? descriptor : item)); }
       } catch (cause) {
         if (!controller.signal.aborted) {

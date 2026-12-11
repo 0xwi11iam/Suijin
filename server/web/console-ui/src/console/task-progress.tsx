@@ -1,6 +1,6 @@
 import { Check, Circle, CircleSlash, ListChecks, X } from "lucide-react";
 import { Popover } from "@cloudflare/kumo/components/popover";
-import type { ConsoleTodos } from "@0/engine/shared";
+import type { ConsoleTodos } from "@/engine/shared";
 import { Button } from "@/components/ui/button";
 import { ActivityMark } from "./loading-state";
 

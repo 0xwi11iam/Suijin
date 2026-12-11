@@ -300,14 +300,23 @@ class TestCitadelReplay:
         assert "sqli_sqlite" in json.loads(out).get("error_signatures", [])
 
     def test_raw_mode_gets_bytes(self, citadel):
+        # allow_internal is the deliberate opt-in — the raw send now runs the
+        # same private/loopback gate the governed send runs (field 2026-12-06)
         out = http_replay_raw(
             host="127.0.0.1",
             port=PUB,
             tls=False,
             data=f"GET /health HTTP/1.1\r\nHost: 127.0.0.1:{PUB}\r\nConnection: close\r\n\r\n",
+            allow_internal=True,
         )
         res = json.loads(out)
         assert res["mode"] == "raw" and "200 OK" in res["response_head"]
+
+    def test_raw_mode_refuses_internal_without_optin(self, citadel):
+        out = http_replay_raw(host="127.0.0.1", port=PUB, tls=False, data="", allow_internal=False)
+        assert "refused" in out
+        out = http_replay_raw(host="127.0.0.1", port=PUB, tls=False, data="")
+        assert "refused" in out
 
     def test_list_credentials_roundtrip(self, citadel):
         out = list_credentials()

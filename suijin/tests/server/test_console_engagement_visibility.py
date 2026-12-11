@@ -10,6 +10,7 @@ every agent with an empty transcript and called "working" anything with a heartb
 from __future__ import annotations
 
 import json
+import re
 import sqlite3
 import threading
 import time
@@ -143,9 +144,11 @@ def test_a_title_is_the_first_sentence_or_clause_never_a_wall_of_text():
 
 def test_a_new_session_has_a_short_title_and_keeps_its_whole_text_as_the_mission(rt):
     made = console_api.sessions_create({"title": LONG_MISSION, "kind": "engagement"})["session"]
-    # naming rule 2026-12-04: program + mode tag + counter — the mission stays in description
-    assert made["title"] and "#" not in made["title"]  # the AI names it later
-    assert made["targetKey"] == "example.com"
+    # NO AUTO-HOMING (operator 2026-12-06): the session is born in GENERAL with the short
+    # title — no program folder, no derived name. The AGENT names it during Starting
+    # (name_source=model) and only then does it move to the program folder as `Program TAG #N`.
+    assert made["title"] and "#" not in made["title"]
+    assert made["targetKey"] == ""
     meta = _meta(rt, made["id"])
     assert meta["description"] == LONG_MISSION and meta["name"] == made["title"]
     assert console_api._mission_with_settings(made["id"]).startswith(LONG_MISSION)  # the agent gets every word
@@ -200,8 +203,9 @@ def test_the_chat_that_started_an_engagement_files_with_it_and_the_mission_arriv
 
     engagement = console_api._desk_session(result["session_id"])
     assert engagement["kind"] == "engagement" and engagement["targetLabel"] == "Example program"
-    # naming rule 2026-12-04: program + mode tag + counter
-    assert engagement["title"] and "#" not in engagement["title"]  # the AI names it later
+    # NO AUTO-HOMING doctrine (2026-12-06): the chat's tool DECIDED the target explicitly —
+    # that filing stands — but the display name is still the short title until the agent names it.
+    assert engagement["title"] and "#" not in engagement["title"]
     # the chat sits in the engagement's folder from now on, and remembers what it started
     filing = console_api._desk_session(chat["id"])
     assert filing["kind"] == "chat" and filing["targetKey"] == engagement["targetKey"] == "example program"
@@ -218,7 +222,9 @@ def test_a_chat_with_no_target_stays_under_general_and_one_about_a_host_files_un
     about = console_api.sessions_create(
         {"title": "Explain the error that auth.example.com returns on logout", "kind": "chat"}
     )["session"]
-    assert console_api._desk_session(about["id"])["targetKey"] == "auth.example.com"
+    # NO AUTO-HOMING (operator 2026-12-06): mentioning a host in the text does NOT file the
+    # chat — General until the AGENT decides (its rename, or a started engagement's target).
+    assert console_api._desk_session(about["id"])["targetKey"] == ""
 
 
 # ── the roster and the session say what is actually happening ───────────────────────────────

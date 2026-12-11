@@ -73,6 +73,20 @@ _SECRET_TEXT = (
         ),
         r"\1\2" + MASK,
     ),
+    # ENV-STYLE ASSIGNMENTS (field 2026-12-06, review): the keyword pattern
+    # above can never match a name with an underscore right before it (\b needs
+    # a word/non-word edge and `_` is a word char), so `GITHUB_TOKEN=` and
+    # `FIREWORKS_API_KEY=` — exactly what a .env is made of — passed verbatim.
+    # Match the NAME SHAPE instead: <word>_(key|token|secret|password|pwd)=value.
+    # The lookbehind (not \b) is load-bearing: `_API_PASSWORD` has no word edge
+    # before the API, and \b silently refused to start there.
+    (
+        re.compile(
+            r"(?<![A-Za-z0-9])([A-Za-z0-9]+_(?:key|token|secret|password|pwd))(=[\"']?)([^\s\"']{6,})",
+            re.I,
+        ),
+        r"\1\2" + MASK,
+    ),
 )
 
 
@@ -341,14 +355,31 @@ def jsonl_reader(path: Callable[[], Path], kinds: Callable[[list[dict]], list[st
         found.reverse()
         return redact(found[int(offset) : int(offset) + int(limit)])
 
+    # COUNTER MEMO (field 2026-12-06, review): the catalog poll hits counter()
+    # for EVERY store every few seconds — each call was a full journal parse.
+    # Keyed by mtime+size: recompute only when the file actually changed.
+    counter_memo: dict[str, tuple[tuple, int]] = {}
+
     def counter() -> int:
-        return len(rows())
+        file = path()
+        try:
+            stamp = (file.stat().st_mtime_ns, file.stat().st_size)
+        except OSError:
+            return 0
+        key = str(file)
+        memo = counter_memo.get(key)
+        if memo and memo[0] == stamp:
+            return memo[1]
+        count = len(rows())
+        counter_memo[key] = (stamp, count)
+        return count
 
     def kinds() -> list[str]:
         return sorted({str(record.get("kind")) for record in rows() if record.get("kind")})
 
     reader.kinds = kinds  # type: ignore[attr-defined]
     reader.counter = counter  # type: ignore[attr-defined]
+    reader.path = path  # type: ignore[attr-defined]  # the memo stamp source
     return reader
 
 
@@ -381,16 +412,25 @@ def directory_reader(
             if not inside or not target.is_file():
                 return [{"error": "not found"}]
             try:
-                body = target.read_bytes()
+                # TAIL WINDOW, NOT THE WHOLE FILE (field 2026-12-06, review):
+                # this served a capped slice but read the ENTIRE file first —
+                # a huge recording or log paid full I/O for 4000 chars.
+                with target.open("rb") as fh:
+                    window = (tail + 1024) if tail else None
+                    if window:
+                        fh.seek(0, 2)
+                        size = fh.tell()
+                        fh.seek(max(0, size - window * 4))
+                    body = fh.read(window * 4) if window else fh.read()
             except OSError as error:
                 return [{"error": f"{error.strerror or error}"}]
             if b"\x00" in body[:2000]:
-                return [{"name": name, "bytes": len(body), "binary": True}]
+                return [{"name": name, "bytes": target.stat().st_size, "binary": True}]
             text = body.decode("utf-8", errors="replace")
             return [
                 {
                     "name": name,
-                    "bytes": len(body),
+                    "bytes": target.stat().st_size,
                     "truncated": len(text) > tail,
                     "content": mask_text(text[:tail] if tail else text),
                 }
@@ -490,16 +530,38 @@ def read(store_id: str, offset: int = 0, limit: int = 100, query: str | None = N
     }
 
 
+_KINDS_MEMO: dict[str, tuple[tuple, list[dict]]] = {}
+
+
 def kinds(store_id: str) -> list[dict]:
-    """The distinct record kinds of a journal, each with how many rows carry it."""
+    """The distinct record kinds of a journal, each with how many rows carry it.
+    Memoized per file version (mtime+size, same stamp the counter uses) — the
+    events page parsed the whole journal on every view otherwise."""
     store = get(store_id)
     if store is None or store.reader is None or not hasattr(store.reader, "kinds"):
         return []
+    stamp = None
+    get_path = getattr(store.reader, "path", None)  # attached by jsonl_reader below
+    if get_path is not None:
+        with contextlib.suppress(Exception):
+            f = get_path()
+            stamp = (str(f), f.stat().st_mtime_ns, f.stat().st_size)
+    if stamp is not None:
+        memo = _KINDS_MEMO.get(store_id)
+        if memo and memo[0] == stamp:
+            return memo[1]
     counts: dict[str, int] = {}
     for row in store.reader(0, 1_000_000_000, None):
-        kind = str(row.get("kind"))
-        counts[kind] = counts.get(kind, 0) + 1
-    return [{"kind": kind, "rows": counts.get(kind, 0)} for kind in store.reader.kinds()]
+        kind = row.get("kind")
+        if not kind:
+            continue
+        counts[str(kind)] = counts.get(str(kind), 0) + 1
+    out = [{"kind": kind, "rows": count} for kind, count in sorted(counts.items())]
+    if stamp is not None:
+        if len(_KINDS_MEMO) >= 64:
+            _KINDS_MEMO.pop(next(iter(_KINDS_MEMO)))
+        _KINDS_MEMO[store_id] = (stamp, out)
+    return out
 
 
 # ── watch ──────────────────────────────────────────────────────────────────────────────────

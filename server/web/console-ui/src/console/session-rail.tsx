@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { NewChatButton } from "@/components/new-chat-button";
 import { Link } from "react-router-dom";
 import { CircleAlert, MessageCircleQuestion, Search, Trash2, Settings, ShieldCheck, Link2 } from "lucide-react";
-import type { ConsoleSavedSession, DesktopConsoleSession } from "@0/engine/shared";
+import type { ConsoleSavedSession, DesktopConsoleSession } from "@/engine/shared";
 import { openAppSearch } from "@/components/command-palette";
 import { cn } from "@/lib/utils";
 import { LoadingDots } from "./loading-state";

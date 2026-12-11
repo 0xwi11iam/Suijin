@@ -1,4 +1,4 @@
-import type { ConsoleSavedSession, DesktopConsoleSession } from "@0/engine/shared";
+import type { ConsoleSavedSession, DesktopConsoleSession } from "@/engine/shared";
 export interface SessionAlias { savedId: string; messageCount?: number }
 export function staleSessionRecovery(id: string, sessions: DesktopConsoleSession[], saved: ConsoleSavedSession[], aliases: Record<string, SessionAlias>): { kind: "live" | "saved" | "blank"; id: string; durableId: string } | undefined {
   if (sessions.some(session => session.id === id && session.status !== "closed")) return undefined;

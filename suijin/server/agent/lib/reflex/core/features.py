@@ -94,7 +94,7 @@ def build_features(state: dict, trace: list) -> dict:
         "recent_actions_digest": recent_actions_digest,
         "last_intervention_turns_ago": last_intervention_turns_ago,
         "heeded_last": (log[-1].get("heeded") if log else None),
-        "speakworthy_facts": 0,  # filled by the supervisor seam (facts_brief ran there)
+        "speakworthy_facts": 0,  # NOT instrumented: the facts_brief seam it named was retired 2026-12-07
     }
 
 

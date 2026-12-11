@@ -27,6 +27,11 @@ def isolated_console(tmp_path, monkeypatch):
     monkeypatch.setattr(console_api, "_ws", lambda: ws)
     monkeypatch.setattr(console_api, "_bus", lambda: None)
     monkeypatch.setattr(console_api, "_bus_addr_direct", lambda: None)
+    # NO REPRUNE TIMERS: the real 20s/90s daemon timers fire AFTER the fixture's monkeypatches
+    # are undone — _prune_engagement then resolves the operator's real ~/.suijin, creates its
+    # swarm.db if absent, and rmtrees any real identically-named folder (the visibility suite
+    # already stands these in; the delete suite was the one gap, field 2026-12-06).
+    monkeypatch.setattr(console_api, "REPRUNE_DELAYS_S", ())
     # The index rebuild reads the operator's real engagement tree: stand the module itself in,
     # so a test can never touch ~/.suijin.
     fake_index = types.ModuleType("suijin.server.platform.lib.engagement_index")

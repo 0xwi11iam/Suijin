@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { ChevronDown } from "lucide-react";
 import { Popover } from "@cloudflare/kumo/components/popover";
-import type { ConsoleRuntimeSnapshot } from "@0/engine/shared";
+import type { ConsoleRuntimeSnapshot } from "@/engine/shared";
 import { configureChatRuntime } from "./model-source";
 import { useBackendApi } from "@/api";
 import { Tooltip } from "@/components/ui/tooltip";

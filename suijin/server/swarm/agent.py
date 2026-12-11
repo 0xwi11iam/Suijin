@@ -33,7 +33,9 @@ def _pause_flag_set() -> bool:
 
 
 def _utc_now() -> str:
-    return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+    # MILLISECOND PRECISION (field 2026-12-06: "thought for 21.0s, no decimals"): the
+    # second-truncated stamps made every thought/tool gap compute to exactly X.0.
+    return time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime()) + f".{int((time.time() % 1) * 1000):03d}Z"
 
 
 def _swarm_db_path() -> Path:
@@ -135,6 +137,12 @@ class SwarmAgent:
         # never subscribed to — host agents died via pid files, boxed
         # agents survived a `swarm stop` (5 of 10 stopped, 2026-11-06).
         self._bus.subscribe("/cmd/**")
+        # THE MESH (operator 2026-12-07): mail addressed to me + the swarm broadcast.
+        # Arrival appends to MY in-folder — nothing shared, nothing auto-injected into
+        # my prompt; the model sees it only when it calls mesh_inbox.
+        if self._swarm:
+            self._bus.subscribe(f"/mesh/{self._swarm}/{self._identity}")
+            self._bus.subscribe(f"/mesh/{self._swarm}/swarm")
         self._register()
 
         self._running = True
@@ -324,11 +332,17 @@ class SwarmAgent:
         """Hold between turns while paused. Stop/delete still work; resume
         clears the hold; a message clears it too — the console promises
         "paused — send a message or Resume to continue"."""
-        if not self._paused.is_set():
+        # THE FILE FLAG IS A PAUSE TOO (field 2026-12-06, review): the
+        # pause-swarm file was only consulted inside _apply_control — i.e.
+        # when a bus message happened to arrive. In a quiet swarm nothing
+        # arrives, `swarm pause` paused nobody. The in-memory event and the
+        # file flag are checked together here; the wait loop honours both.
+        if not self._paused.is_set() and not _pause_flag_set():
             return
+        self._paused.set()
         print(f"[{self._identity}] paused — holding (resume to continue)", flush=True)
         self._say_state("paused", "paused — holding between turns")
-        while self._running and self._paused.is_set():
+        while self._running and (self._paused.is_set() or _pause_flag_set()):
             time.sleep(0.5)
             for msg in self._bus.drain(20):
                 topic = str(msg.get("topic") or "")
@@ -354,6 +368,21 @@ class SwarmAgent:
         and keep only stop/pause/resume: an operator's message that arrived mid-turn was dropped
         on the floor (2026-11-28: "send a message" after a pause did nothing)."""
         payload = payload or {}
+        topic = topic or ""
+        # MESH MAIL (drain-first): store into my own folder — the write is the truth,
+        # the bus only carried it. Never a control message; never ends this agent.
+        if topic.startswith("/mesh/"):
+            with contextlib.suppress(Exception):
+                envelope = (payload or {}).get("envelope")
+                if isinstance(envelope, dict) and envelope.get("hash"):
+                    from suijin.server.swarm import mesh_store, registry
+
+                    folder = registry.find_folder(self._swarm)
+                    if folder is not None:
+                        sender = str(envelope.get("from") or "unknown")
+                        thread = "swarm" if str(envelope.get("to") or "") == "swarm" else sender
+                        mesh_store.append(folder / "agents" / self._identity, "in", thread, envelope)
+            return True
         event = str(payload.get("event") or "")
 
         # GRACEFUL STOP: finish the current step, exit clean
@@ -444,10 +473,17 @@ class SwarmAgent:
                 return None
 
             iid, text, engagement = row
-            db.execute(
+            # CLAIM IS THE UPDATE, NOT THE SELECT (field 2026-12-06, review):
+            # two agents racing the same row both SELECTed it — only the
+            # UPDATE that actually moved the row owns the claim.
+            cur = db.execute(
                 "UPDATE intents SET state = 'running', agent_id = ?, claimed_at = ? WHERE id = ? AND state = 'open'",
                 (self._identity, time.time(), iid),
             )
+            if cur.rowcount != 1:
+                db.commit()
+                db.close()
+                return None
             # the console's lane column reads this — an agent working an
             # intent must not show 'idle' (operator field report)
             db.execute("UPDATE agents SET current_intent = ? WHERE id = ?",

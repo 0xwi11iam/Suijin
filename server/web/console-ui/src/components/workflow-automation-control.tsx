@@ -2,7 +2,7 @@ import { Skeleton } from "../ui/components/skeleton";
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { CalendarClock, ChevronRight, Play } from "lucide-react";
-import type { SecurityWorkflow } from "@0/engine/shared";
+import type { SecurityWorkflow } from "@/engine/shared";
 import { useBackendApi } from "@/api";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";

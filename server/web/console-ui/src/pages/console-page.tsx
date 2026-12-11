@@ -9,13 +9,13 @@ import { Textarea } from "@/components/ui/textarea";
 import { createPortal } from "react-dom";
 import { useSidebarHistory } from "@/components/sidebar-history";
 import { openAppSearch } from "@/components/command-palette";
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement, type ReactNode, cloneElement } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement, type ReactNode, cloneElement, Fragment } from "react";
 import { Link, useNavigate, useParams, useSearchParams, type NavigateFunction, type NavigateOptions, type To } from "react-router-dom";
 import { useQuery, useQueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { findCommand, SLASH_COMMANDS } from "@0/engine/dist/shared/slash-commands.js";
-import type { ConsoleSessionSnapshot, ConsolePublicExport, DesktopConsoleSession, HarnessSnapshot, ConsoleCreateSessionInput } from "@0/engine/shared";
-import { BackendDescriptorSchema, parseBackendHandshake } from "@0/engine/dist/shared/backend-protocol.js";
-import { DEFAULT_AUTONOMY_MODE } from "@0/engine/dist/shared/desktop-console.js";
+import { findCommand, SLASH_COMMANDS } from "@/engine/shared/slash-commands";
+import type { ConsoleSessionSnapshot, ConsolePublicExport, DesktopConsoleSession, HarnessSnapshot, ConsoleCreateSessionInput } from "@/engine/shared";
+import { BackendDescriptorSchema, parseBackendHandshake } from "@/engine/shared/backend-protocol";
+import { DEFAULT_AUTONOMY_MODE } from "@/engine/shared/desktop-console";
 import { Copy, Download, Menu, MoreHorizontal, Trash2, Pencil, Eraser, X, Users, Globe, Loader2 } from "lucide-react";
 import { createBackendApi, localControlFetch, useBackendApi } from "@/api";
 import { BackendApiContext, BackendSelectionContext, useBackendSelection } from "@/backend-context";
@@ -40,10 +40,12 @@ import { AgentsPanel } from "@/console/agents-panel";
 import { BrowserPreviews } from "@/console/browser-previews";
 import { DockWorkspace, type DockPanelId } from "@/console/dock-workspace";
 import { reconcileDockChatState } from "@/console/dock-chat-state";
-import { Conversation, Composer } from "@/console/conversation";
+import { ChatPrinter, type PrinterEvent } from "@/console/chat-printer";
 import { EngagementDetailPanel } from "@/ops/engagements";
-import { HeroFrame, type HeroBridge, type HeroSubmitMessage } from "@/console/hero-frame";
-import { HERO_DEFAULT_KIND, type HeroKind, type HeroMode, type HeroPermissions } from "../../zero/entry/protocol";
+// THE LANDING IS OURS NOW (operator 2026-12-07): 0's iframe hero is gone — the ported
+// SuijinHome renders natively in the console, same contract, no postMessage seam.
+import { SuijinHome, type HeroBridge, type HeroSubmitMessage } from "@/console/hero/suijin-home";
+import { HERO_DEFAULT_KIND, type HeroKind, type HeroMode, type HeroPermissions } from "@/console/hero/protocol";
 
 import { ConsoleInspector } from "@/console/inspector";
 import { ConsoleSessionRail } from "@/console/session-rail";
@@ -103,7 +105,6 @@ function ConsolePageContent({embeddedSessionId,embeddedBackendId,onOpenDockChat,
   const workerId = embedded ? embeddedWorkerId : search.get("worker");
   const workspace = useConsoleWorkspace(sessionId, workerId);
   const [sessionAliases, setSessionAliases] = usePersistentState<Record<string, SessionAlias>>("0-console-session-aliases", {});
-  const recoveryAttempt = useRef<string | null>(null);
   const justCreated = useRef<string | null>(null); // sessions we spawned this load — heartbeat lag ≠ deleted
   const [recoveringSession, setRecoveringSession] = useState(false);
   const [heroPermissions, setHeroPermissions] = usePersistentState<HeroPermissions>("hero-permissions", "exploitation");
@@ -131,6 +132,11 @@ function ConsolePageContent({embeddedSessionId,embeddedBackendId,onOpenDockChat,
     window.addEventListener("suijin:session-deleted", onDeleted);
     return () => window.removeEventListener("suijin:session-deleted", onDeleted);
   }, [sessionId, navigate]);
+  // A DEAD URL IS THE HERO (operator 2026-12-06): the route session answered 404 — deleted
+  // while open, or a stale link. Home, immediately; never a ghost shell.
+  useEffect(() => {
+    if (sessionId && workspace.snapshotGone && !embedded) navigate("/", { replace: true });
+  }, [sessionId, workspace.snapshotGone, embedded, navigate]);
 
   const startFromHero = (submission: HeroSubmitMessage) => {
     // ONE PATH (field 2026-11-17: this used to create the session AND
@@ -162,8 +168,14 @@ function ConsolePageContent({embeddedSessionId,embeddedBackendId,onOpenDockChat,
     const plan = staleSessionRecovery(sessionId, workspace.sessions, workspace.saved, sessionAliases);
     if (!plan) return;
     const key = `${client.backendId}:${sessionId}`;
-    if (recoveryAttempt.current === key) return;
-    recoveryAttempt.current = key;
+    // THE GUARD SURVIVES REMOUNTS (field 2026-12-06): a ref reset on every remount, and the
+    // dock/route remounts exactly during the stale window — each remount re-fired a
+    // resume-as-create against the backend (the double-fire the server's echo window was
+    // papering over). A short module-level window absorbs the remount storm but never
+    // blocks a legitimate later recovery (delete the live chat, reopen the saved one).
+    const lastAttempt = recoveryAttempts.get(key) ?? 0;
+    if (Date.now() - lastAttempt < 5_000) return;
+    recoveryAttempts.set(key, Date.now());
     const recover = async () => {
       setRecoveringSession(true);
       try {
@@ -321,7 +333,13 @@ function ConsolePageContent({embeddedSessionId,embeddedBackendId,onOpenDockChat,
   const dockRemap = useRef<{key: string; ids: Record<string,string|null>}>({ key: dockPersistenceKey, ids: {} });
   if (dockRemap.current.key !== dockPersistenceKey) dockRemap.current = { key: dockPersistenceKey, ids: {} };
   Object.assign(dockRemap.current.ids, dockChatState.chatIdRemap,pendingHostRemaps.current);
-  const dockChatsNormalized = JSON.stringify(extraChatIds) === JSON.stringify(dockChatState.chats) && activeChatId === dockChatState.activeChatId;
+  // CONTENT-COMPARE, ORDER-INSENSITIVE (field 2026-12-06: "the panel rebuild"): the sessions
+  // poll re-sorts chats every 2s (recency), so positional/string compares flip-flopped —
+  // restoreReady churned and dockview rebuilt the chat panel ~2/s (the flashing). Compare
+  // the id SETS instead: same chats in any order = normalized, no write, no churn.
+  const chatIds = (arr: Array<{ id: string }>) => arr.map(c => c.id).sort().join("|");
+  const dockChatsNormalized = chatIds(extraChatIds) === chatIds(dockChatState.chats)
+    && activeChatId === dockChatState.activeChatId;
   useEffect(() => {
     if (!workspace.sessionsLoaded || dockChatsNormalized) return;
     setExtraChatIds(dockChatState.chats);
@@ -655,13 +673,35 @@ function ConsolePageContent({embeddedSessionId,embeddedBackendId,onOpenDockChat,
     void controlConsoleSession(id, action).then(() => workspace.refresh()).catch(() => undefined);
   };
 
-  const conversation = snapshot ? <Conversation detailsControl={<ChatDetailsPopover open={inspectOpen} onOpenChange={setInspectOpen} contextPercent={snapshot.contextInputTokens !== undefined && (snapshot.contextWindowTokens ?? snapshot.runtime?.contextWindowTokens) ? Math.round(snapshot.contextInputTokens / (snapshot.contextWindowTokens ?? snapshot.runtime?.contextWindowTokens)! * 100) : undefined}>{inspector}</ChatDetailsPopover>} onSubmitRoot={() => void submit(true)} onStopRoot={() => pauseNow("pause")} onDrainAgents={() => setConfirm({ kind: "drain", id: snapshot.session.id, title: snapshot.title })} onOpenDetails={() => { closeAgents(); setBrowserOpen(false); setInspectOpen(true); }} agentsOpen={agentsOpen} onCloseAgents={closeAgents} onSelectWorker={selectWorker} sendBehavior={mode} workspace={workspace} worker={worker} onSubmit={() => void submit()} onStop={() => void workspace.perform(() => worker ? stopConsoleWorker(snapshot.session.id, worker.id) : controlConsoleSession(snapshot.session.id, "pause"))} onResolve={(id, response) => void workspace.perform(() => resolveConsoleDecision(snapshot.session.id, id, response))} resumeCap={() => setCapOpen(true)} /> : null;
+  // THE ALWAYS-ON WORKING SPINNER (operator 2026-12-08): while the turn runs, a
+  // single spinner line sits under everything the agent does — nothing else. Gone
+  // the moment the turn stops.
+  // THE PRINTER (operator 2026-12-09): the chat and engagement view prints the
+  // journal in order — prompt bubble, thinking, say, tool JSON, output, final line.
+  const [pausedLocal, setPausedLocal] = useState(false);
+  const printer = snapshot
+    ? <ChatPrinter
+        events={(snapshot.events ?? []) as PrinterEvent[]}
+        sessionKey={sessionId ?? ""}
+        working={snapshot.session.status === "working"}
+        paused={pausedLocal}
+        onSend={text => { workspace.setDraft(text); void submit(); }}
+        onTogglePause={() => { const next = !pausedLocal; setPausedLocal(next); void pauseNow(next ? "pause" : "resume"); }}
+      />
+    : null;
   const chatContent = <section data-console-resource={sessionId?chatResourceKey({backendId:client.backendId,id:sessionId}):undefined} data-console-session={sessionId} className="flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
 
 
         {snapshot?.focusedFinding && <Disclosure key={snapshot.focusedFinding.id} className="shrink-0 bg-muted/10 px-4 py-3 text-xs" defaultOpen={search.get("intent") === "impact"} summary={<>{snapshot.focusedFinding.title} · {snapshot.focusedFinding.severity}</>} triggerClassName="cursor-pointer font-medium"><div className="max-h-64 space-y-3 overflow-auto pt-3"><p className="whitespace-pre-wrap">{snapshot.focusedFinding.description}</p><div><div className="font-medium">Impact</div>{snapshot.focusedFinding.impactAssessment ? <JsonView value={snapshot.focusedFinding.impactAssessment} className="mt-2" /> : <p className="mt-1 text-muted-foreground">Not assessed yet.</p>}</div><Button size="sm" variant="outline" asChild><Link to={`/fix${controlsQuery}&finding=${encodeURIComponent(snapshot.focusedFinding.id)}`}>Prepare a fix</Link></Button></div></Disclosure>}
 
-        {recoveringSession || workspace.loading ? <ConversationSkeleton /> : !snapshot && sessionId ? <ConversationSkeleton /> : snapshot && snapshot.session.kind === "engagement" ? <EngagementWorkspaceHeader session={snapshot.session} agentActive={snapshot.events.some((e) => /assistant|tool|reasoning/.test(e.type))} showDetails={search.get("view") === "details"} onToggleDetails={() => navigate(`${location.pathname}?${search.get("view") === "details" ? "" : "view=details"}`, { replace: true })} transcript={conversation} details={<EngagementDetailPanel id={snapshot.session.id} embedded />} onPause={() => pauseNow("pause")} onResume={() => pauseNow("resume")} onStop={() => pauseNow("cancel")} onDelete={() => setConfirm({ kind: "delete", id: snapshot.session.id, title: snapshot.title })} /> : snapshot ? workerId && !worker ? <div className="grid flex-1 place-items-center p-8 text-center"><div><h2 className="text-base font-medium">This sub-agent has ended</h2><Button className="mt-4" variant="outline" onClick={() => navigate(`/chats/${snapshot.session.id}`)}>Back</Button></div></div> : conversation : <div className="console-enter flex min-h-0 flex-1 flex-col"><HeroFrame permissions={heroPermissions} mode={heroMode} kind={heroKind} busy={workspace.busy} readOnly={readOnlyTeam} onSubmit={startFromHero} onHistory={() => setRailOpen(true)} onNavigate={(to) => void navigate(to)} onSelect={(selection) => { setHeroPermissions(selection.permissions); setHeroMode(selection.mode); setHeroKind(selection.kind); }} bridge={heroBridge} /></div>}
+        {/* THE KEYED SHELL (field 2026-12-06, the flashing): the focusedFinding Disclosure
+            above toggles on/off between polls — as an unkeyed POSITIONAL sibling, every
+            toggle shifted the transcript's index and React recreated the whole conversation
+            subtree 1-3×/s (the flashing/lag). The keyed wrapper makes React MOVE the
+            conversation instead of tearing it down when the Disclosure appears or leaves. */}
+        <Fragment key={sessionId ?? "new"}>
+        {recoveringSession || workspace.loading ? <ConversationSkeleton /> : !snapshot && sessionId ? <ConversationSkeleton /> : snapshot && snapshot.session.kind === "engagement" ? <EngagementWorkspaceHeader session={snapshot.session} agentActive={snapshot.events.some((e) => /assistant|tool|reasoning/.test(e.type))} showDetails={search.get("view") === "details"} onToggleDetails={() => navigate(`${location.pathname}?${search.get("view") === "details" ? "" : "view=details"}`, { replace: true })} transcript={printer} details={<EngagementDetailPanel id={snapshot.session.id} embedded />} onPause={() => pauseNow("pause")} onResume={() => pauseNow("resume")} onStop={() => pauseNow("cancel")} onDelete={() => setConfirm({ kind: "delete", id: snapshot.session.id, title: snapshot.title })} /> : snapshot ? workerId && !worker ? <div className="grid flex-1 place-items-center p-8 text-center"><div><h2 className="text-base font-medium">This sub-agent has ended</h2><Button className="mt-4" variant="outline" onClick={() => navigate(`/chats/${snapshot.session.id}`)}>Back</Button></div></div> : printer : <div className="console-enter flex min-h-0 flex-1 flex-col"><SuijinHome permissions={heroPermissions} mode={heroMode} kind={heroKind} busy={workspace.busy} readOnly={readOnlyTeam} onSubmit={startFromHero} onHistory={() => setRailOpen(true)} onNavigate={(to) => void navigate(to)} onSelect={(selection) => { setHeroPermissions(selection.permissions); setHeroMode(selection.mode); setHeroKind(selection.kind); }} ref={heroBridge} /></div>}
+        </Fragment>
       </section>;
 
   
@@ -696,27 +736,24 @@ function EngagementWorkspaceHeader({ session, agentActive, showDetails, onToggle
   // the transcript, exactly like a chat. Starting keeps the air alive.
   // THE BOTTOM BAR IS GONE (operator 2026-11-30): Starting lives in the transcript,
   // where the response comes — passed down to TranscriptTurns.
-  // starting rides into the transcript through the element (it is built once by the page)
-  return <>{starting ? cloneElement(transcript as ReactElement<{ starting?: boolean }>, { starting }) : transcript}</>;
+  // starting rides into the transcript through the element (it is built once by the page),
+  // with its Stop (field 2026-12-06): starting had NO control anywhere — the composer's
+  // pause needs a "working" status that arrives only with the first agent record.
+  // THE STABLE KEY (field 2026-12-06, "the panel rebuild"): the header's fragment renders
+  // the transcript as an UNKEYED sibling of the keyed focusedFinding Disclosure — every
+  // focusedFinding update shifted sibling positions and React recreated the transcript
+  // subtree (remove + re-add of the conversation root, 1-3s cadence = THE FLASH). A stable
+  // key makes React MOVE the transcript instead of tearing it down. Zero state loss.
+  return <>{transcript}</>; /* BISECT-C: ternary bypassed for flash measurement */
 }
 
-/** The spawn takes seconds and the journal is quiet until the agent's first record —
- * this line stands in that gap so the page never reads dead (2026-11-30). */
-function StartingRow() {
-  const [seconds, setSeconds] = useState(0);
-  useEffect(() => {
-    const id = window.setInterval(() => setSeconds((v) => v + 1), 1000);
-    return () => window.clearInterval(id);
-  }, []);
-  return <div data-starting-row className="flex shrink-0 items-center gap-2 border-t border-border/60 px-4 py-2 text-xs text-muted-foreground">
-    <Loader2 aria-hidden="true" className="size-3.5 animate-spin text-[#22d3ee]" />
-    Starting the hunt — the agent is waking
-    <span className="tabular-nums">{seconds}s</span>
-  </div>;
-}
-
+/** (The old dead StartingRow that stood here was removed 2026-12-06 — defined, never
+ * rendered; the live one is transcript-turns.tsx's, which also carries Stop now.) */
 
 const pendingChatContent = <section data-pending-chat={pendingChatSelection?.id} aria-label={pendingChatSelection ? `Opening ${pendingChatSelection.title}` : undefined} className="flex h-full min-h-0 flex-col"><ConversationSkeleton /></section>;
+
+/** Stale-recovery attempts: module-level so a remount cannot re-arm them (see the effect). */
+const recoveryAttempts = new Map<string, number>();
 
   const dockPanels: Record<DockPanelId,ReactNode> = {
         agents: null,

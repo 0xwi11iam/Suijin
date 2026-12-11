@@ -275,10 +275,40 @@ def test_an_empty_completion_is_retried_then_reported():
 
 
 def test_a_provider_error_is_reported_not_shown_as_an_answer():
-    events, _, _, _, run = _harness(["Error: 429 rate limited"])
+    # A HARD config error (invalid key) is NOT retryable — reported once, turn ends.
+    events, _, _, _, run = _harness(["Error: Invalid Z.ai API Key"])
     result = run()
-    assert result["state"] == "error" and "429" in result["note"]
-    assert events[0]["phase"] == "error" and "429" in events[0]["content"]
+    assert result["state"] == "error" and "Key" in result["note"]
+    assert events[0]["phase"] == "error" and "Key" in events[0]["content"]
+
+
+def test_a_transport_error_retries_with_counted_attempts_then_answers():
+    # Operator 2026-12-06: transport-class failures retry on the operator cadence —
+    # 5s × 3 then 10s, forever — with every attempt journaled for the error card, and
+    # the answer lands once the provider recovers. Sleeps are patched: the CADENCE is
+    # pinned in test_provider_retry.py; this pins the chat-turn wiring (attempts journaled).
+    import time as _time
+    seen_sleeps: list[float] = []
+    events, _, _, _, run = _harness(
+        ["Error: Numes unreachable after 3 attempt(s) — rate-limited (429)", '{"thought": "t", "reply": "back online", "action": "done"}']
+    )
+    monkey_sleep = _time.sleep
+    # the run itself sleeps through the retry waits; patch and count them
+    scripted = iter([0.0, 0.0])
+    real_run = run
+    import suijin.server.web.chat_operator as co
+
+    co_time = co.time
+    co.time = type("T", (), {"sleep": staticmethod(lambda s: seen_sleeps.append(s)), "strftime": _time.strftime, "time": _time.time, "gmtime": _time.gmtime})
+    try:
+        result = real_run()
+    finally:
+        co.time = _time
+    assert result["state"] == "done" and result["reply"] == "back online"
+    # the 5s wait is sliced into cancellable 0.5s chunks
+    assert sum(seen_sleeps) == 5.0 and len(seen_sleeps) == 10, seen_sleeps
+    attempts = [e for e in events if "attempt" in str(e.get("content") or "")]
+    assert attempts and "attempt 1" in str(attempts[0].get("content"))
 
 
 def test_a_message_sent_during_a_tool_step_is_read_before_the_next_step():

@@ -1,6 +1,6 @@
 import { ChoiceCard } from "@/components/ui/choice-card";
 import { ArrowDown, BadgeCheck, FileSearch, FileText, Play, Search, ShieldCheck, Wrench, Pencil } from "lucide-react";
-import type { SecurityWorkflow, SecurityWorkflowExecution, SecurityWorkflowNode } from "@0/engine/shared";
+import type { SecurityWorkflow, SecurityWorkflowExecution, SecurityWorkflowNode } from "@/engine/shared";
 import { workflowOperationLabel } from "./workflow-labels";
 import { cn } from "@/lib/utils";
 
@@ -23,25 +23,6 @@ export function workflowSequence(definition: Pick<SecurityWorkflow, "nodes" | "e
 }
 
 /** Only saved step fields are summarized; schedules live outside the definition. */
-export function workflowStepDetails(node: SecurityWorkflowNode): string[] {
-  if (node.type === "trigger") return ["Starts manually; schedules are managed in Triggers."];
-  if (node.type === "report") return ["Collects results from the preceding steps."];
-  const details: string[] = [];
-  if (node.plan) {
-    details.push(`${node.plan.goal.replaceAll("-", " ")} · ${node.plan.depth} · ${node.plan.runCount} ${node.plan.executionMode} run${node.plan.runCount === 1 ? "" : "s"}`);
-    const duration = node.plan.timeCapMs % 60000 === 0 ? `${node.plan.timeCapMs / 60000} min` : `${node.plan.timeCapMs / 1000} sec`;
-    details.push(`Limits: ${duration} · $${node.plan.costCapUsd}`);
-  } else details.push("Limits: automation defaults");
-  const tools = node.execution?.allowedAgentTools;
-  details.push(tools === undefined ? "Tools: default set" : tools.length ? `Tools: ${tools.join(", ")}` : "Tools: no agent tool calls");
-  if (node.type === "fix") details.push(node.fix?.mode === "apply" ? "Apply changes; separate permission is required." : "Prepare a fix candidate only.");
-  if (node.input?.fromStep) details.push(`Input: step ${node.input.fromStep}`);
-  if (node.input?.findingId) details.push(`Finding: ${node.input.findingId}`);
-  if (node.input?.scanId) details.push(`Run: ${node.input.scanId}`);
-  if (node.inputs && Object.keys(node.inputs).length) details.push(`Input bindings: ${Object.keys(node.inputs).join(", ")}`);
-  return details;
-}
-
 export function WorkflowGraph({ definition, selectedId, onSelect, execution }: { definition: SecurityWorkflow; execution?: SecurityWorkflowExecution; selectedId: string | null; onSelect: (id: string) => void }) {
   const nodes = workflowSequence(definition);
   const labels = new Map(nodes.map(node => [node.id, node.label]));

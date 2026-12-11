@@ -95,6 +95,14 @@ def data_bus() -> dict:
 
 @router.websocket("/stream")
 async def data_stream(websocket: WebSocket) -> None:
+    # THE ONE ORIGIN CONTROL (field 2026-12-07): server.py's host allowlist,
+    # imported — not a second copy. A browser always sends Origin on the
+    # handshake; a rebinding Host fails the allowlist even with no Origin.
+    from suijin.server.web.server import _ws_origin_ok
+
+    if not _ws_origin_ok(websocket):
+        await websocket.close(code=1008)
+        return
     await websocket.accept()
     queue: list[dict] = []
     lock = threading.Lock()

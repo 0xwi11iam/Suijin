@@ -37,10 +37,8 @@ class TestStateMachine:
 
         assert SuijinAgentGraph is not None
 
-    def test_supervisor_imports(self):
-        from suijin.modules.agent.lib.supervisor import analyze_trace
-
-        assert analyze_trace is not None
+    # test_supervisor_imports RETIRED 2026-12-07 (analyze_trace retired with
+    # the coach sweep — the live seam is reflex/supervisor/assessor.py)
 
 
 class TestThinkNode:

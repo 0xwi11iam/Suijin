@@ -1,4 +1,4 @@
-import type { ConsoleSavedSession, DesktopConsoleSession } from "@0/engine/shared";
+import type { ConsoleSavedSession, DesktopConsoleSession } from "@/engine/shared";
 
 export type SessionRailRow =
   | { kind: "live"; key: string; session: DesktopConsoleSession; timestamp: number }

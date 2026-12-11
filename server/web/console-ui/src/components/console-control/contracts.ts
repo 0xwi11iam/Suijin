@@ -1,4 +1,4 @@
-import type { Finding, HarnessSnapshot, ScanPlan, ScanAttemptOutcome, ConsoleExecutionSnapshot } from "@0/engine/shared";
+import type { Finding, HarnessSnapshot, ScanPlan, ScanAttemptOutcome, ConsoleExecutionSnapshot } from "@/engine/shared";
 
 export interface RuntimeInfo {
   providerId: string;

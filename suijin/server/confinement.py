@@ -109,11 +109,26 @@ def jail_path(raw, root: Path | None = None) -> Path:
     root = Path(root) if root else _engagement_root()
     home = root / "home"
 
+    def _scrub(parts) -> tuple:
+        """Drop dot segments AND the absolute-root slash so a mirrored path
+        can never climb or reset out of home/ (field 2026-12-06, review:
+        "/../x" mirrored to home/../x, and Path.parts of an absolute path
+        starts with "/" — joinpath with that part resets to the fs root)."""
+        return tuple(
+            part.replace(":", "_") for part in parts if part not in ("..", ".", "/")
+        )
+
     if p.is_absolute():
         if local_access_enabled() and not is_system_path(p):
             return p  # REAL local path — the operator's ruling
         try:
             p.relative_to(root)
+            # RESOLVE CHECK (field 2026-12-06, review): relative_to is
+            # lexical — "<root>/a/../../outside" passed it and landed
+            # outside the engagement when the file was opened, and a
+            # symlinked directory inside the engagement resolves the same
+            # way. The RESOLVED path must stay inside the root too.
+            p.resolve().relative_to(root.resolve())
         except ValueError:
             # outside: check the operator-surface allowlist (workspace paths)
             from suijin.modules.platform.lib.workspace import WORKSPACE_DIR
@@ -124,10 +139,10 @@ def jail_path(raw, root: Path | None = None) -> Path:
                     return p  # sanctioned surface
             except ValueError:
                 pass
-            # mirror under home/
-            return home / str(p).lstrip("/").replace(":", "_")
+            # mirror under home/, dot segments scrubbed
+            return home.joinpath(*_scrub(Path(str(p)).parts))
         return p  # already inside the engagement
-    return home / p  # relative paths resolve against the agent's userland
+    return home.joinpath(*_scrub(p.parts))  # relative: scrubbed against home/
 
 
 _SANDBOX_EXEC = "/usr/bin/sandbox-exec"

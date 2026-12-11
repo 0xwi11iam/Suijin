@@ -1,4 +1,4 @@
-import type { SecurityWorkflow, SecurityWorkflowNode, SecurityWorkflowTemplate } from "@0/engine/shared";
+import type { SecurityWorkflow, SecurityWorkflowNode, SecurityWorkflowTemplate } from "@/engine/shared";
 
 export const WHITEBOX_CODE_PENTEST = "Whitebox pentest";
 const SOURCE_TEMPLATES = new Set(["repository-review", "contract-review", "native-code-review"]);

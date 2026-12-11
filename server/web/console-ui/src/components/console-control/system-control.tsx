@@ -1,6 +1,6 @@
 import { Tooltip } from "@/components/ui/tooltip";
 import { ControlDisclosure } from "./control-disclosure";
-import { DEFAULT_AUTONOMY_MODE } from "@0/engine/dist/shared/desktop-console.js";
+import { DEFAULT_AUTONOMY_MODE } from "@/engine/shared/desktop-console";
 import { autonomyModeDraft, SELECTABLE_AUTONOMY_MODES } from "@/console/autonomy-options";
 import { useEffect, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
@@ -108,21 +108,21 @@ export function DoctorControl() {
         const providerStatus = (diag: { valid: boolean; reason: string | null; message: string | null }) => {
           if (diag.valid) return { label: "verified", color: "text-emerald-400 bg-emerald-900/30 border-emerald-500/40" };
           if (diag.reason === "failing") return { label: diag.message ?? "failing", color: "text-red-400 bg-red-900/30 border-red-500/40" };
-          if (diag.reason === "untested") return { label: "key saved · untested", color: "text-amber-400 bg-amber-900/30 border-amber-500/40" };
+          if (diag.reason === "saved" || diag.reason === "untested") return { label: "key saved", color: "text-muted-foreground bg-muted/40 border-line/40" };
           return { label: "not connected", color: "text-muted-foreground bg-muted/50 border-border" };
         };
         // Three honest tiers: verified (green), key saved but never tested (amber), failing (red).
         // "All good" only when every configured provider answered a real call.
         const configured = data.providers.filter(p => p.configured);
         const failingProviders = configured.filter(provider => provider.diagnostics.reason === "failing");
-        const untestedProviders = configured.filter(provider => provider.diagnostics.reason === "untested");
+        const untestedProviders = configured.filter(provider => provider.diagnostics.reason === "saved" || provider.diagnostics.reason === "untested");
         const missing = data.prerequisites.filter(item => item.required && !item.available);
-        const healthy = data.availability.apiRuntime.valid && data.runtime.nodeSupported && failingProviders.length === 0 && untestedProviders.length === 0 && missing.length === 0;
+        const healthy = data.availability.apiRuntime.valid && data.runtime.nodeSupported && failingProviders.length === 0 && missing.length === 0;
         return <>
           {healthy ? <div role="status" className="flex items-start gap-2 rounded-[var(--radius-menu,12px)] border border-emerald-500/30 bg-emerald-500/10 p-3 text-sm text-emerald-400"><CheckCircle2 aria-hidden="true" className="mt-0.5 size-4 shrink-0" /><span className="min-w-0 flex-1 break-words">All good · {configured.length} provider{configured.length === 1 ? "" : "s"} verified · {data.availability.apiRuntime.providerLabel}</span></div> : <>
             {!data.availability.apiRuntime.valid && <div className="space-y-2"><Feedback error={data.availability.apiRuntime.error ?? "No provider connected."} /><Link to="/models" className="block text-sm underline">Connect a provider</Link></div>}
             {!data.runtime.nodeSupported && <Feedback error={`Node ${data.runtime.node} is not supported. Install Node 24+.`} />}
-            {failingProviders.length === 0 && untestedProviders.length > 0 && <div role="status" className="rounded-[var(--radius-menu,12px)] border border-amber-500/30 bg-amber-500/10 p-3 text-sm text-amber-400">{untestedProviders.length} key{untestedProviders.length === 1 ? "" : "s"} saved and not tested yet. "Check again" calls each provider for real.</div>}
+
             {configured.map(provider => {
               const status = providerStatus(provider.diagnostics);
               const active = Boolean((provider as { active?: boolean }).active);

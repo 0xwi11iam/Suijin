@@ -1,4 +1,4 @@
-import type { DesktopConsoleSession } from "@0/engine/shared";
+import type { DesktopConsoleSession } from "@/engine/shared";
 import { chatResourceKey, parseChatResourceKey } from "./chat-host";
 
 export interface DockChatReference {

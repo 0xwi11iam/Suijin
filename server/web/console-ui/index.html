@@ -7,7 +7,7 @@
       // Match web-theme.ts before styles or the application bundle can paint.
       (() => {
         let theme = "dark";
-        try { if (localStorage.getItem("zero-web-theme") === "light") theme = "light"; } catch {}
+        try { if (localStorage.getItem("suijin-web-theme") === "light") theme = "light"; } catch {}
         const root = document.documentElement;
         root.classList.toggle("dark", theme === "dark");
         root.dataset.mode = theme;

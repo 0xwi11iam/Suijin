@@ -1,5 +1,5 @@
 import { useId } from "react";
-import type { ConsoleAccessProgramConfiguration, ConsoleCyberAccessProgram } from "@0/engine/shared";
+import type { ConsoleAccessProgramConfiguration, ConsoleCyberAccessProgram } from "@/engine/shared";
 import { Select, type SelectOption } from "../ui/components/select";
 
 export const ACCESS_PROGRAM_LABELS: Record<ConsoleCyberAccessProgram, string> = {

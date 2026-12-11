@@ -57,13 +57,13 @@ function writeDiagCache(updates: Record<string, { valid: boolean; reason: string
 function providerStatusLabel(diag: { valid: boolean; reason: string | null; message: string | null }): string {
   if (diag.valid) return "verified";
   if (diag.reason === "failing") return diag.message ?? "failing";
-  if (diag.reason === "untested") return "key saved · untested";
+  if (diag.reason === "saved" || diag.reason === "untested") return "key saved";
   return "not connected";
 }
 function providerStatusColor(diag: { valid: boolean; reason: string | null; message: string | null }): string {
   if (diag.valid) return "bg-emerald-900/30 text-emerald-400 border-emerald-500/40";
   if (diag.reason === "failing") return "bg-red-900/30 text-red-400 border-red-500/40";
-  if (diag.reason === "untested") return "bg-amber-900/30 text-amber-400 border-amber-500/40";
+  if (diag.reason === "saved" || diag.reason === "untested") return "bg-muted/40 text-muted-foreground border-line/40";
   return "bg-muted/50 text-muted-foreground border-border";
 }
 

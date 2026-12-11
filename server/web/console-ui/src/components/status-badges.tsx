@@ -68,26 +68,6 @@ export function ExpIdBadge({ id }: { id?: string | null }) {
 
 /** A finding's state is a dot, not a paragraph. Color is the signal; the
  * label is a tooltip. */
-export function FindingStatusDot({ status }: { status?: string | null }) {
-  const normalized = String(status || "new").toLowerCase();
-  const color =
-    normalized === "confirmed" || normalized === "accepted" || normalized === "complete" || normalized === "completed"
-      ? "bg-emerald-500"
-      : normalized === "failed" || normalized === "error" || normalized === "critical"
-        ? "bg-red-500"
-        : normalized === "running" || normalized === "claiming"
-          ? "bg-amber-500"
-          : "bg-muted-foreground/50";
-  return (
-    <span
-      role="img"
-      aria-label={`Status: ${normalized}`}
-      title={`Status: ${normalized.replaceAll("_", " ")}`}
-      className={`inline-block size-2 shrink-0 rounded-full ${color}`}
-    />
-  );
-}
-
 export function StatusBadge({
   value,
 }: {

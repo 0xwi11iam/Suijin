@@ -1,4 +1,4 @@
-import type { DesktopConsoleSession } from "@0/engine/shared";
+import type { DesktopConsoleSession } from "@/engine/shared";
 import { Button } from "@/components/ui/button";
 
 /** Capability is supplied by the owning gateway, never guessed from elapsed time. */

@@ -36,6 +36,7 @@ _KNOWN_KINDS = frozenset(
         "user.message",         # chat mode: what the operator typed (engagements steer via the bus)
         "tool.call",
         "tool.result",
+        "tool.job",             # chat mode: a long tool became a background job (the frontend hides its block)
         "state.snapshot",
         "guidance.delivered",
         "usage",
@@ -56,6 +57,7 @@ class EventLog:
         self._lock = threading.Lock()
         self._seq = 0
         self._fh = None
+        self._last_flush = 0.0
         with contextlib.suppress(OSError):
             self._path.parent.mkdir(parents=True, exist_ok=True)
             # continue an existing log (resume): seq continues past the tail
@@ -69,6 +71,21 @@ class EventLog:
             self._fh = self._path.open("a", encoding="utf-8")
 
     # ── write ────────────────────────────────────────────────────────
+    ROTATE_BYTES = 64 * 1024 * 1024  # journals are bounded (rule 7): one .1 generation
+
+    def _rotate_if_large(self) -> None:
+        """Close + rename + reopen when the journal passes the cap. Seq is
+        NOT reset — it continues across rotations. One archived generation
+        (events.jsonl.1) is kept; readers of the live path see the fresh
+        file, the console offset guard treats offset>size as a rotation."""
+        with contextlib.suppress(OSError):
+            if self._path.stat().st_size <= self.ROTATE_BYTES:
+                return
+        with contextlib.suppress(OSError):
+            if self._fh is not None:
+                self._fh.close()
+            self._path.replace(self._path.with_name(self._path.name + ".1"))
+            self._fh = self._path.open("a", encoding="utf-8")
     def append(self, kind: str, **fields) -> int:
         """One record. Returns the seq (0 when the log is closed/failed).
 
@@ -93,8 +110,17 @@ class EventLog:
             with contextlib.suppress(Exception):
                 self._bus_publish(rec)
             try:
+                self._rotate_if_large()
                 self._fh.write(json.dumps(rec, default=str) + "\n")
-                self._fh.flush()
+                # FLUSH BATCHING (2026-12-07, efficiency round): a syscall
+                # per record at 100 agents × events was the tax; 50ms
+                # batching loses at most ~50ms of records to a crash —
+                # the CrashSaver bundle covers that, the windows below
+                # (15s staleness) dwarf it. Terminal records flush now.
+                now = time.monotonic()
+                if kind in ("session.complete", "session.interrupt") or now - self._last_flush > 0.05:
+                    self._fh.flush()
+                    self._last_flush = now
                 return self._seq
             except OSError:
                 return 0
@@ -120,10 +146,22 @@ class EventLog:
             eng = str(self._path.parent.name)
             _EVENT_BUS.publish(f"/engagement/{eng}/events", rec)
 
+    def flush(self) -> None:
+        """Force the batched tail to disk — called before anything DERIVES
+        from the journal file (conclusion bundles, exports): with 50ms
+        flush batching, a derive that races the last records would read a
+        journal missing its tail (field 2026-12-07: the conclusion bundle's
+        execution_trace came out empty exactly this way)."""
+        with self._lock:
+            if self._fh is not None:
+                with contextlib.suppress(OSError):
+                    self._fh.flush()
+
     def close(self) -> None:
         with self._lock:
             if self._fh is not None:
                 with contextlib.suppress(OSError):
+                    self._fh.flush()  # a batched flush must not strand the tail
                     self._fh.close()
                 self._fh = None
 

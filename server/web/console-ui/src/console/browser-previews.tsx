@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useBackendApi } from "@/api";
 import { browserViews, useBrowserLive, type BrowserLiveView } from "./use-browser-live";
 import { Globe, Maximize2, X } from "lucide-react";
-import type { ConsoleSessionSnapshot, DesktopConsoleToolCall } from "@0/engine/shared";
+import type { ConsoleSessionSnapshot, DesktopConsoleToolCall } from "@/engine/shared";
 import { Dialog, DialogContent, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { imageSource, toolImages } from "./inline-image";
 

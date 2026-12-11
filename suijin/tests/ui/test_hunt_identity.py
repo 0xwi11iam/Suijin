@@ -49,7 +49,7 @@ def test_the_model_spelling_is_kept_and_the_syntax_is_ours(workspace):
     ok, why = console_api._hunt_identity(slug, "hunt PostHog", generator=lambda messages: reply)
     assert ok, why
     meta = console_api._session_engagement_meta(slug)
-    assert meta["name"] == "PostHog BBP #1"
+    assert meta["name"] == "PostHog #1"
     assert meta["target"] == "PostHog"  # the folder is the program, as the model spelled it
     assert meta["host"] == "posthog"
     assert meta["targetLabel"] == "PostHog"
@@ -62,9 +62,9 @@ def test_the_number_counts_earlier_hunts_of_the_same_program_and_tag(workspace):
     reply = json.dumps({"program": "PostHog", "home": "posthog"})
     console_api._hunt_identity(first, "hunt PostHog", generator=lambda m: reply)
     console_api._hunt_identity(second, "hunt PostHog", generator=lambda m: reply)
-    assert console_api._session_engagement_meta(second)["name"] == "PostHog BBP #2"
+    assert console_api._session_engagement_meta(second)["name"] == "PostHog #2"
     console_api._hunt_identity(other, "hunt PostHog", generator=lambda m: reply)
-    assert console_api._session_engagement_meta(other)["name"] == "PostHog VDP #1"
+    assert console_api._session_engagement_meta(other)["name"] == "PostHog #1"  # numbering still separates modes
 
 
 def test_a_reply_without_a_program_refuses_to_start(workspace):

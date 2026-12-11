@@ -4,7 +4,7 @@ import { PageContent, PageHeader } from "@/components/page-header";
 import { Button } from "@/components/ui/button";
 import { Link, useParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import type { ConsolePublicMessage, ConsoleSavedSession } from "@0/engine/shared";
+import type { ConsolePublicMessage, ConsoleSavedSession } from "@/engine/shared";
 import { useBackendApi } from "@/api";
 import { Markdown } from "@/console/markdown";
 import { ToolActivity } from "@/console/tool-activity";

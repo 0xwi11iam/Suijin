@@ -175,12 +175,15 @@ def start_structured(title: str, workers_per_cat: int = 2, node: str = "host", m
 
     addr = _bus_addr()
     if not addr:
-        import subprocess as _sp
-        import sys as _sys
+        # ONE COORDINATOR STARTER (field 2026-12-07): this used to launch
+        # `python -m suijin.server.swarm.coordinator`, but the module has no
+        # __main__ block — the process imported everything and exited without
+        # starting a bus, so structured mode's auto-start silently never worked
+        # (lifecycle.start_coordinator's docstring has said so since 2026-11-05).
+        # The shared starter calls the entry point and waits for readiness.
+        from suijin.server.swarm.lifecycle import start_coordinator
 
-        _sp.run([_sys.executable, "-m", "suijin.server.swarm.coordinator"],
-                check=False, capture_output=True, timeout=60)
-        time.sleep(2)
+        start_coordinator()
         addr = _bus_addr()
     if not addr:
         return {"ok": False, "error": "no coordinator — could not start one"}

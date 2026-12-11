@@ -1,6 +1,6 @@
 import { useNavigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import type { SecurityWorkflowExecution } from "@0/engine/shared";
+import type { SecurityWorkflowExecution } from "@/engine/shared";
 import { useBackendApi } from "@/api";
 import { Button } from "@/components/ui/button";
 import { LoadingState } from "@/components/state-panel";
