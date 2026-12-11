@@ -4,15 +4,20 @@
 
 <h1 align="center"><b>Suijin</b></h1>
 
-<p align="center"><i>A swarm of fully autonomous web app pentesters that proves every finding before it claims it.</i></p>
-
+<p align="center"><i>Your team of fully autonomous web app pentesters and red teamers for any situation.</i></p>
+<a href="https://www.star-history.com/?repos=0xwi11iam%2Fsuijin&type=date&legend=top-left">
+ <picture>
+   <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/chart?repos=0xwi11iam/suijin&type=date&theme=dark&legend=top-left" />
+   <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/chart?repos=0xwi11iam/suijin&type=date&legend=top-left" />
+   <img alt="Star History Chart" src="https://api.star-history.com/chart?repos=0xwi11iam/suijin&type=date&legend=top-left" />
+ </picture>
+</a>
 <p align="center">
   <img src="https://img.shields.io/badge/v7.3.1-suijin-brightgreen?style=flat-square" alt="version"/>
   <img src="https://img.shields.io/badge/license-AGPL%20v3-blue?style=flat-square" alt="license"/>
   <img src="https://img.shields.io/badge/python-3.10%2B-306998?style=flat-square&logo=python&logoColor=white" alt="python"/>
   <a href="https://x.com/0xwi11iam"><img src="https://img.shields.io/badge/follow-@0xwi11iam-1DA1F2?style=flat-square&logo=x&logoColor=white" alt="x"/></a>
 </p>
-
 ---
 
 <details>

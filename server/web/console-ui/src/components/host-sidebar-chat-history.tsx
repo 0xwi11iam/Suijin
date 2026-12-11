@@ -127,7 +127,7 @@ const HostChatGroup = memo(function HostChatGroup({ host, navigationVersion, onS
     const remembered = rememberSidebarActivity(orderSessionRail(live, saved, history.data?.saved ?? []), activityHistory.current.values);
     return sortSidebarChats(remembered, sort, filter);
   }, [history.data, account, team.enabled, selectedBackendId, host.id, selectedId, sort, filter]);
-  const rowDetails = useMemo(() => sidebarChatDetails(rows), [rows]);
+  const rowDetails = useMemo(() => sidebarChatDetails(rows, Date.now()), [rows]);
   // AUTO TARGET FOLDERS (2026-11-23): one folder per target, derived from
   // session metadata on every render — no manual setup, no Targets section.
   const [folderState, setFolderState] = usePersistentState<Record<string, boolean>>(`host-sidebar-target-folders:${host.id}`, {});
