@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { TableCell, TableHead } from "@/components/ui/table";
+import { ago } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { LucideIcon } from "lucide-react";
 import { JsonView } from "@/console/json-view";
@@ -100,18 +101,6 @@ export function Meter({ value, max = 1, tone = "sky", label, className }: { valu
     </div>
   );
 }
-
-const ago = (ms: number): string => {
-  if (ms < 0) return "in the future";
-  const s = Math.round(ms / 1000);
-  if (s < 5) return "just now";
-  if (s < 60) return `${s}s ago`;
-  const m = Math.floor(s / 60);
-  if (m < 60) return `${m}m ago`;
-  const h = Math.floor(m / 60);
-  if (h < 24) return `${h}h ${m % 60}m ago`;
-  return `${Math.floor(h / 24)}d ago`;
-};
 
 /** "4s ago" that keeps counting. */
 export function RelTime({ seconds, epoch, className }: { seconds?: number | null; epoch?: number | null; className?: string }) {
