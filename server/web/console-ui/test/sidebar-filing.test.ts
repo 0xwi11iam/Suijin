@@ -91,9 +91,9 @@ describe("the line that tells two same-titled chats apart", () => {
 
   it("names the state only when it is not the resting one", () => {
     const at = NOW - 5 * MINUTE;
-    const resting = [live("idle", "Use the suijin_doctor tool", status("idle"), at), live("ready", "Use the suijin_doctor tool", status("ready"), at)];
+    const resting = [live("idle", "Use the suijin_doctor tool", status("idle"), at), live("ready", "Use the suijin_doctor tool", status("ready"), at - MINUTE)];
     expect(line(resting, "idle")).toBe("5m ago");    // Suijin's word for a session waiting for its next message
-    expect(line(resting, "ready")).toBe("5m ago");
+    expect(line(resting, "ready")).toBe("6m ago");
     const exceptions: Array<[string, string]> = [["working", "Running"], ["waiting", "Needs you"], ["failed", "Error"], ["cancelling", "Stopping"]];
     for (const [state, word] of exceptions) {
       expect(line([...resting, live("x", "Use the suijin_doctor tool", status(state), at)], "x")).toBe(word);
@@ -107,10 +107,17 @@ describe("the line that tells two same-titled chats apart", () => {
   });
 
   it("shows a status nobody has a word for as it is — never 'undefined'", () => {
-    const rows = [live("a", "Use the suijin_doctor tool", status("paused"), NOW), live("b", "Use the suijin_doctor tool", status(""), NOW), live("c", "Use the suijin_doctor tool", { status: undefined }, NOW)];
+    const rows = [live("a", "Use the suijin_doctor tool", status("paused"), NOW), live("b", "Use the suijin_doctor tool", status(""), NOW), live("c", "Use the suijin_doctor tool", { status: undefined }, NOW - MINUTE)];
     expect(line(rows, "a")).toBe("Paused");
     expect(line(rows, "b")).toBe("just now");
-    expect(line(rows, "c")).toBe("just now");
+    expect(line(rows, "c")).toBe("1m ago");
+  });
+
+  it("appends the id suffix when even the day bucket cannot tell two rows apart", () => {
+    // The day bucket is 24h wide: same day, same folder, no target, so only the id is left.
+    const rows = [live("chat-alpha-11111111", "Same title", {}, NOW - 2 * 24 * 60 * MINUTE), live("chat-beta-22222222", "Same title", {}, NOW - 2 * 24 * 60 * MINUTE)];
+    expect(line(rows, "chat-alpha-11111111")).toBe("2d ago · 11111111");
+    expect(line(rows, "chat-beta-22222222")).toBe("2d ago · 22222222");
   });
 
   it("says only the state of a row that carries no usable time", () => {

@@ -61,17 +61,18 @@ function timeLabel(row: SessionRailRow, now: number): string {
   return Number.isFinite(row.timestamp) && row.timestamp > 0 ? ago(now - row.timestamp) : "";
 }
 
-/** The workspace a chat belongs to, from data the row already carries. */
+/** The workspace a chat belongs to, from data the row already carries. Live sessions carry no
+ *  cwd (the backend never sends one), so they fall back to the target folder. */
 function workspaceLabel(row: SessionRailRow): string {
-  const cwd = row.kind === "saved" ? row.session.cwd : (row.session as { cwd?: string }).cwd;
+  const cwd = row.kind === "saved" ? row.session.cwd : "";
   if (cwd) return cwd.split(/[\\/]/).filter(Boolean).pop() ?? cwd;
   return row.session.target?.trim() ?? "";
 }
 
-/** A snippet of the first ask, when the row carries one. */
+/** A snippet of the first ask, when the row carries one. Only a stored transcript keeps it. */
 function firstAskLabel(row: SessionRailRow): string {
-  const text = row.kind === "saved" ? row.session.preview : (row.session as { preview?: string }).preview;
-  return (text ?? "").trim().replace(/\s+/g, " ").slice(0, 48).trim();
+  const text = row.kind === "saved" ? row.session.preview : "";
+  return text.trim().replace(/\s+/g, " ").slice(0, 48).trim();
 }
 
 /** The second line of a history row: an exception status, or enough to tell equal titles apart.
@@ -92,11 +93,19 @@ export function sidebarChatDetails(rows: SessionRailRow[], now = Date.now()): Ma
     if (group.length < 2) continue;
     // Relative time first, then workspace, then the first ask: the shortest prefix that is unique.
     const chains = group.map(row => [timeLabel(row, now), workspaceLabel(row), firstAskLabel(row)].filter(Boolean));
-    group.forEach((row, index) => {
+    const labels = group.map((_, index) => {
       const chain = chains[index];
       let depth = 1;
       while (depth < chain.length && chains.some((other, otherIndex) => otherIndex !== index && other.slice(0, depth).join(" · ") === chain.slice(0, depth).join(" · "))) depth++;
-      if (chain.length > 0) details.set(row.key, chain.slice(0, depth).join(" · "));
+      return chain.slice(0, depth).join(" · ");
+    });
+    group.forEach((row, index) => {
+      const label = labels[index];
+      // The day bucket is 24h wide, so the chain can still run out: two rows of the same day,
+      // folder and target would read alike. The id suffix stays hidden unless it is truly needed.
+      const collision = labels.some((other, otherIndex) => otherIndex !== index && other === label);
+      const detail = collision ? [label, row.key.slice(-8)].filter(Boolean).join(" · ") : label;
+      if (detail) details.set(row.key, detail);
     });
   }
   return details;
