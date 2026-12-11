@@ -13,6 +13,19 @@ export function formatDuration(durationMs: number | null | undefined): string {
   return `${minutes}m ${seconds}s`;
 }
 
+/** Elapsed time in its largest useful unit: "just now", "45s ago", "3h 4m ago", "2d ago". */
+export function ago(ms: number): string {
+  if (ms < 0) return "in the future";
+  const s = Math.round(ms / 1000);
+  if (s < 5) return "just now";
+  if (s < 60) return `${s}s ago`;
+  const m = Math.floor(s / 60);
+  if (m < 60) return `${m}m ago`;
+  const h = Math.floor(m / 60);
+  if (h < 24) return `${h}h ${m % 60}m ago`;
+  return `${Math.floor(h / 24)}d ago`;
+}
+
 export function summarizePayload(payload: Record<string, unknown> | null): string {
   if (!payload || Object.keys(payload).length === 0) return "No payload";
 
