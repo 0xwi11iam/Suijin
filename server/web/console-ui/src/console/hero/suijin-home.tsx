@@ -560,7 +560,7 @@ export const SuijinHome = forwardRef<HeroBridge, SuijinHomeProps>(function Suiji
         <section className="relative flex min-h-full items-center justify-center px-6 py-10">
           {/* suijin: 0's column is 712px; Suijin's composer is the whole surface. The foot padding
               grows by the mark's height so the composer stays where it was and the mark sits above. */}
-          <div className="relative flex w-full min-w-0 max-w-[min(1120px,100%)] flex-col pb-[calc(6dvh+6.75rem)]">
+          <div className="relative flex w-full min-w-0 flex-col pb-[calc(6dvh+6.75rem)]">
             {/* suijin: the hero's centre is a quote — no mark, no wordmark (operator 2026-11-28:
                 "no more sui, just a big hero in the middle… a quote from a bank of 50") */}
             <header data-suijin-home-brand="" className="mb-10 flex items-center justify-center px-4">

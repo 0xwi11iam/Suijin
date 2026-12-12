@@ -30,5 +30,5 @@ export function PageHeader({
 
 /** All application pages share one canvas; the workspace supplies responsive gutters. */
 export function PageContent({ width = "readable", className, ...props }: ComponentProps<"div"> & { width?: "readable" | "wide" }) {
-  return <div {...props} data-page-width={width} className={cn("ui-surface-enter mx-auto w-full min-w-0 space-y-6", "max-w-[1600px]", className)} />;
+  return <div {...props} data-page-width={width} className={cn("ui-surface-enter mx-auto w-full min-w-0 space-y-6", className)} />;
 }
