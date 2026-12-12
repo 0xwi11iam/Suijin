@@ -134,6 +134,7 @@
   body,
   #root {
     min-height: 100%;
+    width: 100%;
     margin: 0;
   }
 
@@ -249,7 +250,7 @@
   outline: 2px solid var(--ring);
   outline-offset: 2px;
 }
-.console-frame { height: 100dvh; border: 0; border-radius: 0; box-shadow: none; background: var(--workspace-canvas); }
+.console-frame { height: 100dvh; width: 100%; border: 0; border-radius: 0; box-shadow: none; background: var(--workspace-canvas); }
 .console-onboarding-frame { background: var(--background); }
 .console-page-workspace { background: var(--workspace-canvas); }
 .console-sidebar-surface { background: #000000; color: var(--foreground); }
