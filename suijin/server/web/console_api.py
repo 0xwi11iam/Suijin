@@ -63,9 +63,12 @@ def _ws() -> Path:
 
 
 def _config_path() -> Path:
-    from suijin.server.platform.lib.workspace import WORKSPACE_DIR, base_dir
+    # THE config-file path opinion lives in config_loader (rule 4): SUIJIN_CONFIG
+    # overrides must steer writers too, or writes land in a file no reader opens
+    # (Beta retest5: every Settings PATCH silently dropped on the QA instance).
+    from suijin.modules.platform.lib.config_loader import CONFIG_PATH
 
-    return Path(WORKSPACE_DIR) / "config.json"
+    return Path(CONFIG_PATH)
 
 
 def _swarm_db() -> Path:
@@ -4047,7 +4050,7 @@ def _zai_configured() -> bool:
         return True
     # the runtime .env lives in the CONFIG dir (~/.suijin/config/.env —
     # what load_env() reads); the package-dir .env is the fallback
-    for candidate in (_ws() / "config" / ".env",
+    for candidate in (_env_write_path(),
                       Path(__file__).resolve().parents[3] / ".env",
                       Path(__file__).resolve().parents[2] / ".env"):
         with contextlib.suppress(Exception):
@@ -4203,6 +4206,14 @@ _SETTING_DEFS = [
 
 
 @router.post("/api/console/connections")
+def _env_write_path():
+    """The .env the key writers must touch: config_loader.ENV_PATH (SUIJIN_ENV-aware) —
+    the same file env_key() reads. Writers never build their own path (Beta retest5)."""
+    from suijin.modules.platform.lib.config_loader import ENV_PATH
+
+    return Path(ENV_PATH)
+
+
 def connections_post(body: dict = Body(default={})):
     """Connect/clear a provider key. Keys live in the workspace .env —
     never in config.json, never in the db, never echoed back."""
@@ -4223,7 +4234,7 @@ def connections_post(body: dict = Body(default={})):
                 env_name = spec.key_envs[0]
     if not env_name:
         return JSONResponse({"error": f"unknown provider '{provider}'"}, status_code=400)
-    env_path = _ws() / "config" / ".env"
+    env_path = _env_write_path()
     lines = []
     with contextlib.suppress(OSError):
         lines = env_path.read_text().splitlines()
@@ -5660,7 +5671,7 @@ def _env_key_value(env_name: str) -> bool:
 
         if _os.environ.get(env_name):
             return True
-        env_path = _ws() / "config" / ".env"
+        env_path = _env_write_path()
         for ln in env_path.read_text(errors="replace").splitlines():
             if ln.startswith(f"{env_name}=") and ln.split("=", 1)[1].strip():
                 return True
@@ -5854,7 +5865,7 @@ def _key_value_for(key: str, spec_key_env: str | None, override: dict | None = N
         candidates.append(str(override["auth"]["keyEnv"]))
     wanted = set(candidates)
     with contextlib.suppress(OSError):
-        env_path = _ws() / "config" / ".env"
+        env_path = _env_write_path()
         for ln in env_path.read_text(errors="replace").splitlines():
             if "=" in ln:
                 name, _, value = ln.partition("=")

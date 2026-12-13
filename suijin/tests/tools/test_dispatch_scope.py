@@ -127,7 +127,9 @@ def test_chat_title_is_sanitized():
 def test_worker_retries_transient_provider_errors(monkeypatch):
     from suijin.server.swarm import worker_loop
 
-    monkeypatch.setattr(worker_loop, "_PROVIDER_BACKOFF_S", (0.0, 0.0))
+    # the cadence waits are patched (the BANDS are pinned in test_provider_retry.py);
+    # this pins the DECISION: a transient error retries
+    monkeypatch.setattr(worker_loop.time, "sleep", lambda s: None)
     attempts = {"n": 0}
 
     def flaky(messages, cfg, on_delta=None):
@@ -143,7 +145,7 @@ def test_worker_retries_transient_provider_errors(monkeypatch):
 def test_worker_does_not_retry_permanent_errors(monkeypatch):
     from suijin.server.swarm import worker_loop
 
-    monkeypatch.setattr(worker_loop, "_PROVIDER_BACKOFF_S", (0.0, 0.0))
+    monkeypatch.setattr(worker_loop.time, "sleep", lambda s: None)
     attempts = {"n": 0}
 
     def bad(messages, cfg, on_delta=None):

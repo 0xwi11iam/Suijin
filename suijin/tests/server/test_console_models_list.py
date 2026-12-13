@@ -81,9 +81,13 @@ def test_the_default_model_provider_is_in_the_catalog():
 def test_connecting_deepseek_saves_its_key_to_the_workspace_env(tmp_path, monkeypatch):
     """The companion gap: connections_post resolved the env name from a six-provider map +
     the registry, and deepseek is in neither — the key save answered 400 unknown provider.
-    A synthetic key must land in THAT workspace's config/.env and the call must answer ok."""
+    A synthetic key must land in the SUIJIN_ENV file (config_loader.ENV_PATH — the same
+    file env_key reads) and the call must answer ok."""
+    import suijin.modules.platform.lib.config_loader as config_loader
+
     ws = tmp_path / ".suijin"
-    (ws / "config").mkdir(parents=True)
+    env_file = ws / "config" / ".env"
+    monkeypatch.setattr(config_loader, "ENV_PATH", env_file)
     monkeypatch.setattr(console_api, "_ws", lambda: ws)
     monkeypatch.setattr(console_api, "_runtime", lambda: {"providerId": "", "model": ""})
     monkeypatch.setattr(console_api, "_bus", lambda: None)
@@ -93,7 +97,7 @@ def test_connecting_deepseek_saves_its_key_to_the_workspace_env(tmp_path, monkey
     )
     assert isinstance(resp, dict), f"connections_post refused deepseek: {getattr(resp, 'body', resp)!r}"
     assert resp.get("message") == "deepseek connected." and "error" not in resp
-    env_text = (ws / "config" / ".env").read_text()
+    env_text = env_file.read_text()
     assert "DEEPSEEK_API_KEY=sk-test-synthetic-123" in env_text
 
 

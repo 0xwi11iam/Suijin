@@ -148,6 +148,8 @@ class TestCompatEngine:
         assert "FAKEPROV_API_KEY" in out
 
     def test_invalid_key_401(self, fake_server, monkeypatch):
+        # MESSAGE POLICY (operator 2026-12-13): the provider's own response text is the
+        # error, verbatim — the fake server's 401 body says {"error": {"message": "bad key"}}.
         import suijin.modules.providers.lib.registry as reg
         from suijin.modules.providers.lib import generate
 
@@ -155,8 +157,7 @@ class TestCompatEngine:
         spec = _spec_on_fake(f"http://127.0.0.1:{fake_server.server_port}/v1")
         monkeypatch.setitem(reg.PROVIDER_REGISTRY, "fakeprov", spec)
         out = generate([{"role": "user", "content": "hi"}], {"provider": "fakeprov"}, retries=1)
-        assert out.startswith("Error:")
-        assert "401" in out or "Invalid" in out
+        assert out == "Error: bad key"  # verbatim JSON error-message under the Error: marker
 
     def test_local_keyless_and_model_from_config(self, fake_server, monkeypatch):
         import suijin.modules.providers.lib.registry as reg

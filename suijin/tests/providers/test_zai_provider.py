@@ -188,9 +188,10 @@ class TestZaiGenerate:
         assert sess.calls[0]["json"]["model"] == "glm-5-turbo"
 
     def test_invalid_key(self, monkeypatch):
+        # MESSAGE POLICY (operator 2026-12-13): the provider's own response text, verbatim.
         monkeypatch.setattr(providers, "_HTTP", _FakeSession(_FakeResponse(401, text="unauthorized")))
         out = providers.generate([{"role": "user", "content": "hi"}], CFG, retries=1)
-        assert "Invalid Z.ai API Key" in out
+        assert out == "Error: unauthorized"  # verbatim body under the Error: protocol marker
 
     def test_missing_key(self, monkeypatch):
         monkeypatch.delenv("ZAI_API_KEY", raising=False)

@@ -34,7 +34,9 @@ import uuid
 from typing import Callable
 
 from suijin.server.providers.lib import (
-    is_retryable_transport_error as providers_transport_retryable,
+    CLASS_ATTEMPT_CAPS as providers_class_caps,
+    classify_provider_error as providers_classify,
+    operator_retry_cap as providers_retry_cap,
     operator_retry_delay as providers_retry_delay,
 )
 
@@ -430,7 +432,8 @@ def run_turn(
     empties = 0
     transport_retries = 0
     nudges = 0
-    for _ in range(max_steps):
+    rounds_left = max_steps
+    while rounds_left > 0:
         if cancelled():
             return {"state": "cancelled", "reply": "", "steps": steps, "note": "cancelled", "capped": False}
         if steps and pending is not None:
@@ -451,7 +454,9 @@ def run_turn(
         # (see providers generate): that is a missing answer, not one — and it already streamed.
         if problem is None and streamed and isinstance(response, str) and response.strip() == streamed:
             problem = "reasoning-only"
+        verdict = providers_classify(text=response) if isinstance(response, str) else None
         if problem == "reasoning-only" and nudges < 1:
+            rounds_left -= 1
             nudges += 1
             messages += [
                 {"role": "assistant", "content": response},
@@ -465,6 +470,7 @@ def run_turn(
         if problem == "reasoning-only":
             problem = "the model returned reasoning but no answer"
         if problem == "empty" and empties < CHAT_EMPTY_RETRIES:
+            rounds_left -= 1
             empties += 1
             messages += [
                 {"role": "assistant", "content": ""},
@@ -472,28 +478,39 @@ def run_turn(
             ]
             continue
         if problem:
-            # KEEP ASKING UNTIL IT WORKS (operator 2026-12-06): a transport-class failure
-            # (provider unreachable / rate-limited / timed out) retries on the operator's
-            # cadence — the attempt count journals into the error card each round. Hard
-            # config errors (invalid key, unknown model) still end the turn for a human.
-            if isinstance(response, str) and providers_transport_retryable(response):
-                transport_retries += 1
-                delay = providers_retry_delay(transport_retries)
-                record(
-                    "assistant.message",
-                    phase="error",
-                    content=f"attempt {transport_retries} failed — retrying in {delay:.0f}s ({str(response)[7:170]})",
-                )
-                for _ in range(max(1, int(delay / 0.5))):
-                    if cancelled():
-                        return {"state": "error", "reply": "", "steps": steps, "note": "cancelled", "capped": False}
-                    time.sleep(0.5)
-                continue
+            # THE BOUNDED CADENCE (operator 2026-12-13): rate-limit/overload/transport
+            # failures retry on the operator's bands — 5s×3, 10s×7, 30s from 11, stop at
+            # 100 — announcing every wait; UNKNOWN retries 3 attempts. Hard config errors
+            # (bad key, no credit, unknown model) never loop. A retry is NOT a tool round:
+            # it does not consume max_steps (the 100-attempt cap must stay reachable).
+            # The card below is the provider's string verbatim.
+            if verdict is not None and verdict.retryable:
+                cap = providers_class_caps.get(verdict.klass, providers_retry_cap)
+                if transport_retries + 1 < cap:  # the bound counts TOTAL attempts, first call included
+                    transport_retries += 1
+                    delay = providers_retry_delay(transport_retries)
+                    record(
+                        "assistant.message",
+                        phase="error",
+                        content=f"attempt {transport_retries} failed — retrying in {delay:.0f}s ({str(response)[7:170]})",
+                    )
+                    for _ in range(max(1, int(delay / 0.5))):
+                        if cancelled():
+                            return {"state": "error", "reply": "", "steps": steps, "note": "cancelled", "capped": False}
+                        time.sleep(0.5)
+                    continue
             note = (
                 f"the model returned an empty reply {CHAT_EMPTY_RETRIES + 1} times" if problem == "empty" else problem
             )
-            record("assistant.message", content=f"I couldn't answer that one: {note}. Send it again.", phase="error")
+            if isinstance(response, str) and response.strip().startswith("Error:"):
+                # THE OPERATOR READS THE RAW ERROR (2026-12-13): a provider failure's card is
+                # exactly the provider's string — no wrapper, no advice. The empty-reply case
+                # keeps its own honest message (there is no provider error to show).
+                record("assistant.message", content=response, phase="error")
+            else:
+                record("assistant.message", content=f"I couldn't answer that one: {note}. Send it again.", phase="error")
             return {"state": "error", "reply": "", "steps": steps, "note": note, "capped": False}
+        rounds_left -= 1
         empties = 0
         step = parse_step(response)
         steps += 1

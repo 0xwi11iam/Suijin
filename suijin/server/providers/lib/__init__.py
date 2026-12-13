@@ -1,6 +1,9 @@
 from __future__ import annotations
 
+import collections
 import contextlib
+import enum
+import json
 import os
 import threading
 import time
@@ -691,24 +694,174 @@ def _transient_transport(diag: str) -> bool:
     return any(k in d for k in ("dns", "getaddrinfo", "connection", "timeout", "tls", "transport failure"))
 
 
-def is_retryable_transport_error(text: str) -> bool:
-    """KEEP ASKING UNTIL IT WORKS (operator 2026-12-06): transport-class failures
-    (unreachable / rate-limited / timeouts / 5xx) retry on the operator cadence —
-    5s between the first three attempts, 10s after, until they work. Hard config
-    errors (invalid key, unknown model, no credits) do NOT loop — those need a human."""
-    text = str(text or "")
-    if not text.startswith("Error:"):
-        return False
-    low = text.lower()
-    hard = ("invalid", "api key", "401", "402", "403", "404", "not found", "unknown model", "model not found")
-    if any(k in low for k in hard):
-        return False
-    return any(k in low for k in ("unreachable", "rate-limited", "rate limit", "429", "timeout", "timed out", "500", "502", "503", "504", "connection", "dns"))
+# (is_retryable_transport_error retired 2026-12-13 — classify_provider_error is the
+# ONE opinion now; its last callers, chat_operator and worker_loop, moved in step 2.)
+
+
+#: the operator's stop count (2026-12-13) — the surfaces import this, never inline 100
+operator_retry_cap = 100
 
 
 def operator_retry_delay(attempt: int) -> float:
-    """The operator's cadence: 5 seconds between the first three attempts, 10 after."""
-    return 5.0 if attempt <= 3 else 10.0
+    """The operator's cadence (2026-12-13): 5s between attempts 1-3, 10s for 4-10,
+    30s from attempt 11 on. The stop count is operator_retry_cap."""
+    if attempt <= 3:
+        return 5.0
+    if attempt <= 10:
+        return 10.0
+    return 30.0
+
+
+# ── THE ONE ERROR TAXONOMY (rule 4; PROVIDER-ERROR-PLAN §1-§2) ──────────────
+# classify_provider_error is the single opinion on provider failures: it
+# CLASSIFIES, it never rewrites a provider response — the operator reads the
+# provider's own text verbatim (2026-12-13). The taxonomy replaces the three
+# overlapping string matchers this file and the surfaces used to carry.
+
+
+class ProviderErrorClass(str, enum.Enum):
+    MISSING_KEY = "missing_key"
+    BAD_KEY = "bad_key"
+    NO_CREDIT = "no_credit"
+    FORBIDDEN = "forbidden"
+    UNKNOWN_MODEL = "unknown_model"
+    RATE_LIMITED = "rate_limited"
+    OVERLOADED = "overloaded"
+    TRANSIENT = "transient"
+    UNKNOWN = "unknown"
+
+
+ProviderError = collections.namedtuple("ProviderError", "klass retryable")
+
+
+def _provider_response_text(status: int, provider: str, body: str) -> str:
+    """The operator-visible error for a failed HTTP response: the provider's OWN text,
+    verbatim (operator 2026-12-13 — no canonical rewrites for 401/402). A JSON body
+    contributes its error message field; a readable body travels whole; nothing
+    readable falls back to an honest HTTP line. The "Error: " prefix is the failover
+    PROTOCOL marker, not words of ours — the provider's text follows it untouched."""
+    text = str(body or "").strip()
+    if text.startswith("{"):
+        with contextlib.suppress(Exception):
+            data = json.loads(text)
+            for key in ("error", "message"):
+                value = data.get(key) if isinstance(data, dict) else None
+                if isinstance(value, str) and value.strip():
+                    text = value.strip()
+                    break
+                if isinstance(value, dict):
+                    inner = value.get("message")
+                    if isinstance(inner, str) and inner.strip():
+                        text = inner.strip()
+                        break
+    if text:
+        text = text[:500]
+        return text if text.startswith("Error:") else f"Error: {text}"
+    return f"Error: HTTP {status} — {provider}"
+
+_STOP_CLASSES = frozenset(
+    {
+        ProviderErrorClass.MISSING_KEY,
+        ProviderErrorClass.BAD_KEY,
+        ProviderErrorClass.NO_CREDIT,
+        ProviderErrorClass.FORBIDDEN,
+        ProviderErrorClass.UNKNOWN_MODEL,
+    }
+)
+
+_BAD_KEY_MARKERS = (
+    "401", "unauthorized", "authentication", "invalid_api_key", "apikey",
+    "api key", "invalid key", "key revoked", "key expired", "key disabled", "key was disabled",
+)
+_NO_CREDIT_MARKERS = ("402", "credit", "billing", "payment required", "insufficient")
+_FORBIDDEN_MARKERS = ("403", "forbidden", "permission denied")
+_UNKNOWN_MODEL_MARKERS = ("404", "not found", "unknown model", "model not found", "no such model")
+_RATE_MARKERS = ("429", "rate limit", "rate-limited", "too many requests", "1302", "quota")
+_OVERLOAD_MARKERS = ("503", "overloaded", "529")
+_TRANSIENT_MARKERS = (
+    "408", "500", "502", "504", "timeout", "timed out", "connection",
+    "dns", "getaddrinfo", "tls", "unreachable", "transport failure", "ssl",
+)
+_STATUS_CLASSES = {
+    401: ProviderErrorClass.BAD_KEY,
+    402: ProviderErrorClass.NO_CREDIT,
+    403: ProviderErrorClass.FORBIDDEN,
+    404: ProviderErrorClass.UNKNOWN_MODEL,
+    408: ProviderErrorClass.TRANSIENT,
+    429: ProviderErrorClass.RATE_LIMITED,
+    500: ProviderErrorClass.TRANSIENT,
+    502: ProviderErrorClass.TRANSIENT,
+    503: ProviderErrorClass.OVERLOADED,
+    504: ProviderErrorClass.TRANSIENT,
+}
+#: per-class attempt bounds for the surface loops: the retryable cadence classes
+#: ride operator_retry_cap (100); UNKNOWN stops after its own smaller bound.
+CLASS_ATTEMPT_CAPS = {ProviderErrorClass.UNKNOWN: 3}
+
+
+def _run_provider_attempts(one_attempt, retries: int, exhaustion) -> str:
+    """THE ONE retry loop for every provider branch (rule 4; PROVIDER-ERROR-PLAN §3).
+
+    ``one_attempt`` is the branch's SINGLE attempt, written out in its branch: it
+    returns ``(ok, text)`` — ok means content; not-ok means an "Error: …" string.
+    Stop classes (bad key, no credit, forbidden, unknown model) return the provider's
+    own text at once; retryable classes ride the operator cadence (operator_retry_delay)
+    until ``retries`` attempts are spent, then ``exhaustion`` returns — the branch's
+    own line (a string, or a zero-arg callable carrying branch-local detail).
+    Handwritten on purpose: this loop is the whole mechanism, and every branch's
+    attempt body stays visible in its branch."""
+    for attempt in range(retries):
+        ok, text = one_attempt()
+        if ok:
+            return text
+        verdict = classify_provider_error(text=text)
+        if verdict is not None and not verdict.retryable:
+            return text
+        if attempt < retries - 1:
+            time.sleep(operator_retry_delay(attempt))
+    return exhaustion() if callable(exhaustion) else exhaustion
+
+
+def classify_provider_error(text=None, *, status=None, exc=None):
+    """Classify one provider failure → ProviderError(klass, retryable), or None when
+    the text is not an error at all. Detection order: the HTTP status the transport
+    saw, then the marker strings (hard classes first), then UNKNOWN — retryable,
+    bounded (operator 2026-12-13). Never invents or edits the message."""
+    if status is not None:
+        klass = _STATUS_CLASSES.get(int(status))
+        if klass is not None:
+            return ProviderError(klass, klass not in _STOP_CLASSES)
+    if text is None and exc is None:
+        return None
+    if exc is not None:
+        body = str(exc)
+        # an exception carrying the provider's "Error: …" payload classifies on THAT
+        # text (the payload, not the Python exception name, is the provider's opinion)
+        low = body[body.index("Error:"):].lower() if "Error:" in body else f"{type(exc).__name__}: {body}".lower()
+    else:
+        stripped = str(text).strip()
+        if not stripped.startswith("Error:"):
+            return None
+        low = stripped.lower()
+    for markers, klass in (
+        (_BAD_KEY_MARKERS, ProviderErrorClass.BAD_KEY),
+        (_NO_CREDIT_MARKERS, ProviderErrorClass.NO_CREDIT),
+        (_FORBIDDEN_MARKERS, ProviderErrorClass.FORBIDDEN),
+        (_UNKNOWN_MODEL_MARKERS, ProviderErrorClass.UNKNOWN_MODEL),
+        (_RATE_MARKERS, ProviderErrorClass.RATE_LIMITED),
+        (_OVERLOAD_MARKERS, ProviderErrorClass.OVERLOADED),
+        (_TRANSIENT_MARKERS, ProviderErrorClass.TRANSIENT),
+    ):
+        if any(marker in low for marker in markers):
+            return ProviderError(klass, klass not in _STOP_CLASSES)
+    if exc is not None:
+        if "Error:" in body:
+            # the payload was provider text with no marker: UNKNOWN (bounded-3), the
+            # same verdict the string path gives it — never the transport default
+            return ProviderError(ProviderErrorClass.UNKNOWN, True)
+        # an exception with no provider payload and no marker is transport-shaped
+        return ProviderError(ProviderErrorClass.TRANSIENT, True)
+    return ProviderError(ProviderErrorClass.UNKNOWN, True)
 
 
 def _retry_sleep(attempt: int, last_diag: str) -> float:
@@ -719,24 +872,17 @@ def _retry_sleep(attempt: int, last_diag: str) -> float:
 
 
 def _classify_provider_error(label: str, err: str) -> tuple[str | None, bool]:
-    """(canonical_error_or_None, retryable) — the ONE opinion on provider
-    error classes (rule 4, 2026-12-07): paid-wall (402/credit/billing),
-    bad key (401/auth/invalid), transient (quota/429/rate/overloaded —
-    and unknown, which retries under the operator's keep-asking doctrine).
-    The four legacy provider blocks hand-rolled these maps and had
-    diverged (HF silently retried a dead key forever)."""
-    e = err.lower()
-    if "402" in e or "credit" in e or "billing" in e or "payment required" in e:
-        return "Error: 402", False
-    if (
-        "401" in e
-        or "authentication" in e
-        or "invalid_api_key" in e
-        or ("api_key" in e and "invalid" in e)
-        or ("api key" in e and "invalid" in e)
-    ):
-        return f"Error: Invalid {label} API Key", False
-    return None, True  # quota / 429 / rate / overload / unknown → keep asking
+    """(provider_text_or_None, retryable) — classification via THE classifier
+    (classify_provider_error); the operator-visible text is the provider's own
+    response verbatim (operator 2026-12-13: no canonical rewrites for 401/402).
+    Retryable → (None, True): the loop retries."""
+    e = str(err or "").strip()
+    verdict = classify_provider_error(text=e if e.startswith("Error:") else f"Error: {e}")
+    if verdict is None:
+        return None, True
+    if verdict.retryable or verdict.klass is ProviderErrorClass.UNKNOWN:
+        return None, verdict.retryable
+    return e, False
 
 
 # ----------------------------------------------------------------------
@@ -872,6 +1018,54 @@ def get_provider_key(provider) -> str:
     return env_key(env_name)
 
 
+#: MISSING_KEY wording per hand-written provider — the exact strings their branches
+#: said, so the pre-call gate changes timing, never wording. Providers not listed
+#: gate through their registry spec (or pass, when keyless).
+_MISSING_KEY_TEXTS = {
+    "zai": "Error: Z.ai API key not set. Use Settings to add your key, or export ZAI_API_KEY.",
+    "deepseek": "Error: DeepSeek API key not set. Use Settings to add your key, or export DEEPSEEK_API_KEY.",
+    "gemini": "Error: Gemini provider selected but no api_key set. Use Settings to add your key.",
+    "anthropic": "Error: Anthropic provider selected but no api_key set. Use Settings to add your key, or export ANTHROPIC_API_KEY.",
+    "huggingface": "Error: HuggingFace token not set. Use Settings to add your key, or export HF_TOKEN.",
+    "amd": "Error: AMD API key not set. Use Settings to add your key, or export AMD_API_KEY.",
+}
+
+
+def ensure_provider_ready(provider: str, config=None) -> str | None:
+    """MISSING_KEY before any HTTP (PROVIDER-ERROR-PLAN §4): the operator-facing
+    message instead of a provider error discovered mid-call. Returns the error string
+    when a needed key is absent, None when the call may proceed. Keyless/local
+    providers pass; registry providers gate through their spec (every key_env, then
+    the inline key, requires_key only) with their own wording."""
+    p = str(provider or "").lower()
+    if p in _MISSING_KEY_TEXTS:
+        return None if get_provider_key(p) else _MISSING_KEY_TEXTS[p]
+    try:
+        from suijin.server.providers.lib.registry import PROVIDER_REGISTRY as _REG
+
+        spec = _REG.get(p)
+    except Exception:
+        spec = None
+    if spec is not None:
+        api_key = ""
+        for env in spec.key_envs:
+            api_key = env_key(env)
+            if api_key:
+                break
+        if not api_key:
+            api_key = spec.inline_key
+        if spec.requires_key and not api_key:
+            _env = " or ".join(spec.key_envs)
+            return f"Error: {spec.label} API key not set. Add {_env} to .env (suijin env) or Settings."
+        return None
+    key_env = provider_key_env(p)
+    if not key_env:
+        return None  # keyless/local — nothing to check
+    return None if get_provider_key(p) else _MISSING_KEY_TEXTS.get(
+        p, f"Error: {p.upper()} API key not set. Use Settings to add your key, or export {key_env}."
+    )
+
+
 def set_provider_key(provider, value: str) -> tuple[bool, str]:
     """Write the key into the .env file and the live environment.
 
@@ -967,6 +1161,12 @@ def generate(
     temp = temperature if temperature is not None else config.get("temperature", 0.4)
     mtokens = max_tokens if max_tokens is not None else config.get("max_tokens_per_request", 8000)
 
+    # PRE-CALL GATE (PROVIDER-ERROR-PLAN §4): MISSING_KEY stops here, with the
+    # actionable message — never as a provider error discovered mid-call.
+    ready = ensure_provider_ready(provider, config)
+    if ready:
+        return ready
+
     # ---------- Gemini ----------
     if provider == "gemini":
         client = _init_gemini(config)
@@ -1000,7 +1200,8 @@ def generate(
                     types.Content(role="user", parts=[types.Part(text="[System]\n" + "\n".join(system_parts))])
                 )
 
-        for attempt in range(retries):
+        def _gemini_attempt():
+            """ONE Gemini attempt: (ok, content-or-error) per the failover protocol."""
             try:
                 response = client.models.generate_content(
                     model=model_name,
@@ -1023,20 +1224,22 @@ def generate(
                         record_missing_usage(messages, response.text, "gemini", model_name)
                 except Exception:
                     pass
-                return response.text
+                return True, response.text
             except Exception as e:
-                canonical, retryable = _classify_provider_error("Gemini", str(e))
-                if canonical:
-                    return canonical
-                logger.warning(f"Gemini attempt {attempt + 1} failed: {e}")
-                time.sleep(_retry_sleep(attempt, str(e)))
-        return "Error: Gemini API Timeout"
+                text, _retryable = _classify_provider_error("Gemini", str(e))
+                if text:
+                    return False, text
+                logger.warning(f"Gemini attempt failed: {e}")
+                return False, f"Error: Gemini request failed ({_diagnose_transport(e)})"
+
+        return _run_provider_attempts(_gemini_attempt, retries, "Error: Gemini API Timeout")
 
     # ---------- HuggingFace ----------
     if provider == "huggingface":
         token = os.environ.get("HF_TOKEN")
         hf_model = model_id or config.get("final_model_id")
-        for attempt in range(retries):
+        def _hf_attempt():
+            """ONE HuggingFace attempt: (ok, content-or-error) per the failover protocol."""
             try:
                 client = InferenceClient(model=hf_model, token=token)
                 response = client.chat_completion(
@@ -1058,14 +1261,15 @@ def generate(
                 msg = response.choices[0].message
                 reasoning = getattr(msg, "reasoning", None)
                 if reasoning:
-                    return f"\u4dc2\n{reasoning}\n\u4dc2\n" + (msg.content or "")
-                return msg.content or ""
+                    return True, f"\u4dc2\n{reasoning}\n\u4dc2\n" + (msg.content or "")
+                return True, msg.content or ""
             except Exception as e:
-                canonical, retryable = _classify_provider_error("HuggingFace", str(e))
-                if canonical:
-                    return canonical
-                time.sleep(_retry_sleep(attempt, str(e)))
-        return "Error: HF API Timeout"
+                text, _retryable = _classify_provider_error("HuggingFace", str(e))
+                if text:
+                    return False, text
+                return False, f"Error: HuggingFace request failed ({_diagnose_transport(e)})"
+
+        return _run_provider_attempts(_hf_attempt, retries, "Error: HF API Timeout")
 
     # ---------- Anthropic ----------
     if provider == "anthropic":
@@ -1112,7 +1316,8 @@ def generate(
         if system_param is not None:
             request_kwargs["system"] = system_param
 
-        for attempt in range(retries):
+        def _anthropic_attempt():
+            """ONE Anthropic attempt: (ok, content-or-error) per the failover protocol."""
             try:
                 response = client.messages.create(**request_kwargs)
                 try:
@@ -1134,14 +1339,15 @@ def generate(
                 for block in response.content:
                     if getattr(block, "type", None) == "text":
                         text_parts.append(block.text)
-                return "".join(text_parts)
+                return True, "".join(text_parts)
             except Exception as e:
-                canonical, retryable = _classify_provider_error("Anthropic", str(e))
-                if canonical:
-                    return canonical
-                logger.warning(f"Anthropic attempt {attempt + 1} failed: {e}")
-                time.sleep(_retry_sleep(attempt, str(e)))
-        return "Error: Anthropic API Timeout"
+                text, _retryable = _classify_provider_error("Anthropic", str(e))
+                if text:
+                    return False, text
+                logger.warning(f"Anthropic attempt failed: {e}")
+                return False, f"Error: Anthropic request failed ({_diagnose_transport(e)})"
+
+        return _run_provider_attempts(_anthropic_attempt, retries, "Error: Anthropic API Timeout")
 
     # ---------- AMD ----------
     if provider == "amd":
@@ -1159,8 +1365,9 @@ def generate(
             "temperature": temp,
         }
         _apply_effort(payload, amd_model, config, mtokens, provider="amd")
-        last_diag = ""  # failure text for the retry curve — `e` is unbound once its except block ends
-        for attempt in range(retries):
+
+        def _amd_attempt():
+            """ONE AMD attempt: (ok, content-or-error) per the failover protocol."""
             try:
                 resp = _HTTP.post(
                     f"{endpoint}/chat/completions",
@@ -1168,35 +1375,32 @@ def generate(
                     json=payload,
                     timeout=_TIMEOUT,
                 )
-                if resp.status_code == 200:
-                    data = resp.json()
-                    content = data["choices"][0]["message"]["content"]
-                    try:
-                        u = data.get("usage") or {}
-                        if u.get("prompt_tokens") is None:
-                            # gateway omitted usage — estimate, never zero-count
-                            record_missing_usage(messages, content, "amd", amd_model)
-                        else:
-                            _record_usage("amd", amd_model, u.get("prompt_tokens", 0), u.get("completion_tokens", 0))
-                    except Exception:
-                        pass
-                    return content
-                elif resp.status_code == 402:
-                    return "Error: 402"
-                else:
-                    last_diag = f"HTTP {resp.status_code}"
-                    logger.warning(f"AMD error {resp.status_code}: {resp.text[:200]}")
             except Exception as e:
-                last_diag = str(e)
                 logger.warning(f"AMD request failed: {e}")
-            time.sleep(_retry_sleep(attempt, last_diag))
-        return "Error: AMD API Timeout"
+                return False, f"Error: AMD request failed ({_diagnose_transport(e)})"
+            if resp.status_code == 200:
+                data = resp.json()
+                content = data["choices"][0]["message"]["content"]
+                try:
+                    u = data.get("usage") or {}
+                    if u.get("prompt_tokens") is None:
+                        # gateway omitted usage — estimate, never zero-count
+                        record_missing_usage(messages, content, "amd", amd_model)
+                    else:
+                        _record_usage("amd", amd_model, u.get("prompt_tokens", 0), u.get("completion_tokens", 0))
+                except Exception:
+                    pass
+                return True, content
+            if resp.status_code == 402:
+                return False, _provider_response_text(402, "AMD", resp.text)
+            logger.warning(f"AMD error {resp.status_code}: {resp.text[:200]}")
+            return False, f"Error: AMD HTTP {resp.status_code}"
+
+        return _run_provider_attempts(_amd_attempt, retries, "Error: AMD API Timeout")
 
     # ---------- DeepSeek ----------
     if provider == "deepseek":
         api_key = os.environ.get("DEEPSEEK_API_KEY", "")
-        if not api_key:
-            return "Error: DeepSeek API key not set. Use Settings to add your key, or export DEEPSEEK_API_KEY."
         # DeepSeek API only accepts deepseek-v4-pro, deepseek-v4-flash.
         raw_model = model_id or config.get("deepseek_model", "deepseek-v4-flash")
         if not raw_model.lower().startswith("deepseek"):
@@ -1217,58 +1421,68 @@ def generate(
         _diag_llm_start("deepseek", ds_model, len(messages))
         _ds_t0 = time.monotonic()
         last_diag = "transport failure"
-        for attempt in range(retries):
+
+        def _deepseek_attempt():
+            """ONE DeepSeek attempt: (ok, content-or-error) per the failover protocol.
+            MISSING_KEY is the generate()-level gate's job; 401/402 surface the
+            provider's own body text verbatim (2026-12-13); everything else retries."""
+            nonlocal last_diag
             try:
                 status, content, reasoning, usage, body = _stream_chat(ds_url, headers, payload, on_delta=on_delta)
-                if status == 0:
-                    # stream died in transit — ONE non-stream fallback on the
-                    # shared session, then the normal backoff path if that fails
-                    code, data, _b = _post_chat(ds_url, headers, payload)
-                    if code == 200 and data:
-                        msg = data["choices"][0]["message"]
-                        content = msg.get("content") or msg.get("reasoning_content", "") or "(empty response)"
-                        u = data.get("usage") or {}
-                        try:
-                            if u.get("prompt_tokens") is None:
-                                record_missing_usage(messages, content, "deepseek", ds_model)
-                            else:
-                                _record_usage(
-                                    "deepseek", ds_model, u.get("prompt_tokens", 0), u.get("completion_tokens", 0)
-                                )
-                        except Exception:
-                            pass
-                        return content
-                if status == 200:
-                    text = content or reasoning or "(empty response)"
-                    _stash_reasoning(reasoning)
+            except Exception as e:
+                last_diag = _diagnose_transport(e)
+                logger.warning(f"DeepSeek attempt failed — {last_diag}")
+                return False, "Error: DeepSeek transport failure"
+            if status == 0:
+                # stream died in transit — ONE non-stream fallback on the
+                # shared session, then the normal backoff path if that fails
+                code, data, _b = _post_chat(ds_url, headers, payload)
+                if code == 200 and data:
+                    msg = data["choices"][0]["message"]
+                    content = msg.get("content") or msg.get("reasoning_content", "") or "(empty response)"
+                    u = data.get("usage") or {}
                     try:
-                        if usage is None or usage.get("prompt_tokens") is None:
-                            record_missing_usage(messages, text, "deepseek", ds_model)
+                        if u.get("prompt_tokens") is None:
+                            record_missing_usage(messages, content, "deepseek", ds_model)
                         else:
                             _record_usage(
-                                "deepseek", ds_model, usage.get("prompt_tokens", 0), usage.get("completion_tokens", 0)
+                                "deepseek", ds_model, u.get("prompt_tokens", 0), u.get("completion_tokens", 0)
                             )
                     except Exception:
                         pass
-                    return text
-                elif status == 401:
-                    _diag_llm_done("deepseek", ds_model, False, time.monotonic() - _ds_t0)
-                    return "Error: Invalid DeepSeek API Key"
-                elif status == 402:
-                    _diag_llm_done("deepseek", ds_model, False, time.monotonic() - _ds_t0)
-                    return "Error: 402"
-                elif status == 429:
-                    logger.warning("DeepSeek rate-limited")
-                elif status != 0:
-                    logger.warning(f"DeepSeek error {status}: {body[:200]}")
-                last_diag = body[:120] or "stream failed without detail"
-            except Exception as e:
-                last_diag = _diagnose_transport(e)
-            logger.warning(f"DeepSeek attempt {attempt + 1} failed — {last_diag}")
-            if attempt < retries - 1:
-                time.sleep(2 * (2**attempt))  # 2s, 4s, 8s backoff
-        _diag_llm_done("deepseek", ds_model, False, time.monotonic() - _ds_t0)
-        return f"Error: DeepSeek API unreachable after {retries} attempt(s) — {last_diag}"
+                    return True, content
+            if status == 200:
+                text = content or reasoning or "(empty response)"
+                _stash_reasoning(reasoning)
+                try:
+                    if usage is None or usage.get("prompt_tokens") is None:
+                        record_missing_usage(messages, text, "deepseek", ds_model)
+                    else:
+                        _record_usage(
+                            "deepseek", ds_model, usage.get("prompt_tokens", 0), usage.get("completion_tokens", 0)
+                        )
+                except Exception:
+                    pass
+                return True, text
+            if status == 401:
+                _diag_llm_done("deepseek", ds_model, False, time.monotonic() - _ds_t0)
+                return False, _provider_response_text(401, "DeepSeek", body)
+            if status == 402:
+                _diag_llm_done("deepseek", ds_model, False, time.monotonic() - _ds_t0)
+                return False, _provider_response_text(402, "DeepSeek", body)
+            if status == 429:
+                logger.warning("DeepSeek rate-limited")
+            elif status != 0:
+                logger.warning(f"DeepSeek error {status}: {body[:200]}")
+            last_diag = body[:120] or "stream failed without detail"
+            logger.warning(f"DeepSeek attempt failed — {last_diag}")
+            return False, "Error: DeepSeek stream failed"
+
+        def _deepseek_exhaustion():
+            _diag_llm_done("deepseek", ds_model, False, time.monotonic() - _ds_t0)
+            return f"Error: DeepSeek API unreachable after {retries} attempt(s) — {last_diag}"
+
+        return _run_provider_attempts(_deepseek_attempt, retries, _deepseek_exhaustion)
 
     # ---------- Z.ai (GLM) ----------
     if provider == "zai":
@@ -1303,76 +1517,84 @@ def generate(
         _diag_llm_start("zai", zai_model, len(messages))
         _zai_t0 = time.monotonic()
         last_diag = "transport failure"
-        for attempt in range(retries):
+
+        def _zai_attempt():
+            """ONE Z.ai attempt: (ok, content-or-error) per the failover protocol.
+            MISSING_KEY is the generate()-level gate's job; 401/402 surface the
+            provider's own body text verbatim (2026-12-13); 403 is the endpoint-
+            mismatch diagnosis (Suijin's own knowledge of the two Z.ai plans)."""
+            nonlocal last_diag
             try:
                 status, content, reasoning, usage, body = _stream_chat(zai_url, headers, payload, on_delta=on_delta)
-                if status == 0:
-                    # stream died in transit — ONE non-stream fallback on the
-                    # shared session, then the normal backoff path if that fails
-                    code, data, _b = _post_chat(zai_url, headers, payload)
-                    if code == 200 and data:
-                        msg = data["choices"][0]["message"]
-                        content = msg.get("content") or msg.get("reasoning_content", "") or "(empty response)"
-                        u = data.get("usage") or {}
-                        try:
-                            if u.get("prompt_tokens") is None:
-                                record_missing_usage(messages, content, "zai", zai_model)
-                            else:
-                                _record_usage(
-                                    "zai", zai_model, u.get("prompt_tokens", 0), u.get("completion_tokens", 0)
-                                )
-                        except Exception:
-                            pass
-                        return content
-                if status == 200:
-                    text = content or reasoning or "(empty response)"
-                    _diag_llm_done("zai", zai_model, True, time.monotonic() - _zai_t0)
-                    _stash_reasoning(reasoning)
+            except Exception as e:
+                last_diag = _diagnose_transport(e)
+                logger.warning(f"Z.ai attempt failed — {last_diag}")
+                return False, "Error: Z.ai transport failure"
+            if status == 0:
+                # stream died in transit — ONE non-stream fallback on the
+                # shared session, then the normal backoff path if that fails
+                code, data, _b = _post_chat(zai_url, headers, payload)
+                if code == 200 and data:
+                    msg = data["choices"][0]["message"]
+                    content = msg.get("content") or msg.get("reasoning_content", "") or "(empty response)"
+                    u = data.get("usage") or {}
                     try:
-                        if usage is None or usage.get("prompt_tokens") is None:
-                            # gateway omitted usage — estimate, never zero-count
-                            record_missing_usage(messages, text, "zai", zai_model)
+                        if u.get("prompt_tokens") is None:
+                            record_missing_usage(messages, content, "zai", zai_model)
                         else:
                             _record_usage(
-                                "zai", zai_model, usage.get("prompt_tokens", 0), usage.get("completion_tokens", 0)
+                                "zai", zai_model, u.get("prompt_tokens", 0), u.get("completion_tokens", 0)
                             )
                     except Exception:
                         pass
-                    return text
-                elif status == 401:
-                    _diag_llm_done("zai", zai_model, False, time.monotonic() - _zai_t0)
-                    return "Error: Invalid Z.ai API Key"
-                elif status == 402:
-                    _diag_llm_done("zai", zai_model, False, time.monotonic() - _zai_t0)
-                    return (
-                        "Error: 402 (Z.ai plan quota exhausted or out of credits — "
-                        "coding-plan quotas reset every ~5h; pay-as-you-go needs a top-up)"
-                    )
-                elif status == 403:
-                    # Classic cause: Coding Plan key hitting the pay-as-you-go
-                    # endpoint (or vice versa). Point at the fix instead of
-                    # retrying blindly — 403s don't heal with retries.
-                    _diag_llm_done("zai", zai_model, False, time.monotonic() - _zai_t0)
-                    return (
-                        "Error: Z.ai 403 — this key can't use the selected endpoint. "
-                        f'Coding Plan: set zai_endpoint="coding" ({ZAI_CODING_BASE_URL}). '
-                        f'Pay-as-you-go: set zai_endpoint="paas" ({ZAI_PAAS_BASE_URL}). '
-                        "Adjust in Settings, or check your plan at z.ai/manage-apikey."
-                    )
-                elif status == 429:
-                    logger.warning(
-                        "Z.ai rate-limited (plan credits may be exhausted — 5h/weekly quotas reset automatically)"
-                    )
-                elif status != 0:
-                    logger.warning(f"Z.ai error {status}: {body[:200]}")
-                last_diag = body[:120] or "stream failed without detail"
-            except Exception as e:
-                last_diag = _diagnose_transport(e)
-            logger.warning(f"Z.ai attempt {attempt + 1} failed — {last_diag}")
-            if attempt < retries - 1:
-                time.sleep(_retry_sleep(attempt, last_diag))  # transport blips get the steep curve
-        _diag_llm_done("zai", zai_model, False, time.monotonic() - _zai_t0)
-        return f"Error: Z.ai API unreachable after {retries} attempt(s) — {last_diag}"
+                    return True, content
+            if status == 200:
+                text = content or reasoning or "(empty response)"
+                _diag_llm_done("zai", zai_model, True, time.monotonic() - _zai_t0)
+                _stash_reasoning(reasoning)
+                try:
+                    if usage is None or usage.get("prompt_tokens") is None:
+                        # gateway omitted usage — estimate, never zero-count
+                        record_missing_usage(messages, text, "zai", zai_model)
+                    else:
+                        _record_usage(
+                            "zai", zai_model, usage.get("prompt_tokens", 0), usage.get("completion_tokens", 0)
+                        )
+                except Exception:
+                    pass
+                return True, text
+            if status == 401:
+                _diag_llm_done("zai", zai_model, False, time.monotonic() - _zai_t0)
+                return False, _provider_response_text(401, "Z.ai", body)
+            if status == 402:
+                _diag_llm_done("zai", zai_model, False, time.monotonic() - _zai_t0)
+                return False, _provider_response_text(402, "Z.ai", body)
+            if status == 403:
+                # Classic cause: Coding Plan key hitting the pay-as-you-go
+                # endpoint (or vice versa). Point at the fix instead of
+                # retrying blindly — 403s don't heal with retries.
+                _diag_llm_done("zai", zai_model, False, time.monotonic() - _zai_t0)
+                return False, (
+                    "Error: Z.ai 403 — this key can't use the selected endpoint. "
+                    f'Coding Plan: set zai_endpoint="coding" ({ZAI_CODING_BASE_URL}). '
+                    f'Pay-as-you-go: set zai_endpoint="paas" ({ZAI_PAAS_BASE_URL}). '
+                    "Adjust in Settings, or check your plan at z.ai/manage-apikey."
+                )
+            if status == 429:
+                logger.warning(
+                    "Z.ai rate-limited (plan credits may be exhausted — 5h/weekly quotas reset automatically)"
+                )
+            elif status != 0:
+                logger.warning(f"Z.ai error {status}: {body[:200]}")
+            last_diag = body[:120] or "stream failed without detail"
+            logger.warning(f"Z.ai attempt failed — {last_diag}")
+            return False, "Error: Z.ai stream failed"
+
+        def _zai_exhaustion():
+            _diag_llm_done("zai", zai_model, False, time.monotonic() - _zai_t0)
+            return f"Error: Z.ai API unreachable after {retries} attempt(s) — {last_diag}"
+
+        return _run_provider_attempts(_zai_attempt, retries, _zai_exhaustion)
 
     # ---------- Registry providers (OpenAI-compatible table rows) ----------
     from suijin.modules.providers.lib.registry import PROVIDER_REGISTRY, ProviderSpec, resolve_custom_provider
@@ -1585,10 +1807,10 @@ def _compat_call(spec, messages, config, *, temperature, max_tokens, retries, on
                 return text
             if status == 401:
                 _diag_llm_done(spec.key, model, False, time.monotonic() - _t0)
-                return f"Error: Invalid {spec.label} API Key"
+                return _provider_response_text(401, spec.label, body)
             if status == 402:
                 _diag_llm_done(spec.key, model, False, time.monotonic() - _t0)
-                return f"Error: 402 ({spec.label} rejected the call — insufficient credits/quota)"
+                return _provider_response_text(402, spec.label, body)
             if status == 403:
                 _diag_llm_done(spec.key, model, False, time.monotonic() - _t0)
                 return (

@@ -24,13 +24,23 @@ import time
 # dispatch — the tool table's lambdas receive only `args`, no agent context)
 _MESH_CONTEXT: contextvars.ContextVar = contextvars.ContextVar("mesh_context", default=None)
 
-from suijin.server.providers.lib import (
-    is_retryable_transport_error as _transport_retryable,
-    operator_retry_delay as _operator_retry_delay,
-)
 from suijin.server.agent.lib.compact import (
     compact as _compact_messages,
+)
+from suijin.server.agent.lib.compact import (
     resolve_trigger as _compaction_trigger,
+)
+from suijin.server.providers.lib import (
+    CLASS_ATTEMPT_CAPS as _class_attempt_caps,
+)
+from suijin.server.providers.lib import (
+    classify_provider_error as _classify_provider_error,
+)
+from suijin.server.providers.lib import (
+    operator_retry_cap as _retry_cap,
+)
+from suijin.server.providers.lib import (
+    operator_retry_delay as _operator_retry_delay,
 )
 
 SYSTEM_TEMPLATE = (
@@ -424,51 +434,33 @@ def _stopped_by_operator(identity: str) -> bool:
 # returned `blocked` after ONE failure, so a briefly overloaded provider
 # killed an intent that would have succeeded on the next attempt
 # (audit 2026-12-02: divergent failure policy between the two loops).
-_PROVIDER_ATTEMPTS = 3
-_PROVIDER_BACKOFF_S = (2.0, 5.0)
-_TRANSIENT_MARKERS = (
-    "timeout",
-    "timed out",
-    "temporarily",
-    "overloaded",
-    "rate limit",
-    "429",
-    "500",
-    "502",
-    "503",
-    "504",
-    "connection reset",
-    "connection aborted",
-    "remote end closed",
-)
-
-
-def _is_transient_provider_error(exc: BaseException) -> bool:
-    text = f"{type(exc).__name__}: {exc}".lower()
-    return any(m in text for m in _TRANSIENT_MARKERS)
+# (_is_transient_provider_error and its markers retired 2026-12-13 — the retry
+# decision is classify_provider_error's now; PROVIDER-ERROR-PLAN step 6.)
 
 
 def _generate_with_retry(generate_fn, messages, cfg, tap, max_attempts: int | None = None):
-    """Call the provider, retrying UNTIL IT WORKS (operator 2026-12-06: "keep asking until
-    it works again") — 5 seconds between the first three attempts, 10 seconds after, the
-    attempt number carried on the error so the operator's card can count it.
-    ``max_attempts`` bounds the wait for callers that must not stall (the hunt's naming
-    call falls back to the typed-target name instead of holding the spawn forever)."""
-    last: BaseException | None = None
+    """Call the provider, retrying on the operator's BOUNDED cadence (2026-12-13:
+    5s between the first three attempts, 10s for 4-10, 30s from 11, stop at 100 —
+    UNKNOWN stops after 3). ``max_attempts`` bounds it tighter for callers that must
+    not stall (the hunt's naming call falls back to the typed-target name instead of
+    holding the spawn forever)."""
     attempt = 0
     while True:
         try:
             return generate_fn(messages, cfg, on_delta=tap)
         except Exception as e:  # noqa: BLE001 — classified below
-            last = e
             attempt += 1
-            if not _is_transient_provider_error(e) or (max_attempts is not None and attempt >= max_attempts):
+            verdict = _classify_provider_error(exc=e)
+            cap = min(
+                _class_attempt_caps.get(verdict.klass, _retry_cap),
+                max_attempts if max_attempts is not None else _retry_cap,
+            )
+            if not verdict.retryable or attempt >= cap:
                 raise
-            time.sleep(5.0 if attempt <= 3 else 10.0)
+            time.sleep(_operator_retry_delay(attempt))
         finally:
             if tap is not None:
                 tap.flush()
-    raise last if last else RuntimeError("provider call failed without an exception")
 
 
 def execute_intent(
@@ -741,12 +733,17 @@ def _work_intent(
             return {"state": "blocked", "facts": facts, "note": _failure_note(f"provider error: {e}", route, doubt)}
 
         if not isinstance(response, str) or response.startswith("Error:"):
-            # KEEP ASKING UNTIL IT WORKS (operator 2026-12-06): transport-class failures
-            # retry on the operator cadence (5s × 3, then 10s) instead of burning a pass —
-            # three rate-limited passes used to BLOCK the whole engagement. The attempt
-            # count goes to stdout so the run log shows it counting.
+            # THE BOUNDED CADENCE (operator 2026-12-13): rate-limit/overload/transport
+            # strings retry on the operator's bands — 5s×3, 10s×7, 30s from 11, stop at
+            # 100; UNKNOWN stops after 3 — instead of burning a pass or looping forever.
+            # The attempt count goes to stdout so the run log shows it counting.
             retry_attempt = 0
-            while isinstance(response, str) and _transport_retryable(response):
+            while isinstance(response, str) and response.startswith("Error:"):
+                verdict = _classify_provider_error(text=response)
+                if verdict is None or not verdict.retryable or retry_attempt >= min(
+                    _class_attempt_caps.get(verdict.klass, _retry_cap), _retry_cap
+                ):
+                    break
                 retry_attempt += 1
                 delay = _operator_retry_delay(retry_attempt)
                 print(f"[{route or 'worker'}] attempt {retry_attempt} failed — retrying in {delay:.0f}s ({str(response)[:120]})")

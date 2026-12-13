@@ -282,6 +282,28 @@ def test_a_provider_error_is_reported_not_shown_as_an_answer():
     assert events[0]["phase"] == "error" and "Key" in events[0]["content"]
 
 
+def test_a_provider_error_card_is_the_providers_string_verbatim():
+    """Operator 2026-12-13: the error card is EXACTLY the provider's error string — no
+    "I couldn't answer that one", no "the model returned an error (...)" wrapper, and no
+    "Send it again." The verbose provider error is what the operator reads."""
+    raw = "Error: DeepSeek API key not set. Use Settings to add your key, or export DEEPSEEK_API_KEY."
+    events, _, _, _, run = _harness([raw])
+    result = run()
+    assert result["state"] == "error"
+    cards = [e for e in events if e["kind"] == "assistant.message" and e["phase"] == "error"]
+    assert cards, "the turn must journal an error card"
+    assert cards[-1]["content"] == raw, f"the card must be the provider string verbatim, got: {cards[-1]['content']!r}"
+
+
+def test_the_empty_reply_card_keeps_its_own_honest_message():
+    """An exhausted-empty turn has NO provider error to show — its own honest message stays."""
+    events, _, _, _, run = _harness(["", "", ""])
+    result = run()
+    assert result["state"] == "error"
+    assert events[-1]["phase"] == "error"
+    assert "I couldn't answer that one" in events[-1]["content"] and "empty reply" in events[-1]["content"]
+
+
 def test_a_transport_error_retries_with_counted_attempts_then_answers():
     # Operator 2026-12-06: transport-class failures retry on the operator cadence —
     # 5s × 3 then 10s, forever — with every attempt journaled for the error card, and
@@ -389,3 +411,56 @@ def test_operator_tool_schemas_are_complete():
             assert arg_spec["type"] and arg_spec["description"], (name, arg)
     assert set(chat.OPERATOR_TOOLS) == {"start_engagement", "suijin_doctor"}
     assert chat.OPERATOR_TOOLS["suijin_doctor"]["args"] == {}
+
+
+def test_an_unmatched_error_retries_three_attempts_then_shows_the_raw_card(monkeypatch):
+    """Operator 2026-12-13: UNKNOWN retries 3 attempts on the cadence, then the raw
+    error is the card. The old matcher stopped at once on anything unmatched."""
+    import time as _time
+
+    import suijin.server.web.chat_operator as co
+
+    seen_sleeps: list[float] = []
+    raw = "Error: total nonsense from nowhere"
+    events, _, _, _, run = _harness([raw] * 4)  # 3 attempts + one spare; the script never recovers
+    real_time = co.time
+    co.time = type("T", (), {"sleep": staticmethod(lambda s: seen_sleeps.append(s)), "strftime": _time.strftime, "time": _time.time, "gmtime": _time.gmtime})
+    try:
+        result = run()
+    finally:
+        co.time = real_time
+    assert result["state"] == "error"
+    cards = [e for e in events if e["kind"] == "assistant.message" and e["phase"] == "error"]
+    assert cards[-1]["content"] == raw
+    retries = [e for e in events if "retrying in" in str(e.get("content") or "")]
+    assert len(retries) == 2, [e.get("content") for e in retries]
+    assert sum(seen_sleeps) == 10.0 and len(seen_sleeps) == 20  # two 5s waits in 0.5s chunks
+
+
+def test_the_chat_cap_stops_at_100_attempts(monkeypatch):
+    """The bounded cadence replaces keep-asking-forever (operator 2026-12-13): attempt
+    100 is the last, then the raw error is the card — and the announced delays travel
+    the bands (5s×3, 10s×7, 30s from attempt 11)."""
+    import time as _time
+
+    import suijin.server.web.chat_operator as co
+
+    seen_delays: list[float] = []
+    raw = "Error: Numes unreachable — rate-limited (429)"
+    events, _, _, _, run = _harness([raw] * 102)  # 101 attempts max; the script never recovers
+    real_time = co.time
+    co.time = type("T", (), {"sleep": staticmethod(lambda s: seen_delays.append(s)), "strftime": _time.strftime, "time": _time.time, "gmtime": _time.gmtime})
+    try:
+        result = run()
+    finally:
+        co.time = real_time
+    assert result["state"] == "error"
+    cards = [e for e in events if e["kind"] == "assistant.message" and e["phase"] == "error"]
+    assert cards[-1]["content"] == raw
+    retries = [e for e in events if "retrying in" in str(e.get("content") or "")]
+    assert len(retries) == 99
+    announced = [str(e.get("content")) for e in retries]
+    assert "retrying in 5s" in announced[0] and "retrying in 5s" in announced[2]
+    assert "retrying in 10s" in announced[3] and "retrying in 10s" in announced[9]
+    assert "retrying in 30s" in announced[10] and "retrying in 30s" in announced[-1]
+    assert sum(seen_delays) == 5.0 * 3 + 10.0 * 7 + 30.0 * 89

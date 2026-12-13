@@ -128,22 +128,25 @@ class TestGenerateDeepSeek:
         assert called == []
 
     def test_401_invalid_key(self, monkeypatch):
+        # MESSAGE POLICY (operator 2026-12-13): the provider's own response text is the
+        # error, verbatim — no "Invalid DeepSeek API Key" canonical rewrite.
         import suijin.modules.providers.lib as p
         from suijin.modules.providers.lib import generate
 
         monkeypatch.setenv("DEEPSEEK_API_KEY", "bad-key")
         monkeypatch.setattr(p, "_stream_chat", lambda *a, **k: (401, "", "", None, "unauthorized"))
         result = generate([{"role": "user", "content": "hi"}], {"provider": "deepseek"}, retries=1)
-        assert "Invalid DeepSeek API Key" in result
+        assert result == "Error: unauthorized"  # verbatim body under the Error: protocol marker
 
     def test_402_payment_required(self, monkeypatch):
+        # MESSAGE POLICY (operator 2026-12-13): the provider's own response text, verbatim.
         import suijin.modules.providers.lib as p
         from suijin.modules.providers.lib import generate
 
         monkeypatch.setenv("DEEPSEEK_API_KEY", "k")
         monkeypatch.setattr(p, "_stream_chat", lambda *a, **k: (402, "", "", None, "billing"))
         result = generate([{"role": "user", "content": "hi"}], {"provider": "deepseek"}, retries=1)
-        assert "402" in result
+        assert result == "Error: billing"  # verbatim body under the Error: protocol marker
 
     def test_stream_transport_failure_uses_nonstream_fallback(self, monkeypatch):
         import suijin.modules.providers.lib as p
