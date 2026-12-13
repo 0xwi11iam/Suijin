@@ -107,6 +107,17 @@ def _split_provider_model(value: str) -> tuple[str, str]:
             return head, rest
     except Exception:  # noqa: BLE001
         pass
+    # CATALOG HEADS TOO (open item 8, 2026-12-13): deepseek/anthropic/google are
+    # hand-written (registry-less) catalog providers; a model_1 value like
+    # "deepseek:deepseek-v4-flash" must split, or it routes to the ACTIVE provider.
+    # provider_key_env is the provider layer's one "is this a real provider" opinion.
+    try:
+        from suijin.server.providers.lib import provider_key_env
+
+        if provider_key_env(head):
+            return head, rest
+    except Exception:  # noqa: BLE001
+        pass
     return "", value
 
 

@@ -442,6 +442,36 @@ def test_any_other_tool_goes_through_the_dispatch_door(isolated_console, monkeyp
     assert calls == [("mesh_status", {"a": 1}, {})]
 
 
+def test_a_finished_chat_job_journals_its_result_and_stores_it(isolated_console, monkeypatch):
+    """THE JOB PATH (operator 2026-12-09): a job-gated tool answers "job <id>" at once and its
+    result reaches the model ONLY through the journaled tool.result plus the _CHAT_JOBS store —
+    a finished job that lands in neither is a result the chat silently loses (field 2026-12-12:
+    CHAT_RECORD_CAP was never imported, the suppress hid the NameError, and both writes died)."""
+    from suijin.modules.tools.lib import dispatch
+
+    monkeypatch.setattr(dispatch, "route_tool", lambda name, args, config=None: "job tool output")
+    monkeypatch.setattr(console_api, "_CHAT_JOBS", {})
+    slug = _chat("job chat")
+    reply = console_api._chat_tool(slug, "nmap_scan", {"target": "example.com"})
+    assert reply.startswith("Tool has become a job")
+    deadline = time.time() + 2
+    while time.time() < deadline and not console_api._CHAT_JOBS:
+        time.sleep(0.01)
+    records = [
+        json.loads(line)
+        for line in (console_api._eng_dir(slug) / "events.jsonl").read_text().splitlines()
+        if line.strip()
+    ]
+    kinds = [record["kind"] for record in records]
+    assert "tool.result" in kinds, f"the finished job never journaled its result — kinds: {kinds}"
+    result_record = next(record for record in records if record["kind"] == "tool.result")
+    assert result_record["name"] == "nmap_scan" and result_record["output"] == "job tool output"
+    stored = [job for job in console_api._CHAT_JOBS.values() if job["name"] == "nmap_scan"]
+    assert stored and stored[0]["state"] == "done" and stored[0]["text"] == "job tool output", (
+        "the finished job never reached the _CHAT_JOBS store the jobs command reads"
+    )
+
+
 # ── the prompt's facts ──────────────────────────────────────────────────────────────────────
 
 

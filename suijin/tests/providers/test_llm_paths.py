@@ -233,6 +233,33 @@ class TestGenerateDeepSeek:
         ]
 
 
+class TestGenerateAmd:
+    def test_http_error_retries_then_times_out(self, monkeypatch):
+        """Field 2026-12-12: the AMD loop read `e` OUTSIDE its except block — Python unbinds
+        the except target when the block ends, so every failed attempt raised NameError
+        instead of sleeping and retrying; "Error: AMD API Timeout" was unreachable. An
+        HTTP-class failure (500, no exception at all) hits the same line."""
+        import suijin.modules.providers.lib as p
+        from suijin.modules.providers.lib import generate
+
+        monkeypatch.setenv("AMD_API_KEY", "test-key")
+        monkeypatch.setattr(p.time, "sleep", lambda s: None)
+        attempts = []
+
+        class _Resp:
+            status_code = 500
+            text = "backend error"
+
+        def fake_post(*args, **kwargs):
+            attempts.append(True)
+            return _Resp()
+
+        monkeypatch.setattr(p._HTTP, "post", fake_post)
+        result = generate([{"role": "user", "content": "hi"}], {"provider": "amd"}, retries=2)
+        assert result == "Error: AMD API Timeout"
+        assert len(attempts) == 2, "the loop must retry, not die on the first failure"
+
+
 # ═══════════════════════════════════════════════════════════════════════════════
 # ai_engine.py — prompt building, response parsing, fail-open, actions
 # ═══════════════════════════════════════════════════════════════════════════════

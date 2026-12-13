@@ -21,6 +21,7 @@ from __future__ import annotations
 import contextlib
 from dataclasses import replace
 import json
+import logging
 from suijin.server.web import ops_common
 import os
 import subprocess
@@ -35,6 +36,8 @@ from pathlib import Path
 
 from fastapi import APIRouter, Body, HTTPException
 from fastapi.responses import JSONResponse
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter()
 
@@ -3018,6 +3021,19 @@ def _provider_key(head: str) -> str:
     return _VENDOR_ALIASES.get(clean, "")
 
 
+def _is_catalog_provider_key(head: str) -> bool:
+    """True when the head names a provider the Connect-page catalog carries —
+    including the curated, registry-less ones (deepseek, anthropic, google, custom)."""
+    clean = re.sub(r"[^a-z0-9]", "", str(head or "").lower())
+    if not clean:
+        return False
+    with contextlib.suppress(Exception):
+        for entry in provider_catalog().get("providers", []):
+            if clean == re.sub(r"[^a-z0-9]", "", str(entry.get("key") or "").lower()):
+                return True
+    return False
+
+
 def _qualified_model(model: str) -> str:
     """Every id the UI can hand us reduces to provider:model with a REGISTRY
     provider key and a clean wire model:
@@ -3045,6 +3061,13 @@ def _qualified_model(model: str) -> str:
             if rest.lower().startswith(f"{key.lower()}:"):
                 return f"{key}:{rest.split(':', 1)[1]}"
             return f"{key}:{rest}"
+        if not key and rest and _is_catalog_provider_key(head):
+            # A CATALOG KEY IS ALREADY A PROVIDER (open item 8, 2026-12-13): deepseek,
+            # anthropic, google, custom are curated but registry-less, so the registry
+            # lookup missed them and the active-provider fallback stacked the config
+            # provider onto the complete id — the M1 validator then refused its own
+            # picker's model. The catalog is the same source the picker's list builds from.
+            return raw
         # A PROVIDER THE REGISTRY DOES NOT LIST (a custom connection, "numes"): the
         # listed-owner lookup below answered "numes" for "numes:numes:…" because the
         # head IS that owner — the same id stacked twice. Collapse the repeat.
@@ -3278,13 +3301,21 @@ def _chat_tool(session: str, name: str, args) -> object:
             job["done"] = True
             # THE AI NOTIFICATION: the finished job's result lands in the journal as
             # a tool.result — the model reads it as a RESULT on the next round.
-            with contextlib.suppress(Exception):
+            try:
+                from suijin.server.web.chat_operator import CHAT_RECORD_CAP  # ONE home: chat_operator (rule 5)
+
                 _CHAT_JOBS[job_id] = {"session": session, "name": name, "state": "done", "text": job["text"][:CHAT_RECORD_CAP]}
                 write = _chat_recorder(session, _chat_log(session))
                 write("tool.result", id=f"{name}-job", name=name, output=job["text"][:CHAT_RECORD_CAP])
+            except Exception:
+                # a journal write + a store — never dies in silence (rule 2)
+                logger.debug("chat job result could not be recorded — session=%s job=%s", session, job_id, exc_info=True)
 
-        # KNOWN-FAST TOOLS ANSWER SYNCHRONOUSLY (tests keep their fakes); the gate
-        # only catches the runners.
+        # NO GATED TOOL ANSWERS SYNCHRONOUSLY: Thread.join(timeout) returns None on
+        # every Python, so the `if runner.join(10.0)` branch below never fires —
+        # every tool in this set becomes a job immediately, fast or slow, and its
+        # result reaches the model only via the journaled tool.result in _bg.
+        # Restoring a real synchronous path is the operator's decision.
         if name in _CHAT_JOB_TOOLS:
             runner = _jt.Thread(target=_bg, daemon=True, name=f"chat-job-{name}")
             runner.start()
@@ -4179,7 +4210,8 @@ def connections_post(body: dict = Body(default={})):
     action = str(body.get("action") or "")
     env_names = {"z-ai": "ZAI_API_KEY", "zai": "ZAI_API_KEY",
                  "anthropic": "ANTHROPIC_API_KEY", "openai": "OPENAI_API_KEY",
-                 "google": "GEMINI_API_KEY", "openrouter": "OPENROUTER_API_KEY"}
+                 "google": "GEMINI_API_KEY", "openrouter": "OPENROUTER_API_KEY",
+                 "deepseek": "DEEPSEEK_API_KEY"}
     env_name = env_names.get(provider)
     if not env_name:
         # resolve from the registry — all 51 providers connect here
@@ -5674,6 +5706,7 @@ def provider_catalog():
     """Every provider + setup schema for the Models page. One entry per
     key — native branches (anthropic/google/cloudflare) merge with any
     registry plumbing; domains feed the live logo fetch."""
+    from suijin.server.platform.lib.constants import DEFAULT_MODEL  # deepseek's default model — ONE home (constants)
     from suijin.server.providers.lib.registry import PROVIDER_REGISTRY
 
     domains = {
@@ -5723,6 +5756,12 @@ def provider_catalog():
         "schema": [{"key": "endpoint_style", "label": "Endpoint", "kind": "select",
                     "options": ["coding plan", "paas"], "default": "coding plan"}],
         "apiStyles": ["chat"],
+    })
+    _add("deepseek", {
+        "key": "deepseek", "label": "DeepSeek", "baseUrl": "https://api.deepseek.com/v1",
+        "keyEnv": "DEEPSEEK_API_KEY", "defaultModel": DEFAULT_MODEL,
+        "configured": _env_key_value("DEEPSEEK_API_KEY"), "local": False,
+        "schema": [], "apiStyles": ["chat"],
     })
     _add("anthropic", {
         "key": "anthropic", "label": "Anthropic", "baseUrl": "https://api.anthropic.com",
@@ -5904,9 +5943,22 @@ def _image_type(data: bytes) -> tuple[str, str] | None:
     return None
 
 
+# 1x1 transparent PNG — the honest "no artwork found" answer for the icon endpoints
+# (open item 9): a missing icon is a normal state, and a 404 logged a browser console
+# error on every full-list load. The frontend's letter avatars are keyed by provider
+# id client-side and are unaffected.
+_TRANSPARENT_PNG = bytes.fromhex(
+    "89504e470d0a1a0a0000000d49484452000000010000000108"
+    "060000001f15c4890000000a49444154789c63000100000500"
+    "010d0a2db40000000049454e44ae426082"
+)
+_PLACEHOLDER_HEADERS = {"Cache-Control": "public, max-age=300"}  # short: a logo that appears upstream shows on the next reload
+
+
 def _cached_avatar(cache_key: str, sources: list[str]):
     """Serve an avatar from the workspace cache, fetching the first source that
-    answers with an image. Any failure is a 404 and the UI falls back."""
+    answers with an image. No artwork found serves a transparent placeholder —
+    never a 404 (a missing icon is a normal state, not an error; open item 9)."""
     import urllib.request
 
     from fastapi import Response
@@ -5936,7 +5988,7 @@ def _cached_avatar(cache_key: str, sources: list[str]):
                 return Response(data, media_type=kind[1], headers=headers)
         except Exception:  # noqa: BLE001
             continue
-    return Response(status_code=404)
+    return Response(_TRANSPARENT_PNG, media_type="image/png", headers=_PLACEHOLDER_HEADERS)
 
 
 def _avatar_sources_github(user: str) -> list[str]:
@@ -6007,8 +6059,9 @@ def provider_icon(domain: str):
 
     Field 2026-11-17: logo.clearbit.com is unreachable on this network
     (000) and browser-side favicon fetches were flaky — so the server
-    fetches once, caches to the workspace, and serves the bytes. Any
-    failure is a 404 and the UI falls back to a letter avatar.
+    fetches once, caches to the workspace, and serves the bytes. No
+    artwork found serves a transparent placeholder, never a 404: a 404
+    logged a browser console error on every full-list load (open item 9).
     """
     import re as _re
     import urllib.request
@@ -6050,7 +6103,7 @@ def provider_icon(domain: str):
                 return Response(data, media_type=ctype, headers=headers)
         except Exception:  # noqa: BLE001
             continue
-    return Response(status_code=404)
+    return Response(_TRANSPARENT_PNG, media_type="image/png", headers=_PLACEHOLDER_HEADERS)
 
 
 @router.get("/api/console/runtime")

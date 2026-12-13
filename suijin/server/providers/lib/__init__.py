@@ -827,6 +827,7 @@ def provider_key_env(provider) -> str:
         "zai": "ZAI_API_KEY",
         "deepseek": "DEEPSEEK_API_KEY",
         "gemini": "GEMINI_API_KEY",
+        "google": "GEMINI_API_KEY",  # the catalog's key for Gemini (connections_post writes this env)
         "anthropic": "ANTHROPIC_API_KEY",
         "huggingface": "HF_TOKEN",
         "amd": "AMD_API_KEY",
@@ -1158,6 +1159,7 @@ def generate(
             "temperature": temp,
         }
         _apply_effort(payload, amd_model, config, mtokens, provider="amd")
+        last_diag = ""  # failure text for the retry curve — `e` is unbound once its except block ends
         for attempt in range(retries):
             try:
                 resp = _HTTP.post(
@@ -1182,10 +1184,12 @@ def generate(
                 elif resp.status_code == 402:
                     return "Error: 402"
                 else:
+                    last_diag = f"HTTP {resp.status_code}"
                     logger.warning(f"AMD error {resp.status_code}: {resp.text[:200]}")
             except Exception as e:
+                last_diag = str(e)
                 logger.warning(f"AMD request failed: {e}")
-            time.sleep(_retry_sleep(attempt, str(e)))
+            time.sleep(_retry_sleep(attempt, last_diag))
         return "Error: AMD API Timeout"
 
     # ---------- DeepSeek ----------

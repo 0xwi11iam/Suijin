@@ -107,3 +107,15 @@ def test_the_flat_setting_keys_feed_the_nested_route(monkeypatch):
     assert model_routing.model_for("worker") == "numes:numes/fast"
     cfg = model_routing.apply_routing({"provider": "zai", "zai_model": "glm-5.3"}, task="worker")
     assert cfg == {"provider": "numes", "numes_model": "numes/fast", "zai_model": "glm-5.3", "model_1": "numes/fast"}
+
+
+def test_split_accepts_catalog_provider_heads():
+    """Item 8's verify step (2026-12-13): model_1 values ride this split at routing time,
+    and the catalog-only providers (deepseek, anthropic, google — hand-written,
+    registry-less) must split like registry providers do, or M1 routes their model to the
+    ACTIVE provider instead. Registry heads and colon-carrying ids behave as before."""
+    assert model_routing._split_provider_model("deepseek:deepseek-v4-flash") == ("deepseek", "deepseek-v4-flash")
+    assert model_routing._split_provider_model("anthropic:claude-sonnet-4-5") == ("anthropic", "claude-sonnet-4-5")
+    assert model_routing._split_provider_model("google:gemini-2.5-flash") == ("google", "gemini-2.5-flash")
+    assert model_routing._split_provider_model("zai:glm-5.3") == ("zai", "glm-5.3")
+    assert model_routing._split_provider_model("openrouter:z-ai/glm-5.3:free") == ("openrouter", "z-ai/glm-5.3:free")
