@@ -3,8 +3,8 @@ import { cn } from "./lib/utils";
 import openRouterCloud from "./assets/brands/openrouter-cloud.svg";
 import openRouterInk from "./assets/brands/openrouter-ink.svg";
 import zAiLogo from "./assets/brands/z-ai.svg";
-import { Cpu } from "lucide-react";
 import { PROVIDER_BRAND_PATHS } from "@/components/provider-brand-paths";
+import { GenericProviderIcon } from "@/components/provider-icon";
 // suijin: Suijin's own maker artwork (the same two libraries as the tables above) lives in the entry.
 import { SUIJIN_BRAND_ALIASES, SUIJIN_BRAND_IMAGES, SUIJIN_BRAND_PATHS, suijinHasBrand } from "./brand-art";
 
@@ -21,14 +21,11 @@ const BRAND_PATHS: Record<string, string> = {
 };
 const BRAND_ALIASES: Record<string, string> = { "chatgpt-plan": "openai", "chatgpt-codex": "openai", codex: "openai", chatgpt: "openai", xai: "grok", "z-ai": "zai" };
 
-// suijin: a maker with no artwork shows its initial — one tile per maker, never one shared chip.
-function BrandInitial({ maker, className }: { maker: string; className?: string }) {
-  return <span aria-hidden="true" data-provider-icon={`initial-${maker}`} className={cn("inline-flex size-4 shrink-0 items-center justify-center rounded-[4px] bg-foreground/10 text-[9px] font-semibold leading-none text-foreground", className)}>{maker.charAt(0).toUpperCase()}</span>;
-}
-// suijin: a site icon that cannot be fetched falls back to that initial, never a broken image.
+// suijin: a site icon that cannot be fetched falls back to the GENERIC glyph (operator
+// 2026-12-13: never a letter avatar — the old per-maker initial tiles are gone).
 function BrandImage({ maker, src, className }: { maker: string; src: string; className?: string }) {
   const [failed, setFailed] = useState(false);
-  return failed ? <BrandInitial maker={maker} className={className} />
+  return failed ? <GenericProviderIcon className={className} />
     : <img aria-hidden="true" data-provider-icon={maker} src={src} alt="" onError={() => setFailed(true)} className={cn("size-4 shrink-0 rounded-[3px] object-contain", className)} />;
 }
 
@@ -45,11 +42,12 @@ export function ProviderIcon({ providerId, className }: { providerId: string; cl
   const paths = art?.paths ?? PROVIDER_BRAND_PATHS[maker] ?? (BRAND_PATHS[maker] ? [{ d: BRAND_PATHS[maker] }] : undefined);
   if (paths)
     return <svg aria-hidden="true" data-provider-icon={maker} viewBox="0 0 24 24" fill="currentColor" fillRule={art ? art.fillRule : PROVIDER_BRAND_PATHS[maker] ? "evenodd" : undefined} className={cn("size-4 shrink-0", className)}>{paths.map((path, index) => <path key={index} d={path.d} fillOpacity={path.fillOpacity} />)}</svg>;
-  if (!maker) return <Cpu aria-hidden="true" data-provider-icon="generic" className={cn("size-4 shrink-0", className)} />;
-  // suijin: a maker with no vector logo still gets its own mark — its site icon, else its initial — never one shared chip.
+  if (!maker) return <GenericProviderIcon className={className} />;
+  // suijin: a maker with no vector logo gets its site icon; with no site icon either, the
+  // generic glyph (operator 2026-12-13 — never a letter avatar).
   const image = SUIJIN_BRAND_IMAGES[maker];
   if (image) return <BrandImage maker={maker} src={image} className={className} />;
-  return <BrandInitial maker={maker} className={className} />;
+  return <GenericProviderIcon className={className} />;
 }
 
 /** Model maker can differ from its connection provider (for example Claude on OpenRouter). */

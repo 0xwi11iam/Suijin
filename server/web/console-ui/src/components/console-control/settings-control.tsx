@@ -28,7 +28,7 @@ export function useConsoleSettings() {
 export { settingsCategories, categoryFor, settingLabel, visibleWebSetting, type SettingsCategory } from "./web-settings";
 import { settingsCategories, categoryFor, settingLabel, visibleWebSetting, webSettingDetails, settingChoiceLabel, sharedSettingKeys, type SettingsCategory } from "./web-settings";
 
-const MODEL_KEYS = new Set(["routing_worker_model", "model_1", "model_2", "model_3"]);
+const MODEL_KEYS = new Set(["model_1", "model_2", "model_3"]);
 const stringValue = (v: unknown) => (typeof v === "string" ? v : v == null ? "" : String(v));
 
 function ModelSelect({ definition, value, disabled, onChange }: { definition: SettingDefinition; value: string; disabled: boolean; onChange: (v: string) => void }) {
@@ -125,14 +125,17 @@ function ModelSelect({ definition, value, disabled, onChange }: { definition: Se
 /** The manual levels when models.dev cannot answer (operator 2026-12-03). Always available,
  *  never a silent empty switch. The write path still refuses a level the model rejects when
  *  models.dev DOES know the model — manual only fills the unknown. */
-export const MANUAL_EFFORTS = ["low", "medium", "high", "xhigh", "max", "ultracode"] as const;
-const EFFORT_KEYS: Record<string, string> = { model_1_effort: "model_1", model_2_effort: "model_2", model_3_effort: "model_3" };
+const MANUAL_EFFORTS = ["low", "medium", "high", "xhigh", "max", "ultracode"] as const;
+/** Each effort belongs to its model's card (operator 2026-12-13): the map pairs the tier's
+ *  effort setting with the model row that hosts its control. */
+const EFFORT_FOR_MODEL: Record<string, string> = { model_1: "model_1_effort", model_2: "model_2_effort", model_3: "model_3_effort" };
+const EFFORT_ROW_KEYS = new Set(Object.values(EFFORT_FOR_MODEL));
 
 /** EFFORT IS READ FROM THE MODEL (operator 2026-12-02): each model accepts a different set
  *  (glm-5.3-flash: low/high/max; some have xhigh, some max). Picking one the model rejects
  *  crashes the first call, so the list comes from /api/console/model-efforts for the tier's
  *  actual model, never from a generic vocabulary. */
-function EffortSelect({ modelKey, allValues, value, disabled, onChange }: { modelKey: string; allValues: Record<string, unknown>; value: string; disabled: boolean; onChange: (v: string) => void }) {
+function EffortSelect({ modelKey, allValues, value, disabled, onChange, label = "Effort" }: { modelKey: string; allValues: Record<string, unknown>; value: string; disabled: boolean; onChange: (v: string) => void; label?: string }) {
   const { webFetchJson } = useBackendApi();
   const model = stringValue(allValues[modelKey]);
   const options = useQuery({
@@ -146,23 +149,30 @@ function EffortSelect({ modelKey, allValues, value, disabled, onChange }: { mode
   const known = options.data?.efforts ?? [];
   const levels = known.length ? known : [...MANUAL_EFFORTS];
   return <div className="space-y-1">
-    <Select aria-label="Effort" className="w-full" value={value} onValueChange={onChange} disabled={disabled}
+    <Select aria-label={label} className="w-full" value={value} onValueChange={onChange} disabled={disabled}
       options={[{ value: "", label: "Default" }, ...levels.map(e => ({ value: e, label: e }))]} />
     {!known.length && !options.isPending && <p className="text-[11px] leading-4 text-muted-foreground">models.dev had no effort list for this model — pick one manually.</p>}
     {options.isPending && <p className="text-[11px] leading-4 text-muted-foreground">Checking models.dev…</p>}
   </div>;
 }
 
-function SettingRow({ definition, value, scope, pending, apply, allValues }: { definition: SettingDefinition; value: unknown; scope: "global" | "project"; pending: boolean; apply: (key: string, value: unknown, scope: "global" | "project") => void; allValues?: Record<string, unknown> }) {
+function SettingRow({ definition, value, scope, pending, apply, allValues, effortDef }: { definition: SettingDefinition; value: unknown; scope: "global" | "project"; pending: boolean; apply: (key: string, value: unknown, scope: "global" | "project") => void; allValues?: Record<string, unknown>; effortDef?: SettingDefinition }) {
   const label = settingLabel(definition);
   const description = webSettingDetails(definition.key)?.description ?? "";
   const enabledChoice = definition.kind === "enum" && definition.choices?.length === 2 && definition.choices.includes("off") ? definition.choices.find(choice => choice !== "off") : undefined;
   const isToggle = definition.kind === "boolean" || enabledChoice !== undefined;
   const applyValue = (next: unknown) => apply(definition.key, next, definition.operatorOnly ? "global" : scope);
+  const control = isToggle ? <Switch aria-label={label} checked={definition.kind === "boolean" ? value === true : value === enabledChoice} disabled={pending} onCheckedChange={next => applyValue(definition.kind === "boolean" ? next : next ? enabledChoice : "off")} /> : MODEL_KEYS.has(definition.key)
+    ? <ModelSelect definition={definition} value={stringValue(value)} disabled={pending} onChange={applyValue} />
+    : <Select aria-label={label} className="w-full" value={stringValue(value)} onValueChange={applyValue} disabled={pending} options={definition.choices?.map(choice => ({ value: choice, label: settingChoiceLabel(definition.key, choice) })) ?? []} />;
+  // EFFORT LIVES ON ITS MODEL'S CARD (operator 2026-12-13): the tier's effort control renders
+  // inside the model row it tunes — one card per tier, no separate effort rows.
   return <SettingsRow id={`setting-${definition.key}`} label={label} description={description} badge={definition.operatorOnly ? "This engine" : undefined}>
-    {isToggle ? <Switch aria-label={label} checked={definition.kind === "boolean" ? value === true : value === enabledChoice} disabled={pending} onCheckedChange={next => applyValue(definition.kind === "boolean" ? next : next ? enabledChoice : "off")} /> : MODEL_KEYS.has(definition.key)
-      ? <ModelSelect definition={definition} value={stringValue(value)} disabled={pending} onChange={applyValue} />
-      : EFFORT_KEYS[definition.key] ? <EffortSelect modelKey={EFFORT_KEYS[definition.key]!} allValues={allValues ?? {}} value={stringValue(value)} disabled={pending} onChange={applyValue} /> : <Select aria-label={label} className="w-full" value={stringValue(value)} onValueChange={applyValue} disabled={pending} options={definition.choices?.map(choice => ({ value: choice, label: settingChoiceLabel(definition.key, choice) })) ?? []} />}
+    {effortDef ? <div className="w-full space-y-2">{control}
+      <div className="space-y-1"><p className="text-xs text-muted-foreground">Effort</p>
+        <EffortSelect modelKey={definition.key} allValues={allValues ?? {}} value={stringValue(allValues?.[effortDef.key])} disabled={pending} label={`Effort for ${label}`} onChange={next => apply(effortDef.key, next, definition.operatorOnly ? "global" : scope)} />
+      </div>
+    </div> : control}
   </SettingsRow>;
 }
 
@@ -231,7 +241,12 @@ export function SettingsControl({ presentationOnly = false, category = "general"
         {section.id === "appearance" && <>
           <SettingsRow id="setting-web-theme" label="Theme"><Select aria-label="Web appearance" className="w-full" value={appearance} onValueChange={value => { if (value === "light" || value === "dark") setAppearance(value); }} options={[{ value: "light", label: "Light" }, { value: "dark", label: "Dark" }]} /></SettingsRow>
         </>}
-        {definitions.map(def => <SettingRow key={def.key} definition={def} value={settings.data!.settings[def.key]} allValues={settings.data!.settings} scope={scope} pending={save.isPending || reset.isPending} apply={(key, value, layer) => save.mutate({ key, value, scope: layer })} />)}
+        {definitions.map(def => {
+          if (EFFORT_ROW_KEYS.has(def.key)) return null; // effort renders inside its model's card
+          const effortKey = EFFORT_FOR_MODEL[def.key];
+          const effortDef = effortKey ? definitions.find(candidate => candidate.key === effortKey) : undefined;
+          return <SettingRow key={def.key} definition={def} value={settings.data!.settings[def.key]} allValues={settings.data!.settings} scope={scope} pending={save.isPending || reset.isPending} apply={(key, value, layer) => save.mutate({ key, value, scope: layer })} effortDef={effortDef} />;
+        })}
         {!presentationOnly && section.id === "agents" && <ExecutionControl />}
       </SettingsSection>;
     })}

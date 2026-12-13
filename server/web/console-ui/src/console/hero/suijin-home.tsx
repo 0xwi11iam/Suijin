@@ -45,6 +45,7 @@ import { DropdownMenu } from "@/ui/components/dropdown-menu";
 import { ModelCatalog, type CatalogModel, type CatalogProvider } from "./model-picker";
 import { ModelIcon } from "./provider-icon";
 import { unconfiguredModelHint } from "../model-key-hint";
+import { stripProvider } from "../model-source";
 import { registerSuijinBrandImages } from "./brand-art";
 import { LoadingDots } from "@/console/loading-state";
 import { mountStudioBackground, type StudioBackgroundOptions } from "./studio-background";
@@ -243,8 +244,8 @@ async function requestJson<T>(path: string, init: RequestInit = {}): Promise<T> 
   return (await response.json()) as T;
 }
 
-/** Suijin's model list keys models as `provider:model`; 0's catalog wants the bare model id per provider. */
-const stripProvider = (value: string, provider: string) => (value.startsWith(`${provider}:`) ? value.slice(provider.length + 1) : value);
+/** Suijin's model list keys models as `provider:model`; 0's catalog wants the bare model id per provider
+ *  — the split itself is stripProvider (../model-source, rule 4: one opinion). */
 /** `deepseek/deepseek-v4.1-flash:free` → `deepseek-v4.1-flash:free`: the vendor half is already the provider icon. */
 const displayName = (id: string) => id.slice(id.lastIndexOf("/") + 1) || id;
 
@@ -740,7 +741,10 @@ export const SuijinHome = forwardRef<HeroBridge, SuijinHomeProps>(function Suiji
                     </Tooltip>
                     <DropdownMenu.Content side="bottom" align="start" sideOffset={4} collisionPadding={12} className="w-40">
                       {(efforts.length ? efforts : MANUAL_EFFORTS).map((level) => (
-                        <DropdownMenu.Item key={level} onSelect={() => void pickEffort(level)}>
+                        /* onClick, not onSelect (beta/operator 2026-12-13): Kumo's menu item fires
+                           clicks; onSelect is the DOM text-selection event and never fired, so the
+                           pick died in the menu and the PATCH never left the page. */
+                        <DropdownMenu.Item key={level} onClick={() => void pickEffort(level)}>
                           {level === effort ? `${level} ✓` : level}
                         </DropdownMenu.Item>
                       ))}

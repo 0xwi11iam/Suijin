@@ -21,7 +21,8 @@ const sharedSettings = {
   transport_method_guard: { category: "general", label: "Method guard", description: "Restrict unsafe methods at the transport layer." },
   transport_rate_limit: { category: "general", label: "Rate limit", description: "Requests per second ceiling." },
   ledger_retest_days: { category: "general", label: "Retest window", description: "Stale verdicts invite retesting after this many days." },
-  routing_worker_model: { category: "conversation", label: "Engagement model", description: "Volume model for engagements (worker tier)." },
+  // routing_worker_model removed from this surface (operator 2026-12-13): Settings shows only
+  // M1/M2/M3 — the swarm's worker-tier routing stays a backend key, never a visible selector.
   model_1: { category: "conversation", label: "M1 · Leader model", description: "Structured mode: the leader's brain. Required." },
   model_2: { category: "conversation", label: "M2 · Supervisor model", description: "Structured mode: supervisors. Defaults to M1." },
   model_3: { category: "conversation", label: "M3 · Worker model", description: "Structured mode: workers. Cascade m3→m2→m1." },

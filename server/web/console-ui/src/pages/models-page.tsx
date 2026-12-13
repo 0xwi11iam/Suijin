@@ -325,7 +325,7 @@ export function ModelsPage() {
 function ProviderRow({ p, selected, onClick }: { p: ProviderSpec; selected: boolean; onClick: () => void }) {
   const src = iconUrl(p);
   return <button className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-sm hover:bg-muted" data-ui-selected={selected || undefined} onClick={onClick}>
-    <ProviderGlyph src={src} label={p.label} />
+    <ProviderGlyph src={src} />
     <span className="min-w-0 flex-1 truncate">{p.label}</span>
   </button>;
 }

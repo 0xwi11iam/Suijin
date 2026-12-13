@@ -27,6 +27,23 @@ describe("unconfiguredModelHint", () => {
       .toBe("DeepSeek isn't connected yet — add its key in Settings.");
   });
 
+  it("accepts a prefixed catalog row for a bare runtime model (beta r10 false positive)", () => {
+    expect(unconfiguredModelHint({ providerId: "deepseek", model: "deepseek-v4-flash" }, [{ id: "deepseek:deepseek-v4-flash", provider: "deepseek" }])).toBeNull();
+  });
+
+  it("accepts a bare catalog row for a prefixed runtime model", () => {
+    expect(unconfiguredModelHint({ providerId: "deepseek", model: "deepseek:deepseek-v4-flash" }, listed)).toBeNull();
+  });
+
+  it("matches wire ids that carry their own suffix (…:free)", () => {
+    expect(unconfiguredModelHint({ providerId: "deepseek", model: "deepseek-v4.1-flash:free" }, [{ id: "deepseek:deepseek-v4.1-flash:free", provider: "deepseek" }])).toBeNull();
+  });
+
+  it("still refuses a near-miss under a different provider", () => {
+    expect(unconfiguredModelHint({ providerId: "deepseek", model: "deepseek-v4-flash" }, [{ id: "deepinfra:deepseek-v4-flash", provider: "deepinfra" }]))
+      .toBe("DeepSeek isn't connected yet — add its key in Settings.");
+  });
+
   it("stays quiet before anything is selected or when key state is unknowable", () => {
     expect(unconfiguredModelHint(null, listed)).toBeNull();
     expect(unconfiguredModelHint(undefined, listed)).toBeNull();

@@ -1,17 +1,14 @@
 import { useState } from "react";
+import { GenericProviderIcon } from "./provider-icon";
 
-/** A provider icon with a guaranteed monogram. The cloud image is shown only
- * after it actually decodes; until then (or if it fails) the initials are the
- * icon, so a missing/slow/blank CDN image never leaves an empty square. */
-export function ProviderGlyph({ src, label, className }: { src?: string; label?: string; className?: string }) {
-  const words = String(label || "?").split(/\s+/).filter(Boolean);
-  const monogram = (words.length > 1
-    ? words.slice(0, 2).map((word) => word[0]).join("")
-    : (words[0] ?? "?").slice(0, 2)).toUpperCase();
+/** A provider icon that shows real artwork only after it actually decodes; until then
+ *  (or if it fails) the GENERIC glyph shows (operator 2026-12-13: never a letter
+ *  avatar), so a missing/slow/blank CDN image never leaves an empty square. */
+export function ProviderGlyph({ src, className }: { src?: string; className?: string }) {
   const [state, setState] = useState<"pending" | "ready" | "failed">(src ? "pending" : "failed");
   return (
-    <span aria-hidden="true" className={`relative inline-flex size-4 shrink-0 items-center justify-center overflow-hidden rounded-[3px] bg-muted text-[8px] font-semibold leading-none text-foreground ${className ?? ""}`}>
-      {state !== "ready" && <span className="absolute inset-0 grid place-items-center">{monogram}</span>}
+    <span aria-hidden="true" className={`relative inline-flex size-4 shrink-0 items-center justify-center overflow-hidden rounded-[3px] bg-muted ${className ?? ""}`}>
+      {state !== "ready" && <GenericProviderIcon />}
       {src && state !== "failed" ? <img
         src={src}
         alt=""
@@ -19,7 +16,7 @@ export function ProviderGlyph({ src, label, className }: { src?: string; label?:
         loading="lazy"
         onLoad={(event) => {
           // A valid PNG can still be a blank/dark square on this dark UI.
-          // Sample it; if it has no visible bright ink, keep the monogram.
+          // Sample it; if it has no visible bright ink, keep the generic glyph.
           try {
             const image = event.currentTarget;
             const canvas = document.createElement("canvas");

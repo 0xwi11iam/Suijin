@@ -8,6 +8,11 @@ export function usesLocalModels(runtime:ConsoleRuntimeSnapshot|null|undefined):b
 export function modelCatalogOwner(backendId:string,runtime:ConsoleRuntimeSnapshot|null|undefined):string {
   return usesLocalModels(runtime)?"local":backendId;
 }
+/** THE provider:model split (rule 4 — one opinion): strips only the given provider's own
+ *  prefix, so suffixed wire ids (…:free) and near-misses under other providers survive. */
+export function stripProvider(value:string,provider:string):string {
+  return value.startsWith(`${provider}:`)?value.slice(provider.length+1):value;
+}
 async function localSession(path:string,body:unknown,method:"POST"|"PATCH"):Promise<DesktopConsoleSession> {
   const response=await localControlFetch(path,{method,headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
   const value=await response.json() as {session?:DesktopConsoleSession;error?:string};
