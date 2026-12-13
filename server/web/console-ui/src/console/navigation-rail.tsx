@@ -103,6 +103,11 @@ export function ConsoleNavigationRail({ settingsHref, onHistorySlot }: { setting
         </NavLink></Tooltip>)}
       </div>
       <div className="console-navigation-footer mt-0.5 flex w-60 shrink-0 flex-col gap-0.5">
+        {/* ALWAYS-VISIBLE RESTORE (beta 2026-12-12): when the rail is pinned shut the header
+            toggle is hidden, and the only way back was the hover flyout — touch and keyboard
+            users never found it. The compact rail carries its own restore row; it unmounts
+            the moment the preview opens, so exactly one restore control shows in any state. */}
+        {compact && <Tooltip content="Keep sidebar open" shortcut="⇧⌘S" side="right"><Button type="button" variant="ghost" size="icon-sm" aria-keyshortcuts="Meta+Shift+S Control+Shift+S" aria-label="Keep sidebar open" onClick={togglePin} className={cn(control, "text-muted-foreground hover:bg-muted/60 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40")}><PanelLeftOpen className="size-4 shrink-0" /></Button></Tooltip>}
         <Tooltip content="Settings" side="right"><NavLink to={settingsHref} aria-label="Settings" className={cn(control, currentPath.startsWith("/settings") && "bg-muted/70 text-foreground")}><Settings aria-hidden="true" className="size-4 shrink-0" /><span aria-hidden={compact} className="console-navigation-label min-w-0 flex-1 truncate text-sm">Settings</span><span aria-hidden={compact} aria-label={`Version ${__SUIJIN_VERSION__}`} className="console-navigation-label ml-auto font-mono text-[10px] text-muted-foreground/60">v{__SUIJIN_VERSION__}</span></NavLink></Tooltip>
         {showAccount && <div className={cn("flex min-w-0 flex-col gap-0.5", compact ? "w-8" : "ml-1 w-[232px]")}>
           <div className={cn("h-8 shrink-0 [&_button]:h-8 [&_button]:rounded-[var(--radius-control)]", compact ? "w-8" : "w-full")}><TeamAccount rail collapsed={compact} /></div>

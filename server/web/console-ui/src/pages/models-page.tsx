@@ -204,7 +204,7 @@ export function ModelsPage() {
     const all = catalog.data?.providers ?? [];
     const q = providerSearch.toLowerCase();
     return all.filter(p => !q || p.label.toLowerCase().includes(q) || p.key.includes(q));
-  }, [catalog.data, modelSearch]);
+  }, [catalog.data, modelSearch, providerSearch]); // providerSearch was missing — typing never re-filtered the list (beta 2026-12-12)
   const configuredKeys = new Set((status.data?.providers ?? []).filter(p => p.configured).map(p => p.id === "z-ai" ? "zai" : p.id));
 
   return <div className="mx-auto w-full max-w-3xl space-y-5 p-6">

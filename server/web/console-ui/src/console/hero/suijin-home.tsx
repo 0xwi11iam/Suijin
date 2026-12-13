@@ -35,6 +35,7 @@ import {
   Settings,
   ShieldCheck,
   Stethoscope,
+  TriangleAlert,
   Zap,
   X,
 } from "lucide-react";
@@ -43,6 +44,7 @@ import { Tooltip } from "@/ui/components/tooltip";
 import { DropdownMenu } from "@/ui/components/dropdown-menu";
 import { ModelCatalog, type CatalogModel, type CatalogProvider } from "./model-picker";
 import { ModelIcon } from "./provider-icon";
+import { unconfiguredModelHint } from "../model-key-hint";
 import { registerSuijinBrandImages } from "./brand-art";
 import { LoadingDots } from "@/console/loading-state";
 import { mountStudioBackground, type StudioBackgroundOptions } from "./studio-background";
@@ -496,6 +498,9 @@ export const SuijinHome = forwardRef<HeroBridge, SuijinHomeProps>(function Suiji
   const modelKey = current?.providerId && current.model ? `${current.providerId}:${current.model}` : "";
   const modelLabel = (modelKey && catalog.labels.get(modelKey)) || current?.model || "";
   const effort = runtime?.effort && runtime.effort !== "off" ? runtime.effort : "";
+  // SAY IT BEFORE THE SEND (operator 2026-11-17): the chip names a model even when no
+  // provider key is on file; the warning line says the key is missing first.
+  const modelHint = catalogPending ? null : unconfiguredModelHint(current, catalog.models);
   // EFFORT FOR M1, HERE (operator 2026-12-02: "make sure there is an effort selector in the
   // hero and it just changes the m1 model"). The list is the model's own — glm accepts low/high/
   // max, others differ, and an unsupported level crashes the first call.
@@ -722,6 +727,7 @@ export const SuijinHome = forwardRef<HeroBridge, SuijinHomeProps>(function Suiji
                   >
                     {modelLabel && <ModelIcon modelId={current?.model ?? ""} providerId={current?.providerId ?? ""} className="size-4 shrink-0 text-icon-muted" />}
                     <span className="truncate">{catalogPending && !modelLabel ? "Loading" : displayName(modelLabel)}</span>
+                    {modelHint && <TriangleAlert aria-hidden="true" strokeWidth={1.5} className="size-3.5 shrink-0 text-warning" />}
                   </button>
                   <DropdownMenu>
                     <Tooltip content="Effort (M1)">
@@ -777,6 +783,11 @@ export const SuijinHome = forwardRef<HeroBridge, SuijinHomeProps>(function Suiji
                   </Tooltip>
                 </div>
               </div>
+              {modelHint && (
+                <p role="status" className="px-4 pt-1 text-xs text-warning">
+                  {modelHint}
+                </p>
+              )}
             </div>
 
             {/* 0's suggestion row */}

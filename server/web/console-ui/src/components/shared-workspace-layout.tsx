@@ -9,26 +9,20 @@ import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { WORKSPACE_DESTINATIONS } from "@/lib/workspace-navigation";
 
-/** The same compact navigation and page rhythm used by the conversation workspace. */
-export function SharedWorkspaceLayout({ children, onNew }: {
-  children: ReactNode;
-  onNew: () => void;
-}) {
+/** The phone-width stand-in for the desktop rail (beta 2026-12-12: chat pages had no
+ * navigation at all below lg). One mechanism for every page: a hamburger header and the
+ * same navigation as a left sheet. Hidden at lg and up — desktop keeps the pinned rail. */
+export function MobileNavigation({ onNew }: { onNew: () => void }) {
   const [navigationOpen, setNavigationOpen] = useState(false);
-  return <div className="console-page-workspace flex h-full min-h-0 min-w-0 flex-1 overflow-hidden text-foreground">
-    <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-      <header className="console-sidebar-surface flex shrink-0 items-center justify-between gap-2 px-3 py-3 sm:px-5 lg:hidden [@media(hover:none)]:flex">
-        <div className="flex min-w-0 items-center gap-2">
-          <Button className="lg:hidden [@media(hover:none)]:inline-flex" variant="ghost" size="icon-sm" aria-label="Open navigation" onClick={() => setNavigationOpen(true)}><Menu className="size-4" /></Button>
-        </div>
-        <div className="flex items-center gap-1">
-          <NewChatButton iconOnly className="lg:hidden" onClick={onNew} />
-        </div>
-      </header>
-      <main className="m-2 min-h-0 flex-1 overflow-y-auto rounded-[var(--radius-panel)] bg-card shadow-[inset_0_0_0_1px_var(--border)]">
-        <div className="w-full min-w-0 px-5 py-5 sm:px-8">{children}</div>
-      </main>
-    </div>
+  return <>
+    <header className="console-sidebar-surface flex shrink-0 items-center justify-between gap-2 px-3 py-3 sm:px-5 lg:hidden [@media(hover:none)]:flex">
+      <div className="flex min-w-0 items-center gap-2">
+        <Button className="lg:hidden [@media(hover:none)]:inline-flex" variant="ghost" size="icon-sm" aria-label="Open navigation" onClick={() => setNavigationOpen(true)}><Menu className="size-4" /></Button>
+      </div>
+      <div className="flex items-center gap-1">
+        <NewChatButton iconOnly className="lg:hidden" onClick={onNew} />
+      </div>
+    </header>
     <Sheet open={navigationOpen} onOpenChange={setNavigationOpen}>
       <SheetContent side="left" className="console-sidebar-surface flex w-64 flex-col p-3">
         <SheetHeader className="px-3 py-4"><BrandMark compact className="size-7" /><SheetTitle className="sr-only">Command Center navigation</SheetTitle><SheetDescription className="sr-only">Pages and recent chats.</SheetDescription></SheetHeader>
@@ -39,5 +33,20 @@ export function SharedWorkspaceLayout({ children, onNew }: {
         <div className="mt-auto"><TeamAccount /></div>
       </SheetContent>
     </Sheet>
+  </>;
+}
+
+/** The same compact navigation and page rhythm used by the conversation workspace. */
+export function SharedWorkspaceLayout({ children, onNew }: {
+  children: ReactNode;
+  onNew: () => void;
+}) {
+  return <div className="console-page-workspace flex h-full min-h-0 min-w-0 flex-1 overflow-hidden text-foreground">
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+      <MobileNavigation onNew={onNew} />
+      <main className="m-2 min-h-0 flex-1 overflow-y-auto rounded-[var(--radius-panel)] bg-card shadow-[inset_0_0_0_1px_var(--border)]">
+        <div className="w-full min-w-0 px-5 py-5 sm:px-8">{children}</div>
+      </main>
+    </div>
   </div>;
 }

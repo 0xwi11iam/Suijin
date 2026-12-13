@@ -5,7 +5,7 @@ import { HostSidebarChatHistory } from "./host-sidebar-chat-history";
 import { SidebarHistoryContext } from "./sidebar-history";
 import { useLocation, useNavigate } from "react-router-dom";
 import { useDashboardPanel } from "@/components/dashboard-panel";
-import { SharedWorkspaceLayout } from "@/components/shared-workspace-layout";
+import { SharedWorkspaceLayout, MobileNavigation } from "@/components/shared-workspace-layout";
 import { ConsoleNavigationRail } from "@/console/navigation-rail";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 
@@ -27,7 +27,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     <ConsoleNavigationRail onHistorySlot={setHistorySlot} settingsHref={isConsole ? `/settings${controlsQuery}` : "/settings"} />
     {!isConsole && historySlot && createPortal(<HostSidebarChatHistory />, historySlot)}
     <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-    {isConsole ? children : <SharedWorkspaceLayout onNew={() => navigate("/chats?new=1")}>
+    {isConsole ? <><MobileNavigation onNew={() => navigate("/chats?new=1")} />{children}</> : <SharedWorkspaceLayout onNew={() => navigate("/chats?new=1")}>
     {children}
     <Sheet open={Boolean(panel)} onOpenChange={(open) => { if (!open) dismissPanel(); }}>
       <SheetContent side="right" className="w-full overflow-y-auto p-0 sm:max-w-2xl">

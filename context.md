@@ -20,7 +20,7 @@ per-engagement journals under `~/.suijin/`. Python backend in `suijin/`
 - Backend suite: `pytest suijin/tests` (repo venv `.venv/bin/python`).
   Last full counts: see `agent-vault/sessions.md` latest entry — the
   number moves every round; do not trust this line, trust the last run.
-- Frontend: `vitest` (61 as of 2026-12-07) + `tsc --noEmit` (0 errors).
+- Frontend: `vitest` (53 as of 2026-12-12) + `tsc --noEmit` (0 errors).
 - Everything since 2026-12-06 is UNCOMMITTED on `main` — the working
   tree is the truth, not git history.
 - Web console runs on :8790 (`suijin web`); server stdout/stderr land in
