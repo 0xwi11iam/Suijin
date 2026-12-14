@@ -6,10 +6,9 @@ the design without needing a live swarm.
 
 import time
 
-from rich.console import Console
+from rich.console import Console, Group
 from rich.panel import Panel
 from rich.table import Table
-from rich.console import Group
 
 console = Console()
 POLL_S = 3.0

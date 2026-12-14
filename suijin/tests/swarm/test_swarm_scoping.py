@@ -2,7 +2,6 @@
 swarm's lanes first; the autopilot judges each swarm's queue on its own; a swarm with no
 work and no live agents is DONE in its definition."""
 
-import json
 import sqlite3
 import time
 

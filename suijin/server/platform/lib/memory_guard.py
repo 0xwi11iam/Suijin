@@ -28,7 +28,6 @@ import subprocess
 import threading
 import time
 from datetime import datetime, timezone
-from pathlib import Path
 
 _DEFAULT_LIMITS = {
     "agent": 1800,        # one hunting agent: tools + browser bridges
@@ -70,12 +69,18 @@ def _rss_mb(pid: int) -> float:
 
 def _log(line: str) -> None:
     try:
-        path = Path.home() / ".suijin" / "logs" / "memory-guard.log"
+        # THE WORKSPACE OPINION (QA isolation, 2026-12-13): logs_dir() puts the
+        # guard log in the SUIJIN_WORKSPACE override's own logs/ when one is
+        # set — the old Path.home() default made a QA instance append its
+        # sampler lines to the operator's real memory-guard.log.
+        from suijin.server.platform.lib.workspace import logs_dir
+
+        path = logs_dir() / "memory-guard.log"
         path.parent.mkdir(parents=True, exist_ok=True)
         stamp = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
         with path.open("a") as fh:
             fh.write(f"{stamp} {line}\n")
-    except Exception:  # noqa: BLE001
+    except Exception:  # noqa: BLE001 — a failed log line never kills the sampler
         pass
 
 

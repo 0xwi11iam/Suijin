@@ -25,18 +25,17 @@ class TestEnvironmentContract:
         assert "$HOME" in p and "/var/tmp" in p
         assert "background=true" in p
 
-    def test_tmp_warning_never_fires_on_var_tmp(self):
-        from suijin.modules.tools.lib.terminal import execute_terminal  # noqa: F401 — module import for source check
-
-        src = Path(execute_terminal.__module__.replace(".", "/") + ".py")
+    def test_tmp_rewrite_never_touches_var_tmp(self):
         # find the module file via import instead of guessing paths
         import suijin.modules.tools.lib.terminal as term_mod
+        from suijin.modules.tools.lib.terminal import execute_terminal  # noqa: F401 — module import for source check
 
-        src = Path(term_mod.__file__)
-        body = src.read_text()
+        body = Path(term_mod.__file__).read_text()
         # the contradictory substring check must be gone
         assert 'if "/tmp" in cmd' not in body
-        assert re.search(r'\(\?<!var\)/tmp", cmd', body)  # lookbehind guard present
+        assert re.search(r'\(\?<!var\)/tmp/', body)  # rewrite's lookbehind guard present
+        # the SHARED-/tmp advisory retired (no-stick-ons ruling 2026-12-03)
+        assert "SHARED by all" not in body
 
 
 class TestPackRootsV72:

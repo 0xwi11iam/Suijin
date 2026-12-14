@@ -19,7 +19,7 @@ import pytest
 from suijin.server.agent.lib import event_log as event_log_module
 from suijin.server.mesh import bus as bus_module
 from suijin.server.swarm import lifecycle
-from suijin.server.web import console_api
+from suijin.server.web import chat_operator, console_api
 
 TOOL_STEP = (
     '{"thought": "look it up", "reply": "Checking…", "action": "use_tool", '
@@ -30,9 +30,8 @@ FINAL = '{"thought": "read it", "reply": "All good.", "action": "done"}'
 
 @pytest.fixture()
 def isolated_console(tmp_path, monkeypatch):
-    import types as _t
-    monkeypatch.setattr(console_api, "_hunt_identity", lambda *a, **k: (True, ""))
     """A console whose workspace is a temp dir: no bus, no provider, no hunt, no index rebuild."""
+    monkeypatch.setattr(console_api, "_hunt_identity", lambda *a, **k: (True, ""))
     ws = tmp_path / ".suijin"
     (ws / "swarm").mkdir(parents=True)
     (ws / "engagements").mkdir()
@@ -125,6 +124,20 @@ def _script(monkeypatch, replies, on_call=None):
         if on_call is not None:
             on_call(len(seen))  # the call number: 1 is the first step in flight
         return script.pop(0)
+
+    monkeypatch.setattr(console_api, "_chat_generate", generate)
+    return seen
+
+
+@pytest.fixture()
+def seen_attachments(monkeypatch):
+    """A model that records what it was asked and answers FINAL — so a test can prove a
+    refused batch never reached a turn."""
+    seen: list[list[dict]] = []
+
+    def generate(session, messages, on_delta):
+        seen.append([dict(message) for message in messages])
+        return FINAL
 
     monkeypatch.setattr(console_api, "_chat_generate", generate)
     return seen
@@ -306,6 +319,164 @@ def test_a_second_turn_sees_the_first(isolated_console, monkeypatch):
 # ── Stop, queue, delete ─────────────────────────────────────────────────────────────────────
 
 
+# ── attachments on a chat message ──────────────────────────────────────────────────────────
+# The composer already collects {kind: image|text|path, value, name}; until 2026-12-13 the
+# backend dropped them and the model never received them. These pin the whole path:
+# validated at the door, journaled with the message, and in the model's user message.
+
+PNG_DATA_URL = "data:image/png;base64," + (
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAACklEQVR4nGMAAQAABQABDQottAAAAABJRU5ErkJggg=="
+)
+
+
+def _attachments_records(slug):
+    path = console_api._eng_dir(slug) / "events.jsonl"
+    return [
+        record for record in (json.loads(line) for line in path.read_text().splitlines() if line.strip())
+        if record["kind"] == "user.message" and record.get("attachments")
+    ]
+
+
+def test_a_chat_turn_with_an_image_and_a_text_attachment_reaches_the_model_and_the_journal(
+    isolated_console, monkeypatch
+):
+    slug = _chat()
+    seen = _script(monkeypatch, [FINAL])
+    console_api.session_message(slug, {"text": "what is in these?", "attachments": [
+        {"kind": "image", "value": PNG_DATA_URL, "name": "shot.png"},
+        {"kind": "text", "value": "print('hi')\n", "name": "hello.py"},
+    ]})
+    _settle(slug)
+
+    # the model actually received both: the user message is blocks, text first, then each file
+    user = seen[0][-1]
+    assert user["role"] == "user" and isinstance(user["content"], list)
+    assert user["content"][0] == {"type": "text", "text": "what is in these?"}
+    image = user["content"][1]
+    assert image["type"] == "image" and image["mediaType"] == "image/png" and image["name"] == "shot.png"
+    assert image["data"] == PNG_DATA_URL.split(",", 1)[1]
+    assert user["content"][2]["type"] == "text"
+    assert "[attached file: hello.py]" in user["content"][2]["text"] and "print('hi')" in user["content"][2]["text"]
+
+    # journaled with the message: a reloaded transcript still shows them
+    journaled = _attachments_records(slug)
+    assert len(journaled) == 1
+    assert [(a["kind"], a["name"]) for a in journaled[0]["attachments"]] == [("image", "shot.png"), ("text", "hello.py")]
+    rebuilt = console_api.session_snapshot(slug)["snapshot"]["messages"][0]["content"]
+    assert rebuilt[0]["text"] == "what is in these?"
+    assert rebuilt[1] == {"type": "image", "mediaType": "image/png", "data": image["data"],
+                          "name": "shot.png", "occurredAt": rebuilt[1]["occurredAt"]}
+    assert rebuilt[2]["type"] == "text" and "hello.py" in rebuilt[2]["text"]
+    # and the live ring carries them too
+    user_events = [e for e in console_api.session_events(slug, after=0)["events"] if e["type"] == "user"]
+    assert user_events[0]["attachments"][0]["name"] == "shot.png"
+
+
+def test_a_console_chat_on_a_no_vision_leader_degrades_the_picture(isolated_console, monkeypatch):
+    """The console wires the turn to the leader's vision answer (config/model): a
+    no-vision leader gets the labeled note, the picture never leaves the box, and the
+    operator is told once that the picture was not read."""
+    slug = _chat()
+    monkeypatch.setattr(console_api, "_chat_leader_vision", lambda: False)
+    seen = _script(monkeypatch, [FINAL])
+    console_api.session_message(slug, {"text": "what is in these?", "attachments": [
+        {"kind": "image", "value": PNG_DATA_URL, "name": "shot.png"},
+    ]})
+    _settle(slug)
+
+    user = seen[0][-1]
+    assert all(block.get("type") != "image" for block in user["content"])
+    assert "[an image was attached: shot.png]" in user["content"][1]["text"]
+    says = [
+        json.loads(line) for line in (console_api._eng_dir(slug) / "events.jsonl").read_text().splitlines()
+        if json.loads(line).get("phase") == "say"
+    ]
+    assert len(says) == 1 and "can't read images" in says[0]["content"] and "shot.png" in says[0]["content"]
+
+
+def test_a_console_chat_on_a_vision_leader_still_sends_the_block(isolated_console, monkeypatch):
+    slug = _chat()
+    monkeypatch.setattr(console_api, "_chat_leader_vision", lambda: True)
+    seen = _script(monkeypatch, [FINAL])
+    console_api.session_message(slug, {"text": "what is in these?", "attachments": [
+        {"kind": "image", "value": PNG_DATA_URL, "name": "shot.png"},
+    ]})
+    _settle(slug)
+    assert seen[0][-1]["content"][1]["type"] == "image"
+
+
+def test_the_leader_vision_probe_asks_about_the_model_generate_would_call(isolated_console, monkeypatch):
+    """A silent config is not an unknown model: generate() falls back to its branch
+    default, and the probe must degrade on THAT — deepseek's default is text-only."""
+    from suijin.modules.platform.lib import config_loader as config_loader_module
+    from suijin.modules.providers.lib import model_meta as model_meta_module
+
+    monkeypatch.setattr(config_loader_module, "load_env", lambda: None)
+    monkeypatch.setattr(
+        model_meta_module,
+        "_catalog",
+        lambda: {
+            "providers": {
+                "deepseek": {"models": {"deepseek-v4-flash": {"input_modalities": ["text"]}}},
+                "zai": {"models": {"glm-5.3": {"input_modalities": ["text", "image"]}}},
+            }
+        },
+    )
+    monkeypatch.setattr(config_loader_module, "load_config", lambda: {"provider": "deepseek"})
+    assert console_api._chat_leader_vision() is False
+    monkeypatch.setattr(config_loader_module, "load_config", lambda: {"provider": "zai", "zai_model": "glm-5.3"})
+    assert console_api._chat_leader_vision() is True
+    monkeypatch.setattr(config_loader_module, "load_config", lambda: {"provider": "zai", "model": "deepseek:deepseek-v4-flash"})
+    assert console_api._chat_leader_vision() is False  # the model's own prefix is authoritative
+
+
+@pytest.mark.parametrize("attachments, needle", [
+    ([{"kind": "video", "value": "x"}], "kind must be image, text, url or path"),
+    ([{"kind": "text", "value": ""}], "empty value"),
+    ([{"kind": "image", "value": "not a data url"}], "image must be a base64 data URL"),
+    ([{"kind": "image", "value": "data:image/svg+xml;base64,PHN2Zz4="}], "image must be a base64 data URL"),
+    ([{"kind": "text", "value": "x" * (chat_operator.CHAT_ATTACHMENT_ITEM_CAP + 1)}], "too large"),
+])
+def test_attachments_a_client_must_not_send_are_refused_with_a_clear_error(
+    isolated_console, seen_attachments, attachments, needle
+):
+    slug = _chat()
+    with pytest.raises(console_api.HTTPException) as refused:
+        console_api.session_message(slug, {"text": "hi", "attachments": attachments})
+    assert refused.value.status_code == 400
+    assert needle in refused.value.detail
+    # nothing was journaled and no turn ran
+    path = console_api._eng_dir(slug) / "events.jsonl"
+    kinds = [json.loads(line)["kind"] for line in path.read_text().splitlines() if line.strip()] if path.exists() else []
+    assert kinds == []
+    assert slug not in console_api._chat_running
+    assert seen_attachments == []
+
+
+def test_too_many_attachments_are_refused(isolated_console, seen_attachments):
+    slug = _chat()
+    eleven = [{"kind": "text", "value": f"file {n}", "name": f"f{n}.txt"} for n in range(11)]
+    with pytest.raises(console_api.HTTPException) as refused:
+        console_api.session_message(slug, {"text": "hi", "attachments": eleven})
+    assert refused.value.status_code == 400 and "at most 10" in refused.value.detail
+    assert seen_attachments == []
+
+
+def test_a_missing_or_malformed_attachments_field_behaves_exactly_as_before(isolated_console, monkeypatch):
+    slug = _chat()
+    seen = _script(monkeypatch, [FINAL, FINAL])
+    console_api.session_message(slug, {"text": "no field"})
+    _settle(slug)
+    console_api.session_message(slug, {"text": "not a list", "attachments": "oops"})
+    _settle(slug)
+    # plain text in, plain text out: no attachments block, no error
+    assert seen[0][-1] == {"role": "user", "content": "no field"}
+    assert seen[1][-1] == {"role": "user", "content": "not a list"}
+    assert _attachments_records(slug) == []
+    errors = [e for e in console_api.session_events(slug, after=0)["events"] if e["type"] == "error"]
+    assert errors == []
+
+
 def test_stop_ends_the_turn_after_its_current_step_and_touches_no_agent(isolated_console, monkeypatch):
     slug = _chat()
 
@@ -323,6 +494,26 @@ def test_stop_ends_the_turn_after_its_current_step_and_touches_no_agent(isolated
         event["text"] for event in console_api.session_events(slug, after=0)["events"] if event["type"] == "notice"
     ]
     assert notices == ["stopped — send a message to continue"]
+
+
+def test_a_queued_message_keeps_its_attachments_when_the_turn_reads_it(isolated_console, monkeypatch):
+    slug = _chat()
+
+    def send_during_the_first_call(call):
+        if call == 1:
+            console_api.session_message(slug, {"text": "and this file?", "attachments": [
+                {"kind": "text", "value": "queued = True\n", "name": "queued.py"},
+            ]})
+
+    seen = _script(monkeypatch, [TOOL_STEP, FINAL], on_call=send_during_the_first_call)
+    console_api.session_message(slug, {"text": "what is running?"})
+    _settle(slug)
+    interjection = seen[1][-1]
+    assert interjection["role"] == "user" and isinstance(interjection["content"], list)
+    assert "and this file?" in interjection["content"][0]["text"]
+    assert "[attached file: queued.py]" in interjection["content"][1]["text"]
+    # journaled as read, attachments with it
+    assert [r["attachments"][0]["name"] for r in _attachments_records(slug)] == ["queued.py"]
 
 
 def test_a_message_sent_while_the_turn_works_is_read_before_the_next_step(isolated_console, monkeypatch):
@@ -449,7 +640,12 @@ def test_a_finished_chat_job_journals_its_result_and_stores_it(isolated_console,
     CHAT_RECORD_CAP was never imported, the suppress hid the NameError, and both writes died)."""
     from suijin.modules.tools.lib import dispatch
 
-    monkeypatch.setattr(dispatch, "route_tool", lambda name, args, config=None: "job tool output")
+    def _slow_fake(name, args, config=None):
+        time.sleep(0.3)  # genuinely slow: the gate (0.05s below) must trip — the sync path restored 2026-12-13 answers fast fakes directly
+        return "job tool output"
+
+    monkeypatch.setattr(dispatch, "route_tool", _slow_fake)
+    monkeypatch.setattr(console_api, "_CHAT_JOB_GATE_S", 0.05)
     monkeypatch.setattr(console_api, "_CHAT_JOBS", {})
     slug = _chat("job chat")
     reply = console_api._chat_tool(slug, "nmap_scan", {"target": "example.com"})
@@ -638,3 +834,173 @@ def test_prose_stays_prose_and_tools_survive_salvage():
     )
     assert tool["action"] == "use_tool" and tool["tool_name"] == "local_sys_info"
     assert tool["reply"] == "Checking the swarm…"
+
+
+# ── the composer's model pick rides the next turn (operator 2026-12-13) ────────────────────
+
+
+def test_the_composers_runtime_pick_reaches_the_next_generate_call(isolated_console, monkeypatch):
+    """The shared picker's runtime envelope must change what the next turn's generate call
+    runs: stored on the session, overlaid onto the routed tier config, captured here."""
+    import suijin.modules.platform.lib.config_loader as config_loader
+    import suijin.modules.providers.lib as providers_lib
+
+    slug = _chat()
+    result = console_api.session_config(
+        slug, {"runtime": {"providerId": "deepseek", "model": "deepseek-v4-flash", "reasoningEffort": "high"}}
+    )
+    assert "session" in result
+    meta = json.loads((isolated_console.ws / "engagements" / slug / "engagement.json").read_text())
+    assert meta["runtime_pick"] == {"providerId": "deepseek", "model": "deepseek-v4-flash", "effort": "high"}
+
+    captured: dict = {}
+
+    def fake_generate(messages, cfg, on_delta=None):
+        captured["cfg"] = cfg
+        return FINAL
+
+    monkeypatch.setattr(providers_lib, "generate", fake_generate)
+    monkeypatch.setattr(config_loader, "load_config", lambda: {"provider": "zai", "model_1": "glm-5.3"})
+    monkeypatch.setattr(config_loader, "load_env", lambda: None)
+
+    console_api.session_message(slug, {"text": "switch brains"})
+    _settle(slug)
+    assert captured["cfg"]["provider"] == "deepseek"
+    assert captured["cfg"]["deepseek_model"] == "deepseek-v4-flash"
+    assert captured["cfg"]["intelligence"] == "high"
+
+
+def test_an_effort_the_model_refuses_answers_with_the_providers_sentence(isolated_console):
+    """The session pick validates effort like the global runtime PATCH does — the composer
+    shows the refusal, nothing is stored, and the turn keeps the previous brain."""
+    slug = _chat()
+    console_api.session_config(slug, {"runtime": {"providerId": "deepseek", "model": "deepseek-v4-flash"}})
+    refused = console_api.session_config(
+        slug, {"runtime": {"providerId": "deepseek", "model": "deepseek-v4-flash", "reasoningEffort": "ultracode"}}
+    )
+    assert refused.status_code == 400
+    assert "accepts" in refused.body.decode() or "accepts" in getattr(refused, "body", b"").decode()
+    meta = json.loads((isolated_console.ws / "engagements" / slug / "engagement.json").read_text())
+    assert meta["runtime_pick"]["effort"] == ""
+
+
+def test_a_model_switch_never_persists_an_invalid_carried_effort(isolated_console, monkeypatch):
+    """Tester bug 2026-12-13: ultracode was reachable on the previous model; switching to a
+    model that refuses it silently persisted the invalid pair. A model change revalidates
+    the carried effort — invalid means it resets to the model's default (""), never persists."""
+    import suijin.modules.providers.lib.model_meta as model_meta_module
+
+    levels = {
+        "zai": {"glm-5.3": ["low", "medium", "high", "max", "ultracode"]},
+        "deepseek": {"deepseek-v4-flash": ["low", "medium", "high"]},
+    }
+    monkeypatch.setattr(model_meta_module, "supported_effort_levels", lambda provider, model, cfg=None: levels.get(str(provider), {}).get(str(model), []))
+    slug = _chat()
+    console_api.session_config(slug, {"runtime": {"providerId": "zai", "model": "glm-5.3", "reasoningEffort": "ultracode"}})
+    meta = json.loads((isolated_console.ws / "engagements" / slug / "engagement.json").read_text())
+    assert meta["runtime_pick"] == {"providerId": "zai", "model": "glm-5.3", "effort": "ultracode"}  # the valid pair kept
+    console_api.session_config(slug, {"runtime": {"providerId": "deepseek", "model": "deepseek-v4-flash"}})
+    meta = json.loads((isolated_console.ws / "engagements" / slug / "engagement.json").read_text())
+    assert meta["runtime_pick"]["model"] == "deepseek-v4-flash"
+    assert meta["runtime_pick"]["effort"] == ""  # the invalid carried effort never persists
+
+
+def test_a_streamed_thinking_block_journals_its_real_span(isolated_console, monkeypatch):
+    """The reasoning record carries started/ended stamps — the reloaded transcript shows the
+    REAL thinking span instead of inventing 0.1s (operator 2026-12-13)."""
+    slug = _chat()
+
+    def generate(session, messages, on_delta):
+        on_delta("reasoning", "thinking one")
+        time.sleep(0.01)
+        on_delta("reasoning", "thinking two")
+        return FINAL
+
+    monkeypatch.setattr(console_api, "_chat_generate", generate)
+    console_api.session_message(slug, {"text": "think, then answer"})
+    _settle(slug)
+    path = console_api._eng_dir(slug) / "events.jsonl"
+    records = [json.loads(line) for line in path.read_text().splitlines() if line.strip()]
+    thoughts = [r for r in records if r.get("kind") == "assistant.reasoning"]
+    assert thoughts, records
+    thought = thoughts[0]
+    assert thought["started"] and thought["ended"] and thought["ended"] >= thought["started"]
+    # The shaped ring carries BOTH the live deltas (occurredAt only) and the record with
+    # the real span — the record is what a RELOADED printer reads, stamps included.
+    events = console_api.session_events(slug, after=0)["events"]
+    reasoning = [e for e in events if e["type"] == "reasoning-delta"]
+    assert reasoning, events
+    with_stamps = [e for e in reasoning if e.get("started") and e.get("ended")]
+    assert with_stamps, reasoning
+    assert with_stamps[0]["occurredAt"]
+
+
+# ── chat search: GET /api/console/search (operator 2026-12-13) ─────────────────────────────
+
+
+def test_search_finds_a_chat_by_title(isolated_console):
+    _chat("billing dispute walkthrough")
+    _chat("unrelated hunt")
+    page = console_api.console_search("billing")
+    assert [r["id"] for r in page["results"]] == ["billing-dispute-walkthrough"]
+    assert page["results"][0]["title"] == "billing dispute walkthrough"
+    assert page["results"][0]["matchStart"] is None  # a title hit carries no content snippet
+
+
+def test_search_finds_a_word_deep_in_a_chat(isolated_console, monkeypatch):
+    slug = _chat("long hunt")
+    log = console_api._chat_log(slug)
+    log.append("user.message", content="kickoff")
+    filler = "recon noise " * 400
+    log.append("assistant.message", content=filler, phase="final")
+    log.append("assistant.message", content="the sso-bypass worked on the staging portal", phase="final")
+    log.flush()  # the journal flush-batches (~50ms); a reader must never miss the tail
+    page = console_api.console_search("sso-bypass")
+    assert len(page["results"]) == 1 and page["results"][0]["id"] == slug
+    hit = page["results"][0]
+    assert hit["matchStart"] is not None and hit["matchEnd"] > hit["matchStart"]
+    assert "sso-bypass" in hit["preview"][hit["matchStart"]:hit["matchEnd"]].lower()
+
+
+def test_search_terms_are_all_required(isolated_console):
+    _chat("payment portal review")
+    log = console_api._chat_log("payment-portal-review")
+    log.append("user.message", content="check the checkout flow")
+    log.flush()  # the journal flush-batches (~50ms)
+    assert console_api.console_search("payment checkout")["results"]
+    assert console_api.console_search("payment nonexistent")["results"] == []
+
+
+def test_search_no_match_is_an_empty_page(isolated_console):
+    _chat("quiet chat")
+    page = console_api.console_search("zzznotfoundzzz")
+    assert page["results"] == [] and page["hasMore"] is False and page["nextOffset"] is None
+
+
+def test_search_caps_results_and_pages(isolated_console):
+    for n in range(5):
+        _chat(f"cap target {n}")
+    page = console_api.console_search("cap target", limit=2)
+    assert len(page["results"]) == 2 and page["hasMore"] is True and page["nextOffset"] == 2
+    rest = console_api.console_search("cap target", limit=50, offset=2)
+    assert len(rest["results"]) == 3 and rest["hasMore"] is False
+
+
+def test_search_orders_by_recency(isolated_console):
+    _chat("recency alpha")
+    time.sleep(0.05)
+    _chat("recency beta")
+    page = console_api.console_search("recency")
+    assert [r["title"] for r in page["results"]] == ["recency beta", "recency alpha"]
+
+
+def test_search_empty_query_is_a_clean_recent_page(isolated_console):
+    _chat("recent one")
+    page = console_api.console_search("")
+    assert "results" in page and "hasMore" in page  # bounded recent page, never a crash
+    assert all(r["matchStart"] is None for r in page["results"])
+
+
+def test_search_limit_is_capped(isolated_console):
+    page = console_api.console_search("anything", limit=5000)
+    assert page["limit"] <= 50

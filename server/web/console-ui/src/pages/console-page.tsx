@@ -46,14 +46,15 @@ import { EngagementDetailPanel } from "@/ops/engagements";
 // SuijinHome renders natively in the console, same contract, no postMessage seam.
 import { SuijinHome, type HeroBridge, type HeroSubmitMessage } from "@/console/hero/suijin-home";
 import { HERO_DEFAULT_KIND, type HeroKind, type HeroMode, type HeroPermissions } from "@/console/hero/protocol";
+import { attachmentFileContent, type ComposerAttachment } from "@/console/composer-attachment-model";
 
 import { ConsoleInspector } from "@/console/inspector";
-import { ConsoleSessionRail } from "@/console/session-rail";
 import { addFindingToDraft } from "@/console/finding-context";
 import type { FindingRecord } from "@/types";
 import { consoleSnapshotKey, useConsoleWorkspace } from "@/console/use-console-workspace";
 import type { SettingsResponse } from "@/components/console-control/contracts";
 import { JsonView } from "@/console/json-view";
+import { RenderBoundary } from "@/components/render-boundary";
 
 interface FeedbackResult { saved: boolean; path?: string; submitted: boolean; previewId?: string; preview?: { url: string; body: unknown; headers: unknown; warnings: string[] }; error?: string }
 type ConfirmAction = { kind: "close" | "clear" | "delete" | "delete-live" | "drain"; id: string; title: string };
@@ -115,11 +116,11 @@ function ConsolePageContent({embeddedSessionId,embeddedBackendId,onOpenDockChat,
   useEffect(() => {
     if (search.get("new") === "1") setHeroKind(search.get("kind") === "engagement" ? "engagement" : HERO_DEFAULT_KIND);
   }, [search]);
-  const [heroFiles, setHeroFiles] = useState<File[]>([]);
+  const [heroAttachments, setHeroAttachments] = useState<ComposerAttachment[]>([]);
   // The landing frame hands over a whole submission. `submit` reads the hero settings from this
   // ref rather than its render closure, so a session is never created with the previous selection.
-  const heroSettings = useRef({ permissions: heroPermissions, mode: heroMode, kind: heroKind, files: heroFiles, model: undefined as string | undefined });
-  heroSettings.current = { permissions: heroPermissions, mode: heroMode, kind: heroKind, files: heroFiles, model: heroSettings.current.model };
+  const heroSettings = useRef({ permissions: heroPermissions, mode: heroMode, kind: heroKind, attachments: heroAttachments, model: undefined as string | undefined });
+  heroSettings.current = { permissions: heroPermissions, mode: heroMode, kind: heroKind, attachments: heroAttachments, model: heroSettings.current.model };
   // The landing waits to hear whether its submission became a session; it keeps the text if not.
   const heroBridge = useRef<HeroBridge | null>(null);
   // A session deleted from the SIDEBAR while it is open here: leave the dead route
@@ -144,11 +145,11 @@ function ConsolePageContent({embeddedSessionId,embeddedBackendId,onOpenDockChat,
     // stale closure — two creates, the prompt bubble doubled). The
     // composer submit owns creation: draft + submit is enough.
     if (!submission.text.trim()) return;
-    heroSettings.current = { permissions: submission.permissions, mode: submission.mode, kind: submission.kind, files: submission.files, model: submission.model };
+    heroSettings.current = { permissions: submission.permissions, mode: submission.mode, kind: submission.kind, attachments: submission.attachments, model: submission.model };
     setHeroPermissions(submission.permissions);
     setHeroMode(submission.mode);
     setHeroKind(submission.kind);
-    setHeroFiles(submission.files);
+    setHeroAttachments(submission.attachments);
     workspace.setRootDraft(submission.text);
     void submit(true);
   };
@@ -579,8 +580,8 @@ function ConsolePageContent({embeddedSessionId,embeddedBackendId,onOpenDockChat,
           const hero = heroSettings.current;
           // A CHAT is a conversation with Suijin and never spawns a hunt; an ENGAGEMENT does.
           const chat = hero.kind !== "engagement";
-          if (!chat && hero.mode === "pentest" && !hero.files.length) { setNotice("Upload a text scope document before starting a pentest."); heroBridge.current?.reject("Upload a text scope document before starting a pentest."); return; }
-          const created = await createOwnedSession({ title: text.slice(0, 120), spawn: !chat && !hero.files.length, kind: chat ? "chat" : "engagement", role: "audit", autonomyMode: DEFAULT_AUTONOMY_MODE, permissions: hero.permissions, mode: hero.mode, model: hero.model } as ConsoleCreateSessionInput).catch((error: unknown) => { setNotice(error instanceof Error ? error.message : "Couldn't start the chat. Try again."); return null; });
+          if (!chat && hero.mode === "pentest" && !hero.attachments.length) { setNotice("Upload a text scope document before starting a pentest."); heroBridge.current?.reject("Upload a text scope document before starting a pentest."); return; }
+          const created = await createOwnedSession({ title: text.slice(0, 120), spawn: !chat && !hero.attachments.length, kind: chat ? "chat" : "engagement", role: "audit", autonomyMode: DEFAULT_AUTONOMY_MODE, permissions: hero.permissions, mode: hero.mode, model: hero.model } as ConsoleCreateSessionInput).catch((error: unknown) => { setNotice(error instanceof Error ? error.message : "Couldn't start the chat. Try again."); return null; });
           if (!created) { setNotice("Couldn't start the chat. Try again."); heroBridge.current?.reject("Couldn't start the chat. Try again."); return; }
           justCreated.current = created.id;
           // clear the typed draft BEFORE remapping so the new session's
@@ -595,9 +596,13 @@ function ConsolePageContent({embeddedSessionId,embeddedBackendId,onOpenDockChat,
           // 5 seconds"); invalidate now and the row is there before the eye moves
           queryClient.invalidateQueries({ queryKey: ["host-sidebar-chats"] });
           onDockSessionResolved?.(client.backendId, created.id, created);
-          if (hero.files.length) {
+          // TWO CHANNELS (operator 2026-12-13): an ENGAGEMENT's text attachments are inbox
+          // documents — the upload endpoint stores them and the briefing lists them. A CHAT's
+          // attachments ride the first message in the ConsoleMessageInput shape, so the server's
+          // validate_attachments finally sees them (raw File objects never reached it before).
+          if (!chat && hero.attachments.length) {
             try {
-              const files = await Promise.all(hero.files.map(async file => ({ name: file.name, content: await file.text() })));
+              const files = hero.attachments.filter(item => item.kind === "text").map(item => ({ name: item.name, content: attachmentFileContent(item) }));
               const upload = await fetch(`/api/console/sessions/${encodeURIComponent(created.id)}/files`, {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
@@ -606,19 +611,24 @@ function ConsolePageContent({embeddedSessionId,embeddedBackendId,onOpenDockChat,
               if (!upload.ok) {
                 const detail = await upload.json().catch(() => ({}));
                 setNotice(detail.error || "The inbox upload failed.");
-                setHeroFiles([]);
+                setHeroAttachments([]);
                 heroBridge.current?.reject(detail.error || "The inbox upload failed.");
                 return;
               }
-            } catch { setNotice("The inbox upload failed."); setHeroFiles([]); heroBridge.current?.reject("The inbox upload failed."); return; }
-            setHeroFiles([]);
+            } catch { setNotice("The inbox upload failed."); setHeroAttachments([]); heroBridge.current?.reject("The inbox upload failed."); return; }
+            setHeroAttachments([]);
           }
           // Only now does the console own the prompt: a session exists and its inbox is in place.
           heroBridge.current?.accept();
           navigate(`/chats/${created.id}`, { replace: true });
           // post directly — this closure's workspace still points at the
-          // old (blank) session id
-          try { await sendConsoleMessage(created.id, { text, attachments: [] }); }
+          // old (blank) session id. A chat's attachments ride THIS message
+          // ({kind, value, name} — the read values, not File objects); an
+          // engagement's ride the inbox above.
+          const firstMessageAttachments = chat
+            ? hero.attachments.map(({ kind, value, name }) => ({ kind, value, name }))
+            : [];
+          try { await sendConsoleMessage(created.id, { text, attachments: firstMessageAttachments }); }
           catch { setNotice("The chat started but the message didn't land. Send it again."); }
         })();
         return;
@@ -635,7 +645,9 @@ function ConsolePageContent({embeddedSessionId,embeddedBackendId,onOpenDockChat,
     requestAnimationFrame(() => document.querySelector<HTMLTextAreaElement>(".console-composer textarea")?.focus());
   };
   const activeResource=activeChatId?parseChatResourceKey(activeChatId,client.backendId):undefined;
-  const rail = <HostSidebarChatHistory selectedId={pendingChatSelection?.id??activeResource?.id??sessionId} selectedBackendId={pendingChatSelection?.backendId??activeResource?.backendId??client.backendId} onPendingChatChange={showPendingChat} isPendingChatCurrent={isPendingChatCurrent} onOpenDockChat={replaceChatInPlace} onCreate={backendId=>void createChatOnHost(backendId)} onSelect={()=>setRailOpen(false)} />;
+  // The sidebar is its own boundary: a bad roster row or saved-session payload never takes
+  // the conversation (or the whole frame) down with it.
+  const rail = <RenderBoundary key={`${client.backendId}:${sessionId ?? ""}`} label="Chat history"><HostSidebarChatHistory selectedId={pendingChatSelection?.id??activeResource?.id??sessionId} selectedBackendId={pendingChatSelection?.backendId??activeResource?.backendId??client.backendId} onPendingChatChange={showPendingChat} isPendingChatCurrent={isPendingChatCurrent} onOpenDockChat={replaceChatInPlace} onCreate={backendId=>void createChatOnHost(backendId)} onSelect={()=>setRailOpen(false)} /></RenderBoundary>;
 
   const inspector = snapshot && <ConsoleInspector onAddFinding={onAddFinding} snapshot={snapshot} busy={workspace.busy} stagePrompt={(text) => { workspace.setRootDraft(text); if (!embedded) navigate(`/chats/${snapshot.session.id}`); setNotice("Added a draft message. Review it, then send."); }} onScope={() => navigate(`/project${controlsQuery}`)} onDrain={() => setConfirm({ kind: "drain", id: snapshot.session.id, title: snapshot.title })} onHarness={(providerId, event) => {
     const generationId = snapshot.harness?.generationId;
@@ -687,9 +699,23 @@ function ConsolePageContent({embeddedSessionId,embeddedBackendId,onOpenDockChat,
         paused={pausedLocal}
         onSend={text => { workspace.setDraft(text); void submit(); }}
         onTogglePause={() => { const next = !pausedLocal; setPausedLocal(next); void pauseNow(next ? "pause" : "resume"); }}
+        runtime={snapshot.session.runtimePick
+          // THE CHIP READS THE SESSION'S OWN PICK (operator 2026-12-13) — it survives a
+          // reload because it is this session's brain, not the global runtime's.
+          ? { providerId: snapshot.session.runtimePick.providerId, model: snapshot.session.runtimePick.model, effort: snapshot.session.runtimePick.effort }
+          : snapshot.runtime}
+        onConfigureRuntime={async (selection) => {
+          // THE PICK RIDES THE NEXT TURN (operator 2026-12-13): the session's own
+          // configuration; a refusal surfaces through the workspace and the chip reverts.
+          const result = await workspace.perform(() => configureChatRuntime(scopedApi, snapshot.session.id, selection, snapshot.runtime), snapshot.session.id);
+          if (!result) throw new Error("The model pick was refused.");
+        }}
       />
     : null;
-  const chatContent = <section data-console-resource={sessionId?chatResourceKey({backendId:client.backendId,id:sessionId}):undefined} data-console-session={sessionId} className="flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+  // THE ROUTE'S BOUNDARY: whatever this chat's page renders from server data, a throw
+  // inside it becomes a card in the page area; the rail, the dock and the rest of the app
+  // stay mounted and usable.
+  const chatContent = <RenderBoundary key={`${client.backendId}:${sessionId ?? "new"}`} label="Chat"><section data-console-resource={sessionId?chatResourceKey({backendId:client.backendId,id:sessionId}):undefined} data-console-session={sessionId} className="flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
 
 
         {snapshot?.focusedFinding && <Disclosure key={snapshot.focusedFinding.id} className="shrink-0 bg-muted/10 px-4 py-3 text-xs" defaultOpen={search.get("intent") === "impact"} summary={<>{snapshot.focusedFinding.title} · {snapshot.focusedFinding.severity}</>} triggerClassName="cursor-pointer font-medium"><div className="max-h-64 space-y-3 overflow-auto pt-3"><p className="whitespace-pre-wrap">{snapshot.focusedFinding.description}</p><div><div className="font-medium">Impact</div>{snapshot.focusedFinding.impactAssessment ? <JsonView value={snapshot.focusedFinding.impactAssessment} className="mt-2" /> : <p className="mt-1 text-muted-foreground">Not assessed yet.</p>}</div><Button size="sm" variant="outline" asChild><Link to={`/fix${controlsQuery}&finding=${encodeURIComponent(snapshot.focusedFinding.id)}`}>Prepare a fix</Link></Button></div></Disclosure>}
@@ -702,7 +728,7 @@ function ConsolePageContent({embeddedSessionId,embeddedBackendId,onOpenDockChat,
         <Fragment key={sessionId ?? "new"}>
         {recoveringSession || workspace.loading ? <ConversationSkeleton /> : !snapshot && sessionId ? <ConversationSkeleton /> : snapshot && snapshot.session.kind === "engagement" ? <EngagementWorkspaceHeader session={snapshot.session} agentActive={snapshot.events.some((e) => /assistant|tool|reasoning/.test(e.type))} showDetails={search.get("view") === "details"} onToggleDetails={() => navigate(`${location.pathname}?${search.get("view") === "details" ? "" : "view=details"}`, { replace: true })} transcript={printer} details={<EngagementDetailPanel id={snapshot.session.id} embedded />} onPause={() => pauseNow("pause")} onResume={() => pauseNow("resume")} onStop={() => pauseNow("cancel")} onDelete={() => setConfirm({ kind: "delete", id: snapshot.session.id, title: snapshot.title })} /> : snapshot ? workerId && !worker ? <div className="grid flex-1 place-items-center p-8 text-center"><div><h2 className="text-base font-medium">This sub-agent has ended</h2><Button className="mt-4" variant="outline" onClick={() => navigate(`/chats/${snapshot.session.id}`)}>Back</Button></div></div> : printer : <div className="console-enter flex min-h-0 flex-1 flex-col"><SuijinHome permissions={heroPermissions} mode={heroMode} kind={heroKind} busy={workspace.busy} readOnly={readOnlyTeam} onSubmit={startFromHero} onHistory={() => setRailOpen(true)} onNavigate={(to) => void navigate(to)} onSelect={(selection) => { setHeroPermissions(selection.permissions); setHeroMode(selection.mode); setHeroKind(selection.kind); }} ref={heroBridge} /></div>}
         </Fragment>
-      </section>;
+      </section></RenderBoundary>;
 
   
 /** ENGAGEMENTS ARE CHATS WITH A TARGET (operator 2026-11-29): the workspace shows the same

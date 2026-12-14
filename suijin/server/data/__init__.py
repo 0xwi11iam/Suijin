@@ -125,7 +125,7 @@ def _q_engagement(engagement: str = "_default") -> dict:
         files = [p for p in d.rglob("*") if p.is_file()] if d.exists() else []
         out["files_n"] = len(files)
         if files:
-            out["last_write_age_s"] = int(now := time.time() - max(p.stat().st_mtime for p in files))
+            out["last_write_age_s"] = int(time.time() - max(p.stat().st_mtime for p in files))
         out["reports"] = [p.name for p in (d / "reports").glob("*")][:10] if (d / "reports").exists() else []
     return out
 

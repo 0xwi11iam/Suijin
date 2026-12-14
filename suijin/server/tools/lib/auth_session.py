@@ -172,10 +172,8 @@ def browser_login_capture(target: str, name: str = "") -> dict:
             page.goto(f"https://{target}", timeout=20000)
         print("\n  browser is open — navigate and log in (2FA/SSO are fine).")
         print("  when you're logged in, come back here and press Enter…")
-        try:
+        with contextlib.suppress(EOFError):
             input()
-        except EOFError:
-            pass
         state = ctx.storage_state()
         ctx.close()
         browser.close()

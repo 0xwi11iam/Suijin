@@ -22,7 +22,6 @@ from __future__ import annotations
 import contextlib
 import json
 import socket
-import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -31,7 +30,7 @@ from urllib.parse import urlparse
 
 def _ws_root() -> Path:
     with contextlib.suppress(Exception):
-        from suijin.server.platform.lib.workspace import WORKSPACE_DIR, base_dir
+        from suijin.server.platform.lib.workspace import base_dir
 
         return base_dir()
     return Path.home() / ".suijin"

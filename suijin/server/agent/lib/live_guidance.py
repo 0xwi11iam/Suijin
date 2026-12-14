@@ -28,7 +28,7 @@ def context_path() -> Path:
     return state_dir() / "context.md"
 
 
-def write_guidance(line: str, mode: str = "", origin: str = "console") -> None:
+def write_guidance(line: str, mode: str = "", origin: str = "console") -> str:
     """Append one operator guidance line. The think node consumes it.
 
     FORENSIC PERSISTENCE (2026-10-30, the fabricated-wrap-up incident):
@@ -36,7 +36,11 @@ def write_guidance(line: str, mode: str = "", origin: str = "console") -> None:
     'operator-requested wrap-up' the operator never sent, NO trace
     existed to prove the source. Every write now also lands in the
     append-only guidance_log.md WITH its origin, so the next fabrication
-    (or fat-fingered autocomplete) is provable."""
+    (or fat-fingered autocomplete) is provable.
+
+    Returns "" on success or a short reason it was not delivered: the
+    operator typed it and the console said it was written, so a failed
+    write must reach the caller instead of dying here."""
     import time
 
     try:
@@ -49,13 +53,18 @@ def write_guidance(line: str, mode: str = "", origin: str = "console") -> None:
         log = p.parent / "guidance_log.md"
         with log.open("a", encoding="utf-8") as fh:
             fh.write(f"- {time.strftime('%Y-%m-%d %H:%M:%S')} [{origin}] {tag}{str(line).strip()[:400]}\n")
-    except OSError:
-        pass  # guidance must never break the input loop
+        return ""
+    except OSError as e:  # guidance must never break the input loop
+        return f"{type(e).__name__}: {e}"
 
 
 def read_and_clear_guidance() -> str:
     """Read all pending guidance, return as a section body, truncate.
-    Empty string when nothing is pending."""
+    Empty string when nothing is pending.
+
+    A read that FAILS is not "nothing pending": the guidance stays on disk
+    (never truncated on an error) and the failure is said on stderr so the
+    operator knows their line was not delivered this turn."""
     try:
         p = guidance_path()
         if not p.is_file():
@@ -64,7 +73,10 @@ def read_and_clear_guidance() -> str:
         if body:
             p.write_text("", encoding="utf-8")  # consumed
         return body
-    except OSError:
+    except OSError as e:
+        import sys
+
+        print(f"[guidance] unreadable, kept for the next turn: {type(e).__name__}: {e}", file=sys.stderr)
         return ""
 
 

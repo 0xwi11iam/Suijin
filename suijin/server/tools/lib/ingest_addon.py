@@ -12,7 +12,9 @@ from suijin.server.tools.lib.ingest import record_traffic
 
 def response(flow):
     """Every response: record it."""
-    try:
+    import contextlib
+
+    with contextlib.suppress(Exception):  # the addon never breaks the proxy
         record_traffic(
             method=flow.request.method,
             url=flow.request.pretty_url,
@@ -21,5 +23,3 @@ def response(flow):
             resp_headers=dict(flow.response.headers),
             body_preview=flow.response.text[:500] if flow.response.content else "",
         )
-    except Exception:
-        pass  # the addon never breaks the proxy

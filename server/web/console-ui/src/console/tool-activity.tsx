@@ -15,8 +15,10 @@ import type { ToolCallState } from "./transcript";
 import "./tool-activity.css";
 import { Disclosure } from "@/components/ui/disclosure";
 import { JsonView } from "@/console/json-view";
+import { safeJsonText } from "./json-pretty";
 
 function toolKind(name: string) {
+  name = typeof name === "string" ? name : "";
   if (/todo|plan|checklist/i.test(name)) return { Icon: ListChecks, label: "Plan" };
   if (/spawn|delegate|agent.*create/i.test(name)) return { Icon: Users, label: "Agents" };
   if (/message|send.*agent/i.test(name)) return { Icon: MessageSquare, label: "Messages" };
@@ -213,7 +215,7 @@ export function ToolActivity({ calls, reasoning, working = false, startedAt, end
         {/* THE CALL, EXACTLY WHAT WAS SENT (operator 2026-12-05): the full arguments object,
             pretty-printed, no cap — presentToolCall's processed view drops fields. */}
         <div className="overflow-hidden rounded-lg border border-border bg-muted/30 text-xs">
-          <JsonView key={`${call.id}-call`} text={Object.keys(call.arguments ?? {}).length ? JSON.stringify(call.arguments, null, 2) : "{}"} maxHeight={0} />
+          <JsonView key={`${call.id}-call`} text={Object.keys(call.arguments ?? {}).length ? safeJsonText(call.arguments) : "{}"} maxHeight={0} />
         </div>
         <div className="overflow-hidden rounded-lg border border-border bg-black/40">
           <pre className="whitespace-pre-wrap break-words px-3 py-2 text-[12.5px] leading-5 text-foreground" style={{ fontFamily: "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" }}>

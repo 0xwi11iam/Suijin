@@ -10,7 +10,6 @@ path jail was lexical only; the raw socket send bypassed the scope gate
 the governed send enforces.
 """
 
-import re
 import sqlite3
 import threading
 from collections import OrderedDict
@@ -21,7 +20,6 @@ import pytest
 
 from suijin.server.web import console_api
 from suijin.server.web.data_hub import mask_text
-
 
 # ── _eng_dir: traversal quarantine ────────────────────────────────────
 
@@ -48,7 +46,7 @@ class TestEngDirTraversal:
         for bad in ("../foo", "..\\win", "a/b/c", "..%2fevil"):
             out = console_api._eng_dir(bad)
             assert str(out).startswith(str(isolated_ws / "engagements")), bad
-            assert not (".." in out.parts), bad
+            assert ".." not in out.parts, bad
 
     def test_real_names_still_resolve(self, isolated_ws):
         assert console_api._eng_dir("_default") == isolated_ws / "engagements" / "_default"
@@ -214,7 +212,6 @@ class TestRawScopeGate:
         internal targets without allow_internal, same as the governed send."""
         import suijin.server.tools.lib.http_replay as hr
 
-        budget_before = hr._BUDGET["remaining"]
         opened = []
 
         class _NoConnect:

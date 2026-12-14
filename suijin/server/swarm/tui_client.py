@@ -32,7 +32,7 @@ from pathlib import Path
 
 def _ws_root() -> Path:
     with contextlib.suppress(Exception):
-        from suijin.server.platform.lib.workspace import WORKSPACE_DIR, base_dir
+        from suijin.server.platform.lib.workspace import base_dir
 
         return base_dir()
     return Path.home() / ".suijin"

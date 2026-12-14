@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import json
 
+import pytest
+
 from suijin.server.web import chat_operator as chat
 
 
@@ -140,7 +142,10 @@ def test_live_reasoning_is_streamed_once_and_becomes_the_record():
     events, deltas, _, _, run = _harness([streaming])
     run()
     assert deltas == [("reasoning", "first "), ("reasoning", "second")]
-    assert events[0] == {"kind": "assistant.reasoning", "seq": 1, "content": "first second"}
+    # THE RECORD CARRIES THE REAL SPAN (operator 2026-12-13): started/ended ride the
+    # reasoning record so a reloaded transcript shows the genuine thinking time.
+    assert events[0]["kind"] == "assistant.reasoning" and events[0]["content"] == "first second"
+    assert events[0]["started"] and events[0]["ended"] and events[0]["ended"] >= events[0]["started"]
 
 
 def test_a_thought_that_did_not_stream_is_delivered_once_by_its_record():
@@ -226,6 +231,131 @@ def test_only_recent_turns_are_replayed_and_history_starts_at_a_user_message():
     users = [m["content"] for m in messages if m["role"] == "user"]
     assert len(users) == chat.CHAT_HISTORY_TURNS
     assert users[0] == f"q{30 - chat.CHAT_HISTORY_TURNS}" and messages[0]["role"] == "user"
+
+
+# ── attachments ────────────────────────────────────────────────────────────────────────────
+
+_PNG = (
+    "data:image/png;base64,"
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAACklEQVR4nGMAAQAABQABDQottAAAAABJRU5ErkJggg=="
+)
+
+
+def test_validate_attachments_normalises_and_rejects():
+    clean = chat.validate_attachments([
+        {"kind": "image", "value": _PNG, "name": "shot.png"},
+        {"kind": "text", "value": "x = 1\n", "name": "a.py"},
+        {"kind": "path", "value": "/tmp/notes.md"},
+    ])
+    assert clean[0] == {"kind": "image", "mediaType": "image/png", "data": _PNG.split(",", 1)[1], "name": "shot.png"}
+    assert clean[1] == {"kind": "text", "value": "x = 1\n", "name": "a.py"}
+    assert clean[2] == {"kind": "path", "value": "/tmp/notes.md", "name": ""}
+    # a missing or non-list field is nothing at all, never an error
+    assert chat.validate_attachments(None) == [] and chat.validate_attachments("x") == []
+    assert chat.validate_attachments([]) == []
+    for bad, needle in [
+        ([{"kind": "audio", "value": "x"}], "kind must be image, text, url or path"),
+        ([{"kind": "text", "value": 3}], "empty value"),
+        ([{"kind": "image", "value": "data:image/tiff;base64,AAAA"}], "base64 data URL"),
+        ([{"kind": "image", "value": "data:image/png;base64,@@@"}], "base64 data URL"),
+        ([{"kind": "text", "value": "x" * (chat.CHAT_ATTACHMENT_ITEM_CAP + 1)}], "too large"),
+        ([{"kind": "text", "value": "x" * 200_000}] * 4, "too large together"),
+        ([{"kind": "text", "value": "x"}] * (chat.CHAT_ATTACHMENT_MAX + 1), "at most 10"),
+    ]:
+        with pytest.raises(chat.AttachmentError, match=needle):
+            chat.validate_attachments(bad)
+
+
+def test_a_turn_with_attachments_sends_them_as_blocks_in_the_user_message():
+    attachments = chat.validate_attachments([
+        {"kind": "image", "value": _PNG, "name": "shot.png"},
+        {"kind": "text", "value": "secret = 42\n", "name": "config.py"},
+    ])
+    _, _, _, seen, run = _harness(["ok"])
+    run("read these", attachments=attachments)
+    blocks = seen[0][-1]["content"]
+    assert blocks[0] == {"type": "text", "text": "read these"}
+    assert blocks[1]["type"] == "image" and blocks[1]["mediaType"] == "image/png"
+    assert "[attached file: config.py]" in blocks[2]["text"] and "secret = 42" in blocks[2]["text"]
+
+
+def test_a_turn_without_attachments_sends_plain_text_exactly_as_before():
+    _, _, _, seen, run = _harness(["ok"])
+    run("just text")
+    assert seen[0][-1] == {"role": "user", "content": "just text"}
+
+
+def test_history_replays_text_files_but_never_image_bytes():
+    records = [{"kind": "user.message", "content": "look", "attachments": [
+        {"kind": "image", "value": _PNG, "name": "shot.png"},
+        {"kind": "text", "value": "note\n", "name": "n.md"},
+    ]}]
+    messages = chat.history_from_records(records)
+    blocks = messages[0]["content"]
+    assert all(block.get("type") != "image" for block in blocks)  # no megabytes of base64 replayed
+    joined = json.dumps(blocks)
+    assert "shot.png" in joined and "[attached file: n.md]" in joined
+
+
+# ── a model that cannot read pictures ───────────────────────────────────────────────────────
+
+
+def _image_attachments():
+    return chat.validate_attachments([
+        {"kind": "image", "value": _PNG, "name": "shot.png"},
+        {"kind": "text", "value": "secret = 42\n", "name": "config.py"},
+    ])
+
+
+def test_a_no_vision_model_gets_the_labeled_note_instead_of_the_picture():
+    _, _, _, seen, run = _harness(["ok"])
+    run("read these", attachments=_image_attachments(), supports_images=lambda: False)
+    blocks = seen[0][-1]["content"]
+    assert blocks[0] == {"type": "text", "text": "read these"}
+    assert all(block.get("type") != "image" for block in blocks), "a no-vision model is never sent a picture"
+    assert "[an image was attached: shot.png]" in blocks[1]["text"]
+    assert "[attached file: config.py]" in blocks[2]["text"]
+
+
+def test_the_operator_is_told_once_that_the_picture_was_not_read():
+    events, _, _, _, run = _harness(["ok"])
+    run("read these", attachments=_image_attachments(), supports_images=lambda: False)
+    says = [e for e in events if e["kind"] == "assistant.message" and e["phase"] == "say"]
+    assert len(says) == 1, "the notice is said once, not once per image or per step"
+    assert "can't read images" in says[0]["content"] and "shot.png" in says[0]["content"]
+
+
+def test_a_vision_model_still_receives_the_image_block():
+    events, _, _, seen, run = _harness(["ok"])
+    run("read these", attachments=_image_attachments(), supports_images=lambda: True)
+    blocks = seen[0][-1]["content"]
+    assert blocks[1]["type"] == "image" and blocks[1]["mediaType"] == "image/png"
+    assert not [e for e in events if e.get("phase") == "say"]
+
+
+def test_no_supports_images_callback_changes_nothing_for_older_callers():
+    _, _, _, seen, run = _harness(["ok"])
+    run("read these", attachments=_image_attachments())
+    blocks = seen[0][-1]["content"]
+    assert blocks[1]["type"] == "image"  # default: blocks ride, exactly as before
+
+
+def test_a_queued_message_degrades_the_same_way_and_the_notice_is_still_said_once():
+    final = '{"thought": "t", "reply": "r", "action": "use_tool", "tool_name": "t", "tool_args": {}}'
+    events, _, _, seen, run = _harness([final, "done"])
+    run(
+        "go",
+        attachments=_image_attachments(),
+        supports_images=lambda: False,
+        pending=lambda: {"text": "and this?", "attachments": chat.validate_attachments([
+            {"kind": "image", "value": _PNG, "name": "queued.png"},
+        ])},
+    )
+    interjection = seen[1][-1]["content"]
+    assert isinstance(interjection, list) and all(b.get("type") != "image" for b in interjection)
+    assert "[an image was attached: queued.png]" in interjection[1]["text"]
+    # the turn's notice was said when the first image degraded; the queued one adds no second say
+    assert len([e for e in events if e.get("phase") == "say"]) == 1
 
 
 def test_long_tool_results_are_capped_for_the_model_but_recorded_in_full():
@@ -314,13 +444,10 @@ def test_a_transport_error_retries_with_counted_attempts_then_answers():
     events, _, _, _, run = _harness(
         ["Error: Numes unreachable after 3 attempt(s) — rate-limited (429)", '{"thought": "t", "reply": "back online", "action": "done"}']
     )
-    monkey_sleep = _time.sleep
     # the run itself sleeps through the retry waits; patch and count them
-    scripted = iter([0.0, 0.0])
     real_run = run
     import suijin.server.web.chat_operator as co
 
-    co_time = co.time
     co.time = type("T", (), {"sleep": staticmethod(lambda s: seen_sleeps.append(s)), "strftime": _time.strftime, "time": _time.time, "gmtime": _time.gmtime})
     try:
         result = real_run()

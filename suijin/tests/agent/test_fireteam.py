@@ -328,3 +328,26 @@ class TestDrainedTeamsPersist:
         done = [t for t in reg["teams"] if t["team_id"] == "team-x"][0]
         assert done["tasks"][0]["state"] == "done" and done["tasks"][0]["success"] is True
         assert "found admin panel" in done["tasks"][0]["findings"]
+
+
+class TestRegistryMirrorFailure:
+    def test_a_failed_mirror_write_is_logged_not_silent(self, tmp_path, monkeypatch, caplog):
+        """The mirror is what the operator reads after a run; a dead mirror
+        used to be an invisible `pass`."""
+        import logging
+        from pathlib import Path
+
+        import suijin.server.agent.lib.nodes.subagent_node as sn
+
+        monkeypatch.setattr(sn, "_state_path", lambda: tmp_path / "registry.json")
+        real_write = Path.write_text
+
+        def refuse(self, *a, **k):
+            if self.name == "registry.json":
+                raise OSError("disk full")
+            return real_write(self, *a, **k)
+
+        monkeypatch.setattr(Path, "write_text", refuse)
+        with caplog.at_level(logging.WARNING):
+            sn._persist_state()
+        assert any("registry mirror not written" in r.message and "disk full" in r.message for r in caplog.records)

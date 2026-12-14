@@ -1,10 +1,9 @@
 /**
- * Messages between the console (parent document) and the Home landing (`zero/home.html`).
- *
- * Both documents are same-origin and both sides check `event.origin` AND `event.source` before
- * acting on a message, so another window can never start an engagement through this channel.
- * This module is deliberately dependency-free: it is the only file shared across the boundary.
+ * Messages between the console page and the Home landing (now native components on one page;
+ * the old iframe postMessage seam is gone, the contract stays).
  */
+
+import type { ComposerAttachment } from "../composer-attachment-model";
 
 export type HeroPermissions = "recon" | "exploitation" | "maximum";
 export type HeroMode = "bbp" | "vdp" | "ctf" | "pentest";
@@ -20,7 +19,6 @@ export const HERO_DEFAULT_KIND: HeroKind = "chat";
 export const HERO_MAX_TEXT = 32_000;
 /** Session-storage key for an unsubmitted landing draft. Shared by both documents (same origin, same tab). */
 export const HERO_DRAFT_KEY = "suijin-hero-draft";
-export const HERO_MAX_FILES = 20;
 
 /** Parent → child. Sent once the frame reports ready, and again whenever one of these changes. */
 export interface HeroStateMessage {
@@ -40,7 +38,9 @@ export interface HeroRejectedMessage {
   type: "suijin:hero:rejected";
   reason: string;
 }
-/** Child → parent. `files` are structured-cloned File objects (text scope documents for the engagement inbox). */
+/** Child → parent. `attachments` are the composer's READ attachments (composer-attachment-model's
+ *  ComposerAttachment: images as bounded data URLs, text/code as contents) — never raw File
+ *  objects; the console sends them on and the server's validate_attachments receives them. */
 export interface HeroSubmitMessage {
   type: "suijin:hero:submit";
   model?: string;
@@ -48,7 +48,7 @@ export interface HeroSubmitMessage {
   permissions: HeroPermissions;
   mode: HeroMode;
   kind: HeroKind;
-  files: File[];
+  attachments: ComposerAttachment[];
 }
 export interface HeroReadyMessage {
   type: "suijin:hero:ready";

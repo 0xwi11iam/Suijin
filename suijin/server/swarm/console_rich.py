@@ -19,20 +19,9 @@ from __future__ import annotations
 
 import contextlib
 import json
-import re
-import sqlite3
-import subprocess
-import sys
 import time
-from pathlib import Path
 
 from rich.console import Console
-from rich.live import Live
-from rich.panel import Panel
-from rich.table import Table
-from rich.text import Text
-
-from suijin.server.swarm.coordinator import swarm_db_path
 
 console = Console()
 POLL_S = 2.0
@@ -64,7 +53,7 @@ def _prettify(text: str, cap: int = 200) -> str:
 
 def _turn_rows(agent: str, eng: str, limit: int = 6) -> list[dict]:
     """Native event records paired per turn (thought → tool → observation)."""
-    from suijin.server.platform.lib.workspace import WORKSPACE_DIR, base_dir
+    from suijin.server.platform.lib.workspace import base_dir
 
     ev = base_dir() / "engagements" / eng / "events.jsonl"
     if not ev.exists():
@@ -151,7 +140,6 @@ def _refresh_and_render():
     n_boxed = sw.get("n_boxed") or 0
     n_host = sw.get("n_local") or 0
     intents = sw.get("intents") or {}
-    findings_n = sw.get("findings") or 0
 
     # strip
     console.print(f"\n  agents: {n_host + n_boxed} ({n_host} host · {n_boxed} boxed)  ·  "

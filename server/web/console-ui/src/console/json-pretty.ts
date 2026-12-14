@@ -3,6 +3,9 @@
  * secrets off the screen. Pure functions only — the viewer lives in ./json-view.tsx.
  */
 
+/** Dev builds keep the reason for a guarded failure visible; production stays quiet. */
+const isDev = (() => { try { return Boolean(import.meta.env?.DEV); } catch { return false; } })();
+
 export type JsonToken =
   | { type: "key" | "string" | "number" | "boolean" | "null" | "punct" | "whitespace"; value: string };
 
@@ -86,10 +89,51 @@ export function parseJsonText(text: string): ParsedJson | null {
   return null;
 }
 
-/** Two-space indentation, keys in the order they were given. */
+/** Containers deeper than this print a marker instead of recursing: a tool can hand over
+ *  a 10,000-deep payload, and both JSON.stringify and the tree renderer would blow the
+ *  stack on it. */
+export const MAX_JSON_DEPTH = 64;
+/** Nodes one value may print before the rest is a marker: a shared-reference DAG can
+ *  expand exponentially, so depth alone is not a bound. */
+const MAX_JSON_NODES = 200_000;
+
+/**
+ * JSON text for ANY value, for display: never throws. BigInts print as `10n`, a true
+ * cycle as a marker (ancestors are tracked, so a merely shared reference still prints
+ * in full), nesting past {@link MAX_JSON_DEPTH} and output past the node budget as
+ * markers. Two-space indentation, keys in the order they were given.
+ */
+export function safeJsonText(value: unknown, space: number = 2): string {
+  const parents = new WeakMap<object, object>();
+  const depths = new WeakMap<object, number>();
+  let budget = MAX_JSON_NODES;
+  try {
+    const text = JSON.stringify(value, function (this: unknown, _key: string, child: unknown) {
+      if (typeof child === "bigint") return `${child}n`;
+      if (typeof child === "object" && child !== null) {
+        if (--budget < 0) return "[… output limit]";
+        const holder = typeof this === "object" && this !== null ? this as object : undefined;
+        const depth = (holder ? depths.get(holder) ?? 0 : 0) + 1;
+        if (depth > MAX_JSON_DEPTH) return "[… depth limit]";
+        for (let ancestor = holder; ancestor; ancestor = parents.get(ancestor)) {
+          if (ancestor === child) return "[… circular reference]";
+        }
+        if (holder) parents.set(child, holder);
+        depths.set(child, depth);
+      }
+      return child;
+    }, space);
+    return text === undefined ? String(value) : text;
+  } catch (cause) {
+    // The fallback is honest, but the reason must not vanish: a developer sees it.
+    if (isDev) console.warn("[json] serialising for display failed; showing the value's string form:", cause);
+    try { return String(value); } catch { return "[unserializable value]"; }
+  }
+}
+
+/** Two-space indentation, keys in the order they were given. Never throws. */
 export function toJsonText(value: unknown): string {
-  const text = JSON.stringify(value, null, 2);
-  return text === undefined ? String(value) : text;
+  return safeJsonText(value, 2);
 }
 
 /**
@@ -175,14 +219,29 @@ function maskKey(name: string): boolean {
   return SECRET_KEY.test(name) || SECRET_ENV_KEY.test(name) || SECRET_KEY_EXACT.test(name);
 }
 
-function maskValue(value: unknown, key: string, seen: WeakSet<object>): unknown {
+/** Masking walks a copy recursively; past this depth a payload is not a document any
+ *  more, and the stack is the next thing to go. Deep trees print with a marker instead. */
+const MAX_MASK_DEPTH = 1000;
+
+function maskValue(value: unknown, key: string, ancestors: WeakSet<object>, depth: number): unknown {
   if (typeof value === "string") return maskKey(key) ? MASK : maskSecretText(value);
-  if (typeof value !== "object" || value === null || seen.has(value)) return value;
-  seen.add(value);
-  if (Array.isArray(value)) return value.map((item) => maskValue(item, key, seen));
-  const out: Record<string, unknown> = {};
-  for (const [name, item] of Object.entries(value as Record<string, unknown>)) out[name] = maskValue(item, name, seen);
-  return out;
+  // Scalars pass through untouched: a bigint, symbol or function is not JSON, but the
+  // viewer downstream prints it safely — masking must never be the thing that throws.
+  if (typeof value !== "object" || value === null) return value;
+  if (depth > MAX_MASK_DEPTH) return "[… depth limit]";
+  // A true cycle (an ANCESTOR, not merely a value seen before) is cut; a shared
+  // reference is copied again, because erasing its second occurrence silently
+  // dropped data the operator was looking at.
+  if (ancestors.has(value)) return "[… circular reference]";
+  ancestors.add(value);
+  try {
+    if (Array.isArray(value)) return value.map((item) => maskValue(item, key, ancestors, depth + 1));
+    const out: Record<string, unknown> = {};
+    for (const [name, item] of Object.entries(value as Record<string, unknown>)) out[name] = maskValue(item, name, ancestors, depth + 1);
+    return out;
+  } finally {
+    ancestors.delete(value);
+  }
 }
 
 /**
@@ -192,5 +251,5 @@ function maskValue(value: unknown, key: string, seen: WeakSet<object>): unknown 
  * are left alone: the mask matches credential names, not substrings.
  */
 export function maskSecrets<T>(value: T): T {
-  return maskValue(value, "", new WeakSet<object>()) as T;
+  return maskValue(value, "", new WeakSet<object>(), 0) as T;
 }

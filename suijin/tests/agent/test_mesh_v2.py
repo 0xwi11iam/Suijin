@@ -178,3 +178,30 @@ class TestHostKeys:
         mesh.remember_host_key("box.example", "sekrit")
         mode = mesh._known_hosts().stat().st_mode & 0o777
         assert mode == 0o600
+
+
+class TestMeshKey:
+    @pytest.fixture(autouse=True)
+    def keys_env(self, tmp_path):
+        mesh.KEYS_DIR_OVERRIDE = tmp_path / "keys"
+        yield
+        mesh.KEYS_DIR_OVERRIDE = None
+
+    def test_an_unwritable_key_raises_instead_of_authenticating_as_root(self, monkeypatch):
+        """The old OSError -> 'root' fallback authenticated this node with a key
+        the operator never chose. Now the failure names the path."""
+        from pathlib import Path
+
+        import pytest
+
+        real_open = Path.open
+
+        def refuse(self, *a, **k):
+            if self.name == "mesh.key":
+                raise OSError("read-only keys dir")
+            return real_open(self, *a, **k)
+
+        monkeypatch.setattr(Path, "open", refuse)
+        with pytest.raises(OSError) as err:
+            mesh.mesh_key()
+        assert "mesh key unavailable" in str(err.value) and "mesh.key" in str(err.value)

@@ -16,6 +16,7 @@ def _split_shape(tmp_path, monkeypatch):
     """The QA instance's exact shape: SUIJIN_CONFIG inside the workspace, one level down
     from where the old write path put config.json."""
     import suijin.modules.platform.lib.config_loader as config_loader
+
     import suijin.server.platform.lib.workspace as workspace
 
     ws = tmp_path
@@ -51,6 +52,7 @@ def test_a_provider_key_write_lands_in_the_suijin_env_file(tmp_path, monkeypatch
     split. The QA fixture only worked because SUIJIN_ENV HAPPENED to equal the old
     workspace path; a deployment where it points elsewhere dropped keys silently."""
     import suijin.modules.platform.lib.config_loader as config_loader
+
     import suijin.server.platform.lib.workspace as workspace
 
     ws = tmp_path

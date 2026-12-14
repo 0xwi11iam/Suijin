@@ -13,8 +13,6 @@ from __future__ import annotations
 
 import contextlib
 import json
-import re
-import sys
 import time
 from pathlib import Path
 
@@ -30,7 +28,7 @@ REFRESH = 0.4
 
 def _ws_root() -> Path:
     with contextlib.suppress(Exception):
-        from suijin.server.platform.lib.workspace import WORKSPACE_DIR, base_dir
+        from suijin.server.platform.lib.workspace import base_dir
 
         return base_dir()
     return Path.home() / ".suijin"
@@ -116,9 +114,8 @@ def _bus_stream(agent: str, eng: str, sink: list, stop) -> None:
                         c = calls.get(str(e.get("id")))
                         if c is not None:
                             c["obs"] = str(e.get("output") or "")[:600]
-                    elif k == "assistant.message":
-                        if sink:
-                            sink[-1]["thought"] = str(e.get("content") or "")[:400]
+                    elif k == "assistant.message" and sink:
+                        sink[-1]["thought"] = str(e.get("content") or "")[:400]
             time.sleep(0.2)
 
 

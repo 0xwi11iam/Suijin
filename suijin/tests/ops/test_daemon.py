@@ -1348,3 +1348,38 @@ class TestAttachConsoleCommands:
         assert "/compact" in daemon.ATTACH_HELP
         for verb in ("/state", "/findings", "/cost", "/note", "/stop", "/detach"):
             assert verb in daemon.ATTACH_HELP
+
+
+class TestRecordWriteFailures:
+    """A record that cannot be written is a run the console can no longer find:
+    the failure was a silent None, now it leaves a reason in the daemon log."""
+
+    def test_a_failed_record_write_is_logged(self, home, monkeypatch):
+        from pathlib import Path
+
+        real_write = Path.write_text
+
+        def refuse(self, *a, **k):
+            if self.name.endswith(".json.tmp") and "daemon" in str(self):
+                raise OSError("disk full")
+            return real_write(self, *a, **k)
+
+        monkeypatch.setattr(Path, "write_text", refuse)
+        assert daemon.write_record({"id": "d_lost", "status": "running"}) is None
+        log = (home / "config" / "logs" / "daemon_crash.log").read_text()
+        assert "d_lost not persisted" in log and "disk full" in log
+
+    def test_a_failed_guidance_write_is_logged(self, home, monkeypatch):
+        from pathlib import Path
+
+        real_open = Path.open
+
+        def refuse(self, *a, **k):
+            if self.name == "live_guidance.md" and "eng" in str(self):
+                raise OSError("read-only")
+            return real_open(self, *a, **k)
+
+        monkeypatch.setattr(Path, "open", refuse)
+        assert daemon.write_guidance({"state_dir": str(home / "eng")}, "look at the API") is None
+        log = (home / "config" / "logs" / "daemon_crash.log").read_text()
+        assert "guidance not delivered" in log and "read-only" in log

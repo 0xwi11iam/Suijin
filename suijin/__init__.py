@@ -1,7 +1,6 @@
 """Suijin - Autonomous Cyber Reasoning System"""
 
 import json as _json
-import warnings as _warnings
 
 # NAMESPACE UNIFIER (2026-11-05): one module object per file, forever.
 # Without this, suijin.modules.* and suijin.server.* are loaded as
@@ -15,6 +14,7 @@ import warnings as _warnings
 # imports the real one the first time a suijin.modules.* name is looked up,
 # which is when the mapping is actually needed.
 import sys as _sys
+import warnings as _warnings
 
 
 class _LazyModulesToServerFinder:

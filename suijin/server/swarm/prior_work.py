@@ -18,7 +18,6 @@ from __future__ import annotations
 import contextlib
 import json
 import re
-from pathlib import Path
 
 STOPWORDS = {
     "the", "a", "an", "and", "or", "for", "with", "via", "on", "in",
@@ -37,7 +36,7 @@ def _catalog_entries() -> list[dict]:
     """Every entry in every past engagement's exploit catalog."""
     out: list[dict] = []
     with contextlib.suppress(Exception):
-        from suijin.server.platform.lib.workspace import WORKSPACE_DIR, base_dir
+        from suijin.server.platform.lib.workspace import base_dir
 
         root = base_dir() / "engagements"
         for cat in root.glob("*/exploits/catalog.json"):
@@ -71,7 +70,6 @@ def check_prior_work(intent_text: str, target: str = "") -> dict | None:
     tok_intent = _tokens(intent_text)
     if not tok_intent:
         return None
-    worked_states = {"abandoned", "reported", "duplicate", "wont_fix", "verified"}
     best = None
     best_score = 0
     for e in _catalog_entries():

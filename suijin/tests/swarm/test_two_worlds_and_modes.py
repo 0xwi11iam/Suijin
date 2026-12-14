@@ -13,7 +13,6 @@
   config model at every call (model_routing alias map).
 """
 
-import os
 import sqlite3
 import time
 

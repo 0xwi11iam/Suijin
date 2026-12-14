@@ -20,7 +20,14 @@ per-engagement journals under `~/.suijin/`. Python backend in `suijin/`
 - Backend suite: `pytest suijin/tests` (repo venv `.venv/bin/python`).
   Last full counts: see `agent-vault/sessions.md` latest entry — the
   number moves every round; do not trust this line, trust the last run.
-- Frontend: `vitest` (53 as of 2026-12-12) + `tsc --noEmit` (0 errors).
+- Frontend: `vitest` (108 as of 2026-12-13) + `tsc --noEmit` (0 errors).
+- Chat composers (hero + printer) share `model-effort-picker.tsx`; a chat's model/effort
+  pick stores `runtime_pick` on the session meta and `_chat_generate` overlays it onto the
+  routed config (effort rides `intelligence`). Thinking duration = the journal's real
+  started/ended stamps or NO number (never invented); `thinking-duration.ts` is the pure half.
+- Composer attachments: ONE model (`console-ui/src/console/composer-attachment-model.ts`)
+  — the chat composer and the hero both render it; chat accepts images + text/code (they
+  ride the message to `validate_attachments`), engagements accept text only (inbox upload).
 - Everything since 2026-12-06 is UNCOMMITTED on `main` — the working
   tree is the truth, not git history.
 - Web console runs on :8790 (`suijin web`); server stdout/stderr land in

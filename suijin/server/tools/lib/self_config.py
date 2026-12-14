@@ -137,15 +137,24 @@ def _config_path():
 
 def adjust_config(**changes) -> str:
     """No args → show the effective config. With args → validate against
-    the allowlist, apply BOTH seams, audit, and report what went live."""
+    the allowlist, apply BOTH seams, audit, and report what went live.
+
+    The two seams are reported separately: the live dict always applies, the
+    disk write can fail (read-only config) and that is SAID on the result,
+    because the live change dies with the process while the note claims it."""
     try:
         if not changes:
             return _show()
         applied: list[str] = []
         rejected: list[str] = []
         disk: dict = {}
-        with contextlib.suppress(Exception):
+        try:
             disk = json.loads(_config_path().read_text())
+        except FileNotFoundError:
+            disk = {}  # first write: the file is created below
+        except (OSError, ValueError) as e:
+            rejected.append(f"config.json unreadable ({type(e).__name__}: {e}) — nothing applied, a blind write would clobber it")
+            changes = {}
 
         for key, value in changes.items():
             if key in FORBIDDEN:
@@ -166,17 +175,24 @@ def adjust_config(**changes) -> str:
             disk[key] = normalized
             applied.append(f"{key}={normalized!r} ({spec[1].split('—')[0].strip()})")
 
+        persist_error = ""
         if applied:
-            with contextlib.suppress(Exception):
+            try:
                 _config_path().write_text(json.dumps(disk, indent=4))
-            with contextlib.suppress(Exception):
+            except OSError as e:
+                persist_error = f"{type(e).__name__}: {e}"
+            try:
                 from suijin.modules.tools.lib.intel import write_note
 
                 write_note("config", f"agent self-adjusted: {', '.join(a.split(' (')[0] for a in applied)}")
+            except Exception as e:  # noqa: BLE001
+                rejected.append(f"audit note not written ({type(e).__name__}: {e})")
         out = []
         if applied:
             out.append("APPLIED (live):")
             out.extend(f"  ✓ {a}" for a in applied)
+            if persist_error:
+                out.append(f"  ! NOT persisted to config.json ({persist_error}) — this change lasts only for this process")
         if rejected:
             out.append("REJECTED:")
             out.extend(f"  ✗ {r}" for r in rejected)

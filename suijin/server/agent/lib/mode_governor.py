@@ -165,17 +165,22 @@ def untried(queue: list) -> list[dict]:
 _VERDICT_LEDGER = "outputs/surface_verdicts.jsonl"
 
 
-def reset_verdict_ledger() -> None:
+def reset_verdict_ledger() -> str:
     """Engagement scope: surface verdicts belong to THEIR engagement — a
-    stale ledger cleared surfaces the next target never tested."""
+    stale ledger cleared surfaces the next target never tested.
+
+    Returns "" when the ledger is gone (or was never there), or the reason it
+    survived: a stale ledger left in place silently excuses the next target's
+    surfaces, so the caller must be able to say the reset did not happen."""
     try:
         from suijin.modules.platform.lib.workspace import WORKSPACE_DIR
 
         ledger = WORKSPACE_DIR / _VERDICT_LEDGER
         if ledger.is_file():
             ledger.unlink()
-    except Exception:  # noqa: BLE001 — accounting must never block a run
-        pass
+        return ""
+    except Exception as e:  # noqa: BLE001 — accounting must never block a run
+        return f"{type(e).__name__}: {e}"
 
 
 def _apply_surface_verdicts(queue: list) -> None:

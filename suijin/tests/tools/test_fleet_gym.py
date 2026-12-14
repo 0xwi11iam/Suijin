@@ -93,8 +93,11 @@ class TestCrawl:
     def test_proxy_capture_starts(self, northbridge):
         from suijin.modules.tools.lib.capture import proxy_capture
 
-        out = proxy_capture(port=5997)
-        assert "5997" in out
+        # port 0 = ephemeral: a fixed port collides with any leftover
+        # listener (the bind used to fail silently inside the serve thread)
+        out = proxy_capture(port=0)
+        assert "capture-only proxy on :" in out
+        assert ":0" not in out.split("\n", 1)[0]
 
 
 # ── Phase 2: session model (logins + role cycling) ─────────────────

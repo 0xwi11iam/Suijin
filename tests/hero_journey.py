@@ -309,8 +309,9 @@ def main() -> int:
             composer().input_value(),
         )
 
-        # D — attachments
-        hero().locator("[data-suijin-home-file-input]").set_input_files(
+        # D — attachments (the shared composer row: one intake, the engagement
+        # inbox policy refuses images with the reason, a text scope doc attaches)
+        hero().locator('input[aria-label="Attach images or text files"]').set_input_files(
             [
                 {"name": "scope.md", "mimeType": "text/markdown", "buffer": SCOPE_TEXT.encode()},
                 {"name": "logo.png", "mimeType": "image/png", "buffer": b"\x89PNG\r\n\x1a\n" + b"\0" * 40},

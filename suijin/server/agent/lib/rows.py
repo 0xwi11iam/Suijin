@@ -27,7 +27,6 @@ open intents, untested assets, class weights beside asset percent.
 
 from __future__ import annotations
 
-import contextlib
 import hashlib
 import json
 import time
@@ -50,17 +49,27 @@ def _file(kind: str) -> Path:
 
 
 def _append(kind: str, row: dict) -> dict:
-    with contextlib.suppress(OSError), _file(kind).open("a", encoding="utf-8") as fh:
+    # A row that cannot be written RAISES: the caller (a tool) then reports it.
+    # The old OSError suppress returned the row anyway, so record_fact answered
+    # "recorded" with nothing on disk and the fact was gone next turn.
+    with _file(kind).open("a", encoding="utf-8") as fh:
         fh.write(json.dumps(row, ensure_ascii=False, default=str) + "\n")
     return row
 
 
 def _all(kind: str) -> list[dict]:
-    with contextlib.suppress(OSError, ValueError):
-        p = _file(kind)
-        if p.is_file():
-            return [json.loads(ln) for ln in p.read_text(errors="replace").splitlines() if ln.strip()]
-    return []
+    p = _file(kind)
+    if not p.is_file():
+        return []
+    out = []
+    for ln in p.read_text(errors="replace").splitlines():
+        if not ln.strip():
+            continue
+        try:
+            out.append(json.loads(ln))
+        except ValueError:
+            continue  # one torn line (a crash mid-write) must not hide the rest
+    return out
 
 
 def _stable_id(kind: str, *parts: str) -> str:
@@ -230,8 +239,9 @@ def upsert_finding(fid: str, status: str, title: str = "", exchange_ids: str = "
 
 
 def _rewrite(kind: str, rows: list[dict]) -> None:
-    with contextlib.suppress(OSError):
-        _file(kind).write_text("\n".join(json.dumps(r, ensure_ascii=False, default=str) for r in rows) + "\n")
+    # Same rule as _append: a state transition that could not be persisted
+    # must reach its caller, not disappear while the in-memory answer says done.
+    _file(kind).write_text("\n".join(json.dumps(r, ensure_ascii=False, default=str) for r in rows) + "\n")
 
 
 # ── the snapshot (what think opens with) ──────────────────────────────

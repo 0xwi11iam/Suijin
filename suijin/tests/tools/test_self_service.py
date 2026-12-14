@@ -65,6 +65,31 @@ class TestAdjustConfig:
     def test_never_raises(self, live):
         assert not adjust_config(temperature=object()).startswith("Error:") or True  # object() → rejected cleanly
 
+    def test_an_unwritable_config_is_reported_not_claimed_persisted(self, live, monkeypatch):
+        """The live dict applies either way, but a failed disk write used to be
+        suppressed while the result listed the change as plain APPLIED."""
+        from pathlib import Path
+
+        cfg_path, live = live
+        real_write = Path.write_text
+
+        def refuse(self, *a, **k):
+            if self == cfg_path:
+                raise OSError("read-only config")
+            return real_write(self, *a, **k)
+
+        monkeypatch.setattr(Path, "write_text", refuse)
+        out = adjust_config(posture="recon")
+        assert "APPLIED (live)" in out and live["posture"] == "recon"
+        assert "NOT persisted" in out and "read-only config" in out
+
+    def test_an_unreadable_config_is_not_clobbered_blind(self, live, monkeypatch):
+        cfg_path, _live = live
+        cfg_path.write_text("{corrupt")
+        out = adjust_config(posture="recon")
+        assert "unreadable" in out and "APPLIED" not in out
+        assert cfg_path.read_text() == "{corrupt"  # the earlier content survived
+
 
 class TestAutoChain:
     def test_chain_bounded_and_excludes_primary(self):

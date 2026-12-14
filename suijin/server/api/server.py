@@ -125,11 +125,9 @@ def ledger(target: str = "", x_api_key: str | None = Header(default=None), key: 
 def run_api(port: int = DEFAULT_PORT) -> int:
     import uvicorn
 
-    key = get_or_create_key()
+    get_or_create_key()
     print(f"  suijin api → http://127.0.0.1:{port}  (key required on every route)")
     print(f"  key file: {_key_file()}  — X-API-Key header or ?key=")
-    try:
+    with contextlib.suppress(KeyboardInterrupt):
         uvicorn.run(app, host="127.0.0.1", port=port, log_level="warning")
-    except KeyboardInterrupt:
-        pass
     return 0

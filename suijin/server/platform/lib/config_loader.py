@@ -119,8 +119,13 @@ def load_config() -> dict:
         try:
             with open(CONFIG_PATH, "w") as f:
                 json.dump(config, f, indent=4)
-        except OSError:
-            pass
+        except OSError as e:
+            # read-only mount: defaults ride in memory this run, but the operator
+            # must know nothing will be persisted (settings would look saved and vanish)
+            console.print(
+                f"[yellow]config.json not writable ({type(e).__name__}: {e}) — running on in-memory "
+                "defaults; changes will not persist[/yellow]"
+            )
     for k, v in {
         "gemini_model": GEMINI_MODEL,
         "deepseek_model": DEFAULT_MODEL,

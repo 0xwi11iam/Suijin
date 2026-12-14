@@ -1145,6 +1145,7 @@ def run_complexity_cmd(mode: str = "") -> int:
     dive needed."""
     import json as _json
     from pathlib import Path as _P
+
     from rich.console import Console
 
     from suijin.modules.platform.lib.workspace import WORKSPACE_DIR
@@ -1797,7 +1798,7 @@ def _run_swarm(
                 f"  supervisors: {sum(len(v) for v in t['supervisors'].values())} "
                 f"(recon, exploitation, coder)\n"
                 f"  workers: {sum(len(v) for v in t['workers'].values())} "
-                f"(m3 cascade: {t['tiers']['m3'] or 'm2' or 'm1'})\n"
+                f"(m3 cascade: {t['tiers']['m3'] or 'm2'})\n"
                 f"  tiers: m1={t['tiers']['m1'] or 'unset'} m2={t['tiers']['m2'] or '→m1'} "
                 f"m3={t['tiers']['m3'] or '→m2'}")
             return 0

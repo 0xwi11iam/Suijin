@@ -250,6 +250,29 @@ def supported_effort_levels(provider: str, model: str, config: dict | None = Non
     return []
 
 
+def supports_images(provider: str, model: str, config: dict | None = None) -> bool:
+    """Whether this provider/model accepts picture input. The config's
+    ``vision`` override is the operator's word (set it when they know better
+    than the catalog); models.dev's ``input_modalities`` is the model's. An
+    UNKNOWN model is given the attempt — the endpoint says so itself when it
+    can't read a picture. Never raises; defaults to yes."""
+    with contextlib.suppress(Exception):
+        override = (config or {}).get("vision")
+        if override is not None:
+            return bool(override)
+    with contextlib.suppress(Exception):
+        catalog = _catalog()
+        if not catalog or not model:
+            return True
+        node = _find_model_node(catalog, provider, str(model))
+        if not node:
+            return True
+        mods = node.get("input_modalities")
+        if isinstance(mods, list) and mods:
+            return "image" in [str(m).lower() for m in mods]
+    return True
+
+
 def _find_model_node(catalog: dict, provider: str, model: str) -> dict | None:
     provs = catalog.get("providers") or {}
     for pid in (str(provider or "").strip().lower(), str(provider or "").strip().lower().removeprefix("custom:")):

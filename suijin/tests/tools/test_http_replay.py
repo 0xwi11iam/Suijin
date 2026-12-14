@@ -171,6 +171,39 @@ class TestGuards:
         assert "not found" in http_replay(request_id="r9999999999", allow_internal=True)
 
 
+class TestTrafficStore:
+    def test_an_unwritable_store_is_named_on_the_send_result(self, tmp_path, monkeypatch):
+        """A replay that cannot journal itself must not read as fully captured:
+        the next request_id lookup would say 'not found' with no hint why."""
+        from pathlib import Path
+
+        import suijin.modules.tools.lib.http_replay as hr
+
+        monkeypatch.setattr(hr, "_traffic_path", lambda: tmp_path / "traffic.jsonl")
+        failures: list = []
+        real_open = Path.open
+
+        def refusing_open(self, *a, **k):
+            if self.name == "traffic.jsonl" and "a" in (a[0] if a else k.get("mode", "r")):
+                raise PermissionError("read-only engagement store")
+            return real_open(self, *a, **k)
+
+        monkeypatch.setattr(Path, "open", refusing_open)
+        monkeypatch.setattr(hr, "open", refusing_open, raising=False)
+        assert hr._store_request({"url": "http://t/x"}, failures)  # still returns an id: the send goes on
+        note = hr._pending_store_warning(failures)
+        assert "1 write(s) failed" in note and "PermissionError" in note
+        assert hr._pending_store_warning(failures) == ""  # said once, not repeated on every later send
+
+    def test_a_missing_store_is_not_a_failure(self, tmp_path, monkeypatch):
+        import suijin.modules.tools.lib.http_replay as hr
+
+        monkeypatch.setattr(hr, "_traffic_path", lambda: tmp_path / "never-written.jsonl")
+        failures: list = []
+        assert hr._load_request("r1", failures) is None
+        assert hr._pending_store_warning(failures) == ""
+
+
 # ── live: Citadel proof ──────────────────────────────────────────────
 def _free_port() -> int:
     """An ephemeral port owned by this process.

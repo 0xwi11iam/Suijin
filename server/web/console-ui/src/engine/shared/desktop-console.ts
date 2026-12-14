@@ -79,6 +79,8 @@ export interface DesktopConsoleSession {
   kind?: "chat" | "engagement";
   /** Transcript messages plus queued operator messages; 0 means the conversation is still blank. */
   messageCount?: number;
+  /** Suijin: THIS session's own composer pick (model-effort-picker) — the chip reads it after a reload. */
+  runtimePick?: { providerId?: string; model?: string; effort?: string } | null;
   runtime?: ConsoleRuntimeSnapshot;
   execution?: ConsoleExecutionSnapshot;
   pendingConfiguration?: ConsoleSessionConfiguration;

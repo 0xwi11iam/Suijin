@@ -20,7 +20,6 @@ import pytest
 from suijin.server.swarm.coordinator import SwarmCoordinator, _LockedDB
 from suijin.server.swarm.worker_loop import is_permanent_failure
 
-
 SCHEMA = """
 CREATE TABLE agents (id TEXT PRIMARY KEY, swarm TEXT, kind TEXT, current_intent TEXT,
                      status TEXT, last_heartbeat REAL);

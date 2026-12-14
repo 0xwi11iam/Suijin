@@ -57,12 +57,14 @@ class TestBadConfigPathBoots:
         on_disk = json.loads(cl.CONFIG_PATH.read_text())
         assert on_disk["provider"] == "deepseek"
 
-    def test_unwritable_location_rides_in_memory(self, tmp_path):
-        """Read-only mount (compose ':ro'): the seed write fails silently
-        and the defaults still flow."""
+    def test_unwritable_location_rides_in_memory(self, tmp_path, capsys):
+        """Read-only mount (compose ':ro'): the defaults still flow, and the
+        failed seed write is SAID (it used to be silent, so settings looked
+        saved and vanished on restart)."""
         cl.CONFIG_PATH = tmp_path / "no" / "such" / "dir" / "config.json"
         cfg = cl.load_config()
         assert cfg.get("provider") == "deepseek"
+        assert "not writable" in capsys.readouterr().out
 
     def test_env_path_as_directory_does_not_crash(self):
         cl.ENV_PATH.mkdir()

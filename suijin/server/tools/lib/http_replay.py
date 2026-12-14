@@ -76,18 +76,39 @@ def _traffic_path() -> Path:
     return base / "traffic.jsonl"
 
 
-def _store_request(req: dict) -> str:
+def _store_failure_note(reason: str, failures: list) -> str:
+    """Remember a failed traffic-store write so the next tool result can say the
+    evidence is incomplete. Capture never breaks a send, but a silent loss made
+    request_id replays answer 'not found' with no hint the store was unwritable.
+
+    `failures` is a LOCAL list owned by the calling tool run (no module state)."""
+    failures.append(reason)
+    del failures[:-5]
+    return reason
+
+
+def _pending_store_warning(failures: list) -> str:
+    if not failures:
+        return ""
+    n = len(failures)
+    reason = failures[-1]
+    failures.clear()
+    return f" [traffic store: {n} write(s) failed, last: {reason} — request_id replay may not find this send]"
+
+
+def _store_request(req: dict, failures: list | None = None) -> str:
     rid = f"r{int(time.time() * 1000) % 10**10}"
     entry = {"id": rid, **req, "ts": time.time()}
     try:
         with _TRAFFIC_LOCK, open(_traffic_path(), "a") as f:
             f.write(json.dumps(entry, default=str) + "\n")
-    except Exception:  # noqa: BLE001 — capture must never break a send
-        pass
+    except Exception as e:  # noqa: BLE001 — capture must never break a send
+        if failures is not None:
+            _store_failure_note(f"{type(e).__name__}: {e}", failures)
     return rid
 
 
-def _load_request(request_id: str) -> dict | None:
+def _load_request(request_id: str, failures: list | None = None) -> dict | None:
     try:
         with open(_traffic_path()) as f:
             for line in f:
@@ -97,12 +118,15 @@ def _load_request(request_id: str) -> dict | None:
                     continue
                 if e.get("id") == request_id:
                     return {k: e.get(k) for k in ("method", "url", "headers", "body", "cookies")}
-    except Exception:  # noqa: BLE001
-        pass
+    except FileNotFoundError:
+        return None  # nothing stored yet is an answer, not a failure
+    except Exception as e:  # noqa: BLE001
+        if failures is not None:
+            _store_failure_note(f"traffic store unreadable: {type(e).__name__}: {e}", failures)
     return None
 
 
-def _record_replay(req: dict, note: str = "") -> None:
+def _record_replay(req: dict, note: str = "", failures: list | None = None) -> None:
     """Capture a replay send into the same store (marked)."""
     try:
         with _TRAFFIC_LOCK, open(_traffic_path(), "a") as f:
@@ -119,8 +143,9 @@ def _record_replay(req: dict, note: str = "") -> None:
                 )
                 + "\n"
             )
-    except Exception:  # noqa: BLE001
-        pass
+    except Exception as e:  # noqa: BLE001
+        if failures is not None:
+            _store_failure_note(f"{type(e).__name__}: {e}", failures)
 
 
 # ── codecs (11, composable left-to-right) ───────────────────────────
@@ -457,11 +482,13 @@ def http_replay(
     - sweep: {"op": "set-query", "field": "id", "values": [...]} — ≤50 paced values
     """
     try:
+        store_failures: list[str] = []  # this call's failed evidence writes, said on its result
         base = None
         if request_id:
-            base = _load_request(str(request_id))
+            base = _load_request(str(request_id), store_failures)
             if base is None:
-                return f"Error: request_id '{request_id}' not found in the traffic store"
+                hint = _pending_store_warning(store_failures)
+                return f"Error: request_id '{request_id}' not found in the traffic store{hint}"
         if base is None:
             if not url:
                 return "Error: provide url (+method/headers/body) or a stored request_id"
@@ -504,7 +531,7 @@ def http_replay(
                     )
                 a = _send(base, timeout, follow_redirects)
                 b = _send(exploit_req, timeout, follow_redirects)
-                _record_replay(exploit_req, "compare-exploit")
+                _record_replay(exploit_req, "compare-exploit", store_failures)
                 return json.dumps(
                     {
                         "mode": "compare",
@@ -515,7 +542,7 @@ def http_replay(
                         "curl": _curl_of(exploit_req),
                     },
                     indent=2,
-                )[:6000]
+                )[:6000] + _pending_store_warning(store_failures)
 
         if sweep is not None:
             values = [str(v) for v in (sweep.get("values") or [])][:50]
@@ -533,8 +560,7 @@ def http_replay(
                         "ms": res.get("ms", 0),
                     }
                 )
-            _record_replay(base, f"sweep:{sweep.get('field', '')}")
-            [o for o in out if o["status"] not in (out[0]["status"],) if out] or out
+            _record_replay(base, f"sweep:{sweep.get('field', '')}", store_failures)
             return json.dumps(
                 {
                     "mode": "sweep",
@@ -543,7 +569,7 @@ def http_replay(
                     "status_changes": len([o for o in out if o["status"] != out[0]["status"]]) if out else 0,
                 },
                 indent=2,
-            )[:6000]
+            )[:6000] + _pending_store_warning(store_failures)
 
         # single mode
         r = dict(base)
@@ -574,8 +600,9 @@ def http_replay(
         if guard and not allow_internal:
             return f"Error: {guard}"
         res = _send(r, timeout, follow_redirects)
-        _record_replay(r, "single")
-        return json.dumps({"mode": "single", **res, "curl": _curl_of(r)}, indent=2)[:6000]
+        _record_replay(r, "single", store_failures)
+        out = json.dumps({"mode": "single", **res, "curl": _curl_of(r)}, indent=2)[:6000]
+        return out + _pending_store_warning(store_failures)
     except ValueError as e:
         return f"Error: {e}"
     except Exception as e:  # noqa: BLE001 — tools return strings, never raise

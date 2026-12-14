@@ -3,7 +3,7 @@ import { Check, ChevronRight, Copy } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Tooltip } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
-import { maskSecrets, maskSecretText, parseJsonText, summarizeJson, toJsonText } from "./json-pretty";
+import { maskSecrets, maskSecretText, parseJsonText, safeJsonText, summarizeJson, toJsonText } from "./json-pretty";
 
 type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
 
@@ -13,6 +13,11 @@ const MAX_CHILDREN = 200
 const COLLAPSE_AT_DEPTH = 3
 /** A container with at least this many children starts collapsed. */
 const COLLAPSE_AT_SIZE = 40
+/** THE HARD DEPTH CAP: React commits a deep tree recursively, so a 5,000-deep payload
+ *  overflows the stack inside react-dom itself, where no boundary can catch it. Past
+ *  this a node prints a marker: the tree is a viewer, not a full copy of the value
+ *  (Copy still copies the whole thing). */
+const MAX_RENDER_DEPTH = 60
 
 const isContainer = (value: unknown): value is Json[] | { [key: string]: Json } =>
   typeof value === "object" && value !== null
@@ -26,7 +31,10 @@ function Scalar({ value }: { value: Json }) {
   if (value === null) return <span className="json-null">null</span>
   if (typeof value === "boolean") return <span className="json-boolean">{String(value)}</span>
   if (typeof value === "number") return <span className="json-number">{String(value)}</span>
-  return <span className="json-string">{JSON.stringify(value)}</span>
+  // A runtime value can be a bigint or a symbol the type does not admit, and raw
+  // JSON.stringify throws on those (crash class: non-serializable payload).
+  if (typeof value === "bigint") return <span className="json-number">{String(value)}</span>
+  return <span className="json-string">{typeof value === "string" ? JSON.stringify(value) : safeJsonText(value)}</span>
 }
 
 interface NodeProps {
@@ -58,6 +66,18 @@ function JsonNode({ name, value, path, last, depth, collapsed, onToggle }: NodeP
         <span className="json-toggle" />
         {key}
         <Scalar value={value} />
+        {comma && <span className="json-punct">{comma}</span>}
+      </div>
+    )
+  }
+  // Past the cap the node is a marker, not a subtree: react-dom's own commit
+  // recurses per level, so no boundary can catch a stack overflow it causes.
+  if (depth >= MAX_RENDER_DEPTH) {
+    return (
+      <div className="json-row" data-json-depth={depth}>
+        <span className="json-toggle" />
+        {key}
+        <span className="json-muted">… deeper than {MAX_RENDER_DEPTH} levels (copy to see the whole value)</span>
         {comma && <span className="json-punct">{comma}</span>}
       </div>
     )
@@ -131,13 +151,21 @@ function JsonNode({ name, value, path, last, depth, collapsed, onToggle }: NodeP
   )
 }
 
-/** Paths of the containers that start collapsed. */
-function initiallyCollapsed(root: Json, path = "$", depth = 0, out = new Set<string>()): Set<string> {
-  if (!isContainer(root)) return out
+/** Where the walk stops: past these the tree would cost more than it shows. */
+const WALK_MAX_DEPTH = 64
+const WALK_MAX_NODES = 20_000
+
+/** Paths of the containers that start collapsed. Bounded and cycle-safe: a shared or
+ *  circular reference (a payload can hold both) never expands forever. */
+function initiallyCollapsed(root: Json, path = "$", depth = 0, out = new Set<string>(), seen = new WeakSet<object>(), budget = { left: WALK_MAX_NODES }): Set<string> {
+  if (!isContainer(root) || budget.left <= 0 || depth > WALK_MAX_DEPTH) return out
+  if (seen.has(root)) return out
+  seen.add(root)
+  budget.left -= 1
   const entries = entriesOf(root)
   if (entries.length && (depth >= COLLAPSE_AT_DEPTH || entries.length >= COLLAPSE_AT_SIZE)) out.add(path)
   for (const [name, value] of entries.slice(0, MAX_CHILDREN)) {
-    if (isContainer(value)) initiallyCollapsed(value, `${path}.${name}`, depth + 1, out)
+    if (isContainer(value)) initiallyCollapsed(value, `${path}.${name}`, depth + 1, out, seen, budget)
   }
   return out
 }
@@ -186,13 +214,16 @@ export function JsonView({ value, text, defaultCollapsed = false, className, max
   const allPaths = useMemo(() => {
     const paths = new Set<string>()
     if (!parsed) return paths
-    const walk = (node: Json, path: string) => {
-      if (!isContainer(node)) return
+    const seen = new WeakSet<object>()
+    let budget = WALK_MAX_NODES
+    const walk = (node: Json, path: string, depth: number) => {
+      if (!isContainer(node) || seen.has(node) || depth > WALK_MAX_DEPTH || budget-- <= 0) return
+      seen.add(node)
       const entries = entriesOf(node)
       if (entries.length) paths.add(path)
-      for (const [name, child] of entries.slice(0, MAX_CHILDREN)) if (isContainer(child)) walk(child, `${path}.${name}`)
+      for (const [name, child] of entries.slice(0, MAX_CHILDREN)) if (isContainer(child)) walk(child, `${path}.${name}`, depth + 1)
     }
-    walk(parsed.value as Json, "$")
+    walk(parsed.value as Json, "$", 0)
     return paths
   }, [parsed])
 
@@ -216,7 +247,9 @@ export function JsonView({ value, text, defaultCollapsed = false, className, max
   }
 
   if (!parsed) {
-    const body = maskSecretText(typeof text === "string" ? text : JSON.stringify(value) ?? "")
+    // Never JSON.stringify directly: a circular payload or a bigint throws here, and the
+    // fallback block exists exactly for values the tree could not take.
+    const body = maskSecretText(typeof text === "string" ? text : safeJsonText(value))
     if (!bare && !body.trim()) return null
     return (
       <pre data-json-view="" data-json-kind="text" aria-label={label} className={cn("json-plain", className)} style={{ maxHeight }}>

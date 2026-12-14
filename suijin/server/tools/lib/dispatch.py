@@ -294,7 +294,8 @@ from suijin.modules.tools.lib.intel import (
     check_knowledge,
     record_finding,
     search_cve,
-    search_kb,    write_note,
+    search_kb,
+    write_note,
 )
 from suijin.modules.tools.lib.jobs import (
     _job_cancel,
@@ -376,10 +377,7 @@ def _mesh_send(to: str = "", body: str = "", broadcast: bool = False) -> dict:
     folder = registry.find_folder(swarm)
     if definition is None or folder is None:
         return {"ok": False, "error": "this swarm has no registry folder"}
-    if broadcast:
-        to = "swarm"
-    else:
-        to = str(to or "").strip()
+    to = "swarm" if broadcast else str(to or "").strip()
     if not to:
         return {"ok": False, "error": "a recipient is required — an agent id, leader-agent, swarm, or broadcast: true"}
     if not mesh_store.SAFE_ID.match(to):
@@ -757,12 +755,12 @@ __all__ = [
     "http_request",
     "read_file",
     "write_file",
-    "report_finding",  # the vulnerability path — swarm honest board
-    "auth_diff",  # differential authorization — the IDOR method, one call
-    "mark_dead",  # broadcast a tested-and-dead region — peers skip it
-    "browser_open",  # shared browser daemon (one chromium, agent contexts)
-    "browser_eval",
-    "browser_network",
+    # report_finding / auth_diff / mark_dead / browser_open / browser_eval /
+    # browser_network are deliberately NOT here: they are ROUTE-ONLY tools
+    # (lambdas in _build_routes resolve their owning modules lazily) and are
+    # NOT module attributes of this file — probing them raised AttributeError
+    # (triage 2026-12-12). Nothing consumes __all__; listing them lied about
+    # the import surface.
     # metasploit
     "_msf_console_fallback",
     "_msf_rpc_connect",

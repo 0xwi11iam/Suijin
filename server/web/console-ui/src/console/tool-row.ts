@@ -23,12 +23,14 @@ function plain(name: string): string {
 
 /** The one row line: verb + name, white, no colour, no icons beyond the one glyph. */
 export function toolRowTitle(call: Pick<ToolCallState, "name" | "arguments" | "result"> & { isRunning?: boolean; status?: string }, labels: ToolLabels): string {
-  const name = short(call.name);
+  // The boundary: a call with no name (an old journal record, a malformed event) is an
+  // unknown tool, not a crash.
+  const name = short(typeof call.name === "string" ? call.name : "");
   // NO VERB PREFIXES (operator 2026-12-03: "never use tool call. it should always be held open…
   // show it"). The row names the call itself; the body underneath always shows the JSON and the
   // output. Status is a suffix, never a replacement for the name.
   const status = call.status ?? "";
-  const title = labels[name] ?? plain(name);
+  const title = (name && (labels[name] ?? plain(name))) || "Unknown tool";
   if (status === "Error") return `${title} — failed`;
   if (status === "Stopped") return `${title} — stopped`;
   return title;

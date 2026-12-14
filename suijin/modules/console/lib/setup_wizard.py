@@ -21,7 +21,6 @@ def setup_complete_marker():
     pre-created with defaults by init_runtime BEFORE the first-boot
     gate can look at it — only this marker proves a human completed
     the wizard."""
-    from pathlib import Path
 
     from suijin.modules.console.lib import settings_tui as _st
 
@@ -214,10 +213,7 @@ def run_setup() -> int:
         raw = console.input(f"\n[dim]1-{len(engines)} (Enter = {engines[0][0]}):[/dim] ").strip()
     except (EOFError, KeyboardInterrupt):
         raw = ""
-    if raw.isdigit() and 1 <= int(raw) <= len(engines):
-        engine = engines[int(raw) - 1][0]
-    else:
-        engine = engines[0][0]
+    engine = engines[int(raw) - 1][0] if raw.isdigit() and 1 <= int(raw) <= len(engines) else engines[0][0]
     if engine != current_engine:
         config.setdefault("container", {})["engine"] = engine
         changed = True
@@ -280,7 +276,7 @@ def run_setup() -> int:
             f"  Hunt:      [cyan]suijin engage \"test http://example.com\"[/cyan]\n"
             f"  Sessions:  [cyan]suijin auth[/cyan]  (live cookie jar)\n"
             + (
-                f"  Swarms:    [cyan]suijin swarm console[/cyan] · [cyan]suijin swarm spawn --sandbox N[/cyan]\n"
+                "  Swarms:    [cyan]suijin swarm console[/cyan] · [cyan]suijin swarm spawn --sandbox N[/cyan]\n"
                 if config.get("operator_mode") == "advanced"
                 else ""
             ),

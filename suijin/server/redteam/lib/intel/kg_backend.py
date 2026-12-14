@@ -141,8 +141,9 @@ class LadybugKG:
 
     @contextlib.contextmanager
     def _connection(self):
-        import ladybug
         import time
+
+        import ladybug
 
         self._path.parent.mkdir(parents=True, exist_ok=True)
         db = conn = None
@@ -183,7 +184,7 @@ class LadybugKG:
         with self._connection() as conn:
             result = conn.execute(query, params or {})
             columns = result.get_column_names()
-            return [dict(zip(columns, row)) for row in result.get_all()]
+            return [dict(zip(columns, row, strict=False)) for row in result.get_all()]
 
     @staticmethod
     def _constraint_id(target: str, ctype: str, rule: str) -> str:

@@ -120,7 +120,10 @@ def new_id(objective: str) -> str:
 
 
 def write_record(rec: dict) -> Path | None:
-    """Atomically persist a record. Best-effort: never raises."""
+    """Atomically persist a record. Returns the path, or None when it was not
+    written. A failed write is LOGGED with its reason: the record is what
+    `suijin daemon ps/attach/stop` resolve a run by, so losing it silently made
+    a live run unreachable with nothing said."""
     rid = str(rec.get("id") or "").strip()
     if not rid:
         return None
@@ -130,9 +133,20 @@ def write_record(rec: dict) -> Path | None:
         daemon_dir().mkdir(parents=True, exist_ok=True)
         tmp.write_text(json.dumps(rec, indent=1, default=str), encoding="utf-8")
         os.replace(tmp, path)
-    except OSError:
+    except OSError as e:
+        _log_record_failure(f"record {rid} not persisted ({type(e).__name__}: {e})")
         return None
     return path
+
+
+def _log_record_failure(line: str) -> None:
+    """A record write that failed leaves a line in the daemon log; the record
+    itself is gone, so the log is the only place the reason can survive."""
+    with contextlib.suppress(Exception):
+        d = _ws_path() / "logs"
+        d.mkdir(parents=True, exist_ok=True)
+        with (d / "daemon_crash.log").open("a") as f:
+            f.write(f"{_stamp()} {line}\n")
 
 
 def _read_record(rid: str) -> dict | None:
@@ -146,7 +160,8 @@ def _read_record(rid: str) -> dict | None:
 
 
 def update_record(rid: str, **fields) -> dict | None:
-    """Add/overwrite fields on a record. Best-effort; returns the record."""
+    """Add/overwrite fields on a record. Returns the merged record (the caller
+    can compare against disk if it cares whether the write landed)."""
     rec = dict(_read_record(rid) or {"id": rid})
     rec["id"] = rid
     rec.update(fields)
@@ -684,7 +699,8 @@ def write_guidance(rec: dict, line: str) -> Path | None:
         p.parent.mkdir(parents=True, exist_ok=True)
         with p.open("a", encoding="utf-8") as f:
             f.write(str(line).strip() + "\n")
-    except OSError:
+    except OSError as e:
+        _log_record_failure(f"guidance not delivered to {p} ({type(e).__name__}: {e})")
         return None
     return p
 

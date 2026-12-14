@@ -25,6 +25,7 @@ import { WorkersPage } from "@/pages/workers-page";
 import { WebConsoleControlsPage } from "@/pages/console-controls-page";
 import { ModelsPage } from "@/pages/models-page";
 import { canonicalWorkspacePath } from "@/lib/workspace-navigation";
+import { RenderBoundary } from "@/components/render-boundary";
 
 function isTypingTarget(target: EventTarget | null): boolean {
   const element = target as HTMLElement | null;
@@ -91,6 +92,10 @@ export function OperationsApp() {
     <DashboardPanelProvider>
       <AppShell>
         <CommandPalette returnFocus={searchReturnFocus} mode={searchMode} onModeChange={setSearchMode} open={paletteOpen} onOpenChange={setPaletteOpen} dashboard={dashboard} scans={scansQuery.data} />
+        {/* EACH PAGE ROUTE IS ITS OWN BOUNDARY, keyed by path: a page that throws on bad data
+            shows its card while the rail, the shell and every other page stay alive, and
+            navigating elsewhere clears it. */}
+        <RenderBoundary key={location.pathname} label="Page">
         <Routes>
           <Route path="/" element={<Navigate to="/chats?new=1" replace />} />
           <Route path="/chats" element={<ConsolePage />} />
@@ -131,6 +136,7 @@ export function OperationsApp() {
           <Route path="/live" element={<LivePage />} />
           <Route path="*" element={<EmptyState title="Page not found" body="Press Cmd+K to find a page." />} />
         </Routes>
+        </RenderBoundary>
       </AppShell>
     </DashboardPanelProvider>
   );

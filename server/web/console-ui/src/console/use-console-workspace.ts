@@ -59,31 +59,39 @@ export interface ConsoleWorkspace {
 export function applyEvents(snapshot: ConsoleSessionSnapshot, events: DesktopConsoleEvent[], cursor: number): ConsoleSessionSnapshot {
   if (events.length === 0 && cursor === snapshot.cursor) return snapshot;
   let next = snapshot;
-  const retained = new Map(snapshot.events.map((event) => [event.sequence, event]));
+  const retained = new Map((Array.isArray(snapshot.events) ? snapshot.events : []).map((event) => [event.sequence, event]));
   for (const event of events) {
+    // The poll appends whatever the wire carried: a malformed record is skipped, never
+    // applied over good state (a null session would blank the chat under a working one).
+    if (!event || typeof event !== "object" || typeof event.sequence !== "number") continue;
     if (event.sequence <= snapshot.cursor) continue;
     if (event.type === "snapshot") {
+      if (!event.snapshot || typeof event.snapshot !== "object") continue;
       next = event.snapshot;
       retained.clear();
-      for (const item of next.events) retained.set(item.sequence, item);
+      for (const item of Array.isArray(next.events) ? next.events : []) retained.set(item.sequence, item);
       continue;
     }
     if (event.type === "clear") {
       retained.clear();
       next = { ...next, messages: [], queuedMessages: [], pendingDecisions: [], lastOutcome: null, objective: "", todos: null };
     }
+    // A record whose payload is missing is not applied AND not retained: the journal the
+    // transcript reduces must never carry a half-record.
+    if ((event.type === "session" && !event.session) || (event.type === "worker" && !event.worker) || (event.type === "decision" && !event.decision)) continue;
     retained.set(event.sequence, event);
     switch (event.type) {
       case "user": next = { ...next, lastOutcome: null, stagedPrompt: undefined }; break;
-      case "session": next = { ...next, session: event.session, execution: event.session.execution ?? next.execution, title: event.session.title ?? next.title }; break;
-      case "decision": next = { ...next, pendingDecisions: [...next.pendingDecisions.filter((item) => item.id !== event.decision.id), event.decision] }; break;
+      case "session": if (event.session) next = { ...next, session: event.session, execution: event.session.execution ?? next.execution, title: event.session.title ?? next.title }; break;
+      case "decision": if (event.decision) next = { ...next, pendingDecisions: [...next.pendingDecisions.filter((item) => item.id !== event.decision.id), event.decision] }; break;
       case "decision-resolved": next = { ...next, pendingDecisions: next.pendingDecisions.filter((item) => item.id !== event.decisionId) }; break;
       case "worker": {
+        if (!event.worker) break;
         const previous = next.workers.find((item) => item.id === event.worker.id);
         let worker = event.worker;
         if (previous && "incremental" in event && event.incremental === true) {
-          const turns = new Map(previous.transcript.map((turn) => [turn.turn, turn]));
-          for (const turn of event.worker.transcript) turns.set(turn.turn, turn);
+          const turns = new Map((previous.transcript ?? []).map((turn) => [turn.turn, turn]));
+          for (const turn of Array.isArray(event.worker.transcript) ? event.worker.transcript : []) turns.set(turn.turn, turn);
           const messages = new Map((previous.operatorMessages ?? []).map((message) => [message.id, message]));
           for (const message of event.worker.operatorMessages ?? []) messages.set(message.id, message);
           worker = { ...previous, ...event.worker, transcript: Array.from(turns.values()).sort((left, right) => left.turn - right.turn), operatorMessages: Array.from(messages.values()) };
@@ -91,10 +99,10 @@ export function applyEvents(snapshot: ConsoleSessionSnapshot, events: DesktopCon
         next = { ...next, workers: [...next.workers.filter((item) => item.id !== worker.id), worker] };
         break;
       }
-      case "queued": next = { ...next, queuedMessages: event.messages }; break;
-      case "state": next = { ...next, objective: event.objective, todos: event.todos }; break;
-      case "harness": next = { ...next, harness: event.harness }; break;
-      case "compaction": next = { ...next, compaction: event.compaction }; break;
+      case "queued": next = { ...next, queuedMessages: Array.isArray(event.messages) ? event.messages : next.queuedMessages }; break;
+      case "state": next = { ...next, objective: typeof event.objective === "string" ? event.objective : next.objective, todos: event.todos ?? null }; break;
+      case "harness": next = { ...next, harness: event.harness ?? null }; break;
+      case "compaction": next = { ...next, compaction: event.compaction ?? null }; break;
       case "turn-complete": next = { ...next, lastOutcome: event }; break;
     }
   }

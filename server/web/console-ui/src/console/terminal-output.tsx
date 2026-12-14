@@ -80,8 +80,18 @@ export function terminalSegments(raw: string): TerminalSegment[] {
   return segments;
 }
 
+/** The boundary: a tool result can be any value at runtime (null, an object, a number)
+ *  even though the type says string. Text renders as text; anything else is shown
+ *  honestly rather than crashing the row. */
+function outputText(value: unknown): string {
+  if (typeof value === "string") return value;
+  if (value === undefined) return "";
+  if (value === null) return "null";
+  try { return JSON.stringify(value) ?? String(value); } catch { return String(value); }
+}
+
 export function TerminalOutput({ text, label }: { text: string; label?: string }) {
-  const segments = terminalSegments(text);
+  const segments = terminalSegments(outputText(text));
   return (
     <div className="overflow-hidden rounded-lg border border-border bg-black/40" data-terminal-output>
       {label && <div className="border-b border-border/60 px-3 py-1.5 text-[11px] text-muted-foreground">{label}</div>}

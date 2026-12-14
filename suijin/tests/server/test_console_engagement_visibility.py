@@ -10,7 +10,6 @@ every agent with an empty transcript and called "working" anything with a heartb
 from __future__ import annotations
 
 import json
-import re
 import sqlite3
 import threading
 import time
@@ -560,3 +559,57 @@ def test_the_say_is_spoken_once_not_doubled(rt):
 
     shutil.rmtree(d, ignore_errors=True)
 
+
+
+# ── a control whose roster mirror failed says so ─────────────────────────────────────────
+
+
+def test_a_pause_whose_roster_mirror_failed_says_so_in_the_notice(rt, monkeypatch):
+    """The roster row is what the page reads back: a failed mirror used to leave
+    the console showing 'running' while the notice claimed the pause happened."""
+    _agents(rt, [("agent-x", "active")])
+    db_path = rt.db
+    real_connect = sqlite3.connect
+
+    class _RefusingMirror:
+        """Passes reads through; refuses the status UPDATE (a locked/corrupt roster)."""
+
+        def __init__(self, conn):
+            object.__setattr__(self, "_conn", conn)
+
+        def __setattr__(self, name, value):
+            # row_factory and friends must land on the REAL connection
+            if name == "_conn":
+                object.__setattr__(self, name, value)
+            else:
+                setattr(self._conn, name, value)
+
+        def execute(self, sql, *args):
+            if "UPDATE agents SET status" in sql:
+                raise sqlite3.OperationalError("database is locked")
+            return self._conn.execute(sql, *args)
+
+        def __getattr__(self, name):
+            return getattr(self._conn, name)
+
+    monkeypatch.setattr(
+        console_api.sqlite3, "connect", lambda *a, **k: _RefusingMirror(real_connect(db_path, *a[1:], **k))
+    )
+    console_api.session_action("eng-1", "pause", {})
+    monkeypatch.setattr(console_api.sqlite3, "connect", real_connect)
+    notices = [
+        event["text"] for event in console_api.session_events("eng-1", after=0)["events"] if event["type"] == "notice"
+    ]
+    assert any("paused" in n and "roster not updated" in n and "database is locked" in n for n in notices), notices
+
+
+def test_a_pause_that_mirrored_cleanly_keeps_the_plain_notice(rt):
+    _agents(rt, [("agent-x", "active")])
+    console_api.session_action("eng-1", "pause", {})
+    notices = [
+        event["text"] for event in console_api.session_events("eng-1", after=0)["events"] if event["type"] == "notice"
+    ]
+    assert notices == ["paused — send a message or Resume to continue"]
+    db = sqlite3.connect(str(rt.db))
+    assert db.execute("SELECT status FROM agents WHERE id = 'agent-x'").fetchone()[0] == "paused"
+    db.close()

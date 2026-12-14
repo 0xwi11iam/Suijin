@@ -18,7 +18,6 @@ import sys
 
 from rich.console import Console
 from rich.panel import Panel
-from rich.table import Table
 
 console = Console()
 
@@ -161,7 +160,8 @@ def run_hub() -> int:
                         _pause()
         elif c == "6":
             with contextlib.suppress(Exception):
-                from suijin.server.tools.lib.system_stats import collect as _collect, render as _render
+                from suijin.server.tools.lib.system_stats import collect as _collect
+                from suijin.server.tools.lib.system_stats import render as _render
 
                 console.print("[dim]measuring (1s sample)...[/dim]")
                 console.print(_render(_collect(interval=1.0)))
@@ -185,10 +185,8 @@ def run_hub() -> int:
 
 
 def _pause():
-    try:
+    with contextlib.suppress(KeyboardInterrupt, EOFError):
         input("\n  Enter to continue…")
-    except (KeyboardInterrupt, EOFError):
-        pass
 
 
 # ── new hunt (guided launch, Rich) ──────────────────────────────
@@ -307,7 +305,7 @@ def _new_hunt() -> None:
         f"{mem_line}"
         f"  lanes   : {len(lanes)} — {lanes[0][:40] + '…' if lanes else 'none, agents follow the title'}\n"
         f"  brain   : {sysd.get('provider', '—')} / {sysd.get('model', '—')}\n"
-        f"  turn cap: {'no cap (runs until done)' if not cap else cap}\n"
+        f"  turn cap: {cap if cap else 'no cap (runs until done)'}\n"
         f"  autopilot: on — when the queue runs dry and agents idle,\n"
         f"              follow-up work is queued from what's been found\n\n"
         f"  [green]Enter[/green] LAUNCH (opens the console) · [dim]Esc/Ctrl-C cancel[/dim]",

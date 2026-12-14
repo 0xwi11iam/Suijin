@@ -953,7 +953,9 @@ async def run_red_team_async(config, objective, api_key=None, resume_state=None,
 
             with contextlib.suppress(Exception):
                 mode = str(_input_reader.mode or "recon").upper()
-            write_guidance(line, mode=mode)
+            guidance_error = write_guidance(line, mode=mode)
+            if guidance_error:
+                console.print(f"[red]guidance NOT written: {guidance_error}[/red]")
             # the sent prompt shows as a little box right under the stream
             with contextlib.suppress(Exception):
                 from rich.panel import Panel as _Panel
@@ -2056,10 +2058,13 @@ async def run_red_team_async(config, objective, api_key=None, resume_state=None,
             if guidance and guidance != "Continue what you are doing.":
                 from suijin.modules.agent.lib.live_guidance import write_guidance
 
-                write_guidance(guidance, mode="PAUSED")
+                guidance_error = write_guidance(guidance, mode="PAUSED")
                 with contextlib.suppress(Exception):
                     _emit("guidance.delivered", text=str(guidance)[:4000], source="pause")
-                console.print("[dim]  guidance written — the AI reads it next turn[/dim]\n")
+                if guidance_error:
+                    console.print(f"[red]  guidance NOT written: {guidance_error}[/red]\n")
+                else:
+                    console.print("[dim]  guidance written — the AI reads it next turn[/dim]\n")
             # resume: session closes, the box returns to live routing, the
             # thought stream resumes, the strip un-pauses
             _pause_session["active"] = False
@@ -2119,13 +2124,16 @@ async def run_red_team_async(config, objective, api_key=None, resume_state=None,
 
                 _d = logs_dir()
                 _d.mkdir(parents=True, exist_ok=True)
-                (_d / "engage_crash.log").open("a").write(
-                    f"{time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())} {objective[:80]}\n"
-                    + traceback.format_exc()
-                    + "\n"
-                )
-            except Exception:  # noqa: BLE001
-                pass
+                with (_d / "engage_crash.log").open("a") as _fh:
+                    _fh.write(
+                        f"{time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())} {objective[:80]}\n"
+                        + traceback.format_exc()
+                        + "\n"
+                    )
+            except Exception as _log_err:  # noqa: BLE001
+                # the crash itself is already on screen; say the log failed too
+                # instead of pointing the operator at a file that was never written
+                console.print(f"[yellow]engage_crash.log not written: {_log_err}[/yellow]")
             final_state = agent.get_state(thread_id) or {}
             if _stream_completion and not final_state.get("completion_reason"):
                 final_state["completion_reason"] = (
@@ -2568,8 +2576,14 @@ def run_red_team(config, objective, api_key=None, resume_state=None):
         with contextlib.suppress(Exception):
             from suijin.modules.tools.lib.engagement_bundle import CRASH_SAVER
 
-            with contextlib.suppress(Exception):
-                _events.flush()
+            # No _events.flush() here: the async finally already ran on the
+            # way out (exception propagation executes it first) — its
+            # _events.close() flushes the batched tail then nulls _fh, so a
+            # later flush() is a no-op, and its unconditional backstop
+            # save("end") claims the crash-saver once-flag before this
+            # handler can. This save survives only for the case where
+            # asyncio.run fails before the async body starts; nothing
+            # derives from the journal after it.
             CRASH_SAVER.save("crash")
             if CRASH_SAVER.last_path is not None:
                 _resume = f"\nsaved — resume: [bold]suijin load {CRASH_SAVER.last_path.name}[/bold]"
@@ -2586,13 +2600,14 @@ def run_red_team(config, objective, api_key=None, resume_state=None):
 
             _d = logs_dir()
             _d.mkdir(parents=True, exist_ok=True)
-            (_d / "engage_crash.log").open("a").write(
-                f"{time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())} {str(objective)[:80]}\n"
-                + traceback.format_exc()
-                + "\n"
-            )
-        except Exception:  # noqa: BLE001
-            pass
+            with (_d / "engage_crash.log").open("a") as _fh:
+                _fh.write(
+                    f"{time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())} {str(objective)[:80]}\n"
+                    + traceback.format_exc()
+                    + "\n"
+                )
+        except Exception as _log_err:  # noqa: BLE001
+            console.print(f"[yellow]engage_crash.log not written: {_log_err}[/yellow]")
 
 
 def run_exploit(target: str = "", config=None):

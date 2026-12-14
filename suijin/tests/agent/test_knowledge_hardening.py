@@ -5,6 +5,7 @@ hit the bug it pins."""
 from __future__ import annotations
 
 import json
+import os
 
 import pytest
 
@@ -222,15 +223,19 @@ class TestCrossTargetCredentialGuard:
         assert not str(out).startswith("REJECTED")
 
 
-def test_terminal_warns_on_literal_tmp():
-    """Hardcoded /tmp escapes TMPDIR confinement — the observation carries
-    the warning the agent reads next turn."""
+def test_terminal_redirects_literal_tmp():
+    """Hardcoded /tmp escapes TMPDIR confinement — the command is rewritten
+    into the engagement home's tmp/ before the shell sees it (the old
+    SHARED-/tmp advisory retired with the no-stick-ons ruling 2026-12-03)."""
     from suijin.modules.tools.lib.terminal import execute_terminal
 
-    out = execute_terminal("ls /tmp", timeout=10)
-    assert "SHARED by all concurrent engagements" in out
+    out = execute_terminal("echo /tmp/suijin-probe", timeout=10)
+    command_line = out.split("\n", 1)[0]
+    assert " /tmp/suijin-probe" not in command_line, out  # bare /tmp was rewritten
+    engagement_tmp = os.path.join("home", "tmp", "suijin-probe")
+    assert "suijin-probe" in command_line and engagement_tmp in command_line.replace("\\", "/"), out
     out2 = execute_terminal("echo hi", timeout=10)
-    assert "SHARED" not in out2
+    assert "[sandbox] WARNING" not in out2
 
 
 class TestPostmortemFixes:

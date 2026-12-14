@@ -181,7 +181,11 @@ DEFAULT_RULES = {
 
 
 def ensure_default_profiles() -> None:
-    """Seed /profiles/CTF and /profiles/BBP if absent. Never raises."""
+    """Seed /profiles/CTF and /profiles/BBP if absent. Never raises.
+
+    A profile that cannot be seeded is half-written on disk, and the half
+    without SOUL.md is skipped by the next boot (the SOUL check gates the
+    whole folder) — so the failure is logged rather than passed."""
     try:
         import json
 
@@ -192,11 +196,16 @@ def ensure_default_profiles() -> None:
             if (d / "SOUL.md").is_file():
                 continue
             d.mkdir(parents=True, exist_ok=True)
-            (d / "SOUL.md").write_text(soul, encoding="utf-8")
+            # SOUL last: it is the "seeded" marker the next boot checks
             (d / "rules.md").write_text(DEFAULT_RULES[name], encoding="utf-8")
             (d / "config.json").write_text(json.dumps({"adversary_profile": name}, indent=1), encoding="utf-8")
-    except Exception:  # noqa: BLE001 — seeding must never break boot
-        pass
+            (d / "SOUL.md").write_text(soul, encoding="utf-8")
+    except Exception as e:  # noqa: BLE001 — seeding must never break boot
+        import logging
+
+        logging.getLogger(__name__).warning(
+            "profile seeding incomplete (%s: %s) — a half-seeded profile is retried next boot", type(e).__name__, e
+        )
 
 
 def list_profiles() -> list[str]:

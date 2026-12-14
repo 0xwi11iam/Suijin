@@ -230,28 +230,41 @@ function launchRun(args: {
   });
 }
 
+/** The boundary for a 200 that is missing its payload: a declared field absent is a broken
+ *  response, said plainly, instead of `undefined` flowing into a component and crashing it. */
+function required<T>(value: T | undefined | null, what: string): T {
+  if (value === undefined || value === null) throw new Error(`The engine returned an incomplete response (no ${what}). Reload this page or check connection diagnostics.`);
+  return value;
+}
+const rows = <T,>(value: T[] | undefined | null, what: string): T[] => {
+  if (value === undefined || value === null) return [];
+  if (!Array.isArray(value)) throw new Error(`The engine returned an incomplete response (${what} is not a list).`);
+  return value;
+};
+
 async function listConsoleSessions(signal?: AbortSignal): Promise<DesktopConsoleSession[]> {
   const result = await webFetchJson<{ sessions: DesktopConsoleSession[] }>("/api/console/sessions", { signal });
-  return result.sessions;
+  return rows(result?.sessions, "sessions");
 }
 
 async function listSavedConsoleSessions(signal?: AbortSignal): Promise<ConsoleSavedSession[]> {
   const result = await webFetchJson<{ sessions: ConsoleSavedSession[] }>("/api/console/saved", { signal });
-  return result.sessions;
+  return rows(result?.sessions, "sessions");
 }
 
 async function createConsoleSession(input: ConsoleCreateSessionInput): Promise<DesktopConsoleSession> {
   const result = await webFetchJson<{ session: DesktopConsoleSession }>("/api/console/sessions", { method: "POST", body: JSON.stringify(input) });
-  return result.session;
+  return required(result?.session, "session");
 }
 
 async function getConsoleSnapshot(id: string, signal?: AbortSignal): Promise<ConsoleSessionSnapshot> {
   const result = await webFetchJson<{ snapshot: ConsoleSessionSnapshot }>(`/api/console/sessions/${encodeURIComponent(id)}`, { signal });
-  return result.snapshot;
+  return required(result?.snapshot, "snapshot");
 }
 
-function getConsoleEvents(id: string, after: number, signal?: AbortSignal): Promise<ConsoleEventsPage> {
-  return webFetchJson(`/api/console/sessions/${encodeURIComponent(id)}/events?after=${after}`, { signal });
+async function getConsoleEvents(id: string, after: number, signal?: AbortSignal): Promise<ConsoleEventsPage> {
+  const page = await webFetchJson<ConsoleEventsPage>(`/api/console/sessions/${encodeURIComponent(id)}/events?after=${after}`, { signal });
+  return { ...page, events: rows(page?.events, "events"), cursor: typeof page?.cursor === "number" ? page.cursor : after };
 }
 
 function sendConsoleMessage(id: string, input: ConsoleMessageInput): Promise<{ session: DesktopConsoleSession }> {

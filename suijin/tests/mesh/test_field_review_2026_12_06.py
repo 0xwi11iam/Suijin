@@ -13,9 +13,9 @@ import socket
 import time
 from collections import deque
 
-from suijin.server.mesh.bus import BusBroker, BusClient
-
 import pytest
+
+from suijin.server.mesh.bus import BusBroker, BusClient
 
 
 @pytest.fixture()

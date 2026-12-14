@@ -122,7 +122,12 @@ class EventLog:
                     self._fh.flush()
                     self._last_flush = now
                 return self._seq
-            except OSError:
+            except OSError as e:
+                # The journal IS the engagement archive (resume, replay, the
+                # report all read it). A record lost here must leave a trace.
+                import sys
+
+                print(f"[event_log] record {kind} not journaled: {type(e).__name__}: {e}", file=sys.stderr)
                 return 0
 
     def _bus_publish(self, rec: dict) -> None:

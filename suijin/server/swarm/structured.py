@@ -34,7 +34,7 @@ SUPERVISOR_REPORT_S = 180  # the ~3-minute report timer
 
 def _root() -> Path:
     with contextlib.suppress(Exception):
-        from suijin.server.platform.lib.workspace import WORKSPACE_DIR, base_dir
+        from suijin.server.platform.lib.workspace import base_dir
 
         return base_dir()
     return Path.home() / ".suijin"
@@ -110,9 +110,9 @@ def _spawn_tiered(port: int, identity: str, mission: str, tier: str, model: str)
     # pinned SUIJIN_CONFIG/SUIJIN_ENV so the sandbox HOME doesn't make the
     # config loader fall back to package defaults (openrouter/aion 403s).
     with contextlib.suppress(Exception):
-        from suijin.server.platform.lib.workspace import WORKSPACE_DIR, base_dir as _WS
+        from suijin.server.platform.lib.workspace import base_dir as _WS
 
-        agent_home = Path(_WS).parent / "engagements" / "_default" / "home"
+        agent_home = Path(_WS()).parent / "engagements" / "_default" / "home"
         agent_home.mkdir(parents=True, exist_ok=True)
         (agent_home / "tmp").mkdir(parents=True, exist_ok=True)
         env["HOME"] = str(agent_home)
@@ -137,17 +137,19 @@ def _spawn_tiered(port: int, identity: str, mission: str, tier: str, model: str)
         scope = _scope_for(swarm_target(_current_swarm[0]) or _current_swarm[0])
         if scope:
             env["SUIJIN_SCOPE_HOSTS"] = ",".join(scope)
-    proc = subprocess.Popen(
-        [sys.executable, "-u", "-m", "suijin.server.swarm.agent",
-         "--coordinator", f"127.0.0.1:{port}", "--identity", identity,
-         "--mission", mission, "--swarm", _current_swarm[0]],
-        cwd=repo_root,
-        stdout=open(log_file, "w"),
-        stderr=subprocess.STDOUT,
-        stdin=subprocess.DEVNULL,
-        start_new_session=True,
-        env=env,
-    )
+    # the child keeps its own descriptor; open only for the spawn, then close
+    with open(log_file, "w") as log_fh:
+        proc = subprocess.Popen(
+            [sys.executable, "-u", "-m", "suijin.server.swarm.agent",
+             "--coordinator", f"127.0.0.1:{port}", "--identity", identity,
+             "--mission", mission, "--swarm", _current_swarm[0]],
+            cwd=repo_root,
+            stdout=log_fh,
+            stderr=subprocess.STDOUT,
+            stdin=subprocess.DEVNULL,
+            start_new_session=True,
+            env=env,
+        )
     return proc.pid
 
 
@@ -171,7 +173,7 @@ def start_structured(title: str, workers_per_cat: int = 2, node: str = "host", m
     workers_per_cat = max(1, min(8, int(workers_per_cat or 2)))
     sup_per_cat = 1 + (workers_per_cat // 4)  # +1 supervisor per 4 workers
 
-    from suijin.server.swarm.lifecycle import _bus_addr, _wait_for_schema
+    from suijin.server.swarm.lifecycle import _bus_addr
 
     addr = _bus_addr()
     if not addr:
@@ -248,7 +250,6 @@ def start_structured(title: str, workers_per_cat: int = 2, node: str = "host", m
         if node == "box":
             with contextlib.suppress(Exception):
                 from suijin.server.box import hypervisor as hv
-
                 from suijin.server.swarm.lifecycle import _bus_addr
 
                 box_addr = hv.coordinator_addr_for_boxes(_bus_addr()[1])

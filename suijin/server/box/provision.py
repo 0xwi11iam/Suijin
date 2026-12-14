@@ -159,24 +159,31 @@ def _stream_install(cmd: str, name: str, log) -> tuple[bool, str]:
                     lines.append(ln)
                     last_activity[0] = time.time()
                     log(f"    {ln[:160]}")  # live — the operator watches apt work
-        finally:
-            pass
+        except Exception as e:  # noqa: BLE001 — the child's rc is still checked below
+            # The stream died mid-install; say why instead of ending quietly
+            # with a short log that looks like a normal finish.
+            lines.append(f"(output stream ended early: {type(e).__name__}: {e})")
+            log(f"    stream error: {type(e).__name__}: {e}")
 
     threading.Thread(target=_pump, daemon=True).start()
     t0 = time.time()
     while proc.poll() is None:
         if time.time() - t0 > _TOOL_TIMEOUT_S:
             log(f"  {name} exceeded {_TOOL_TIMEOUT_S}s — killing and moving on")
-            with contextlib.suppress(Exception):
+            try:
                 proc.kill()
                 proc.wait(timeout=10)  # reap — a killed-but-unreaped proc is a zombie
+            except Exception as e:  # noqa: BLE001
+                log(f"  {name}: kill/reap failed ({type(e).__name__}: {e})")
             return False, "\n".join(lines[-6:])
         if time.time() - last_activity[0] >= _IDLE_HEARTBEAT_S:
             log(f"  still installing {name} ({int(time.time() - t0)}s, no new output) …")
             last_activity[0] = time.time()  # reset so the heartbeat paces itself
         time.sleep(2)
-    with contextlib.suppress(Exception):
+    try:
         proc.wait(timeout=30)
+    except Exception as e:  # noqa: BLE001
+        log(f"  {name}: process did not exit after the stream ended ({type(e).__name__}: {e})")
     return proc.returncode == 0, "\n".join(lines[-6:])
 
 

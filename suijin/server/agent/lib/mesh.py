@@ -736,7 +736,11 @@ def keys_dir() -> Path:
 def mesh_key() -> str:
     """THIS node's key (default 'root' until the operator changes it —
     the stashed plan's default; a remote join with a different key fails
-    auth exactly like ssh)."""
+    auth exactly like ssh).
+
+    An unwritable key file is NOT silently replaced by the default: that
+    would authenticate this node with a key the operator never chose. The
+    OSError propagates with the path in its message."""
     kd = keys_dir()
     p = kd / "mesh.key"
     try:
@@ -745,8 +749,8 @@ def mesh_key() -> str:
             p.write_text("root\n", encoding="utf-8")
             p.chmod(0o600)
         return p.read_text(encoding="utf-8").strip() or "root"
-    except OSError:
-        return "root"
+    except OSError as e:
+        raise OSError(f"mesh key unavailable at {p}: {e}") from e
 
 
 def _known_hosts() -> Path:

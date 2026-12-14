@@ -298,8 +298,23 @@ class TestEngagementScopeResets:
         ledger = tmp_path / mg._VERDICT_LEDGER
         ledger.parent.mkdir(parents=True, exist_ok=True)
         ledger.write_text('{"surface": "old-target", "verdict": "cleared"}\n')
-        mg.reset_verdict_ledger()
+        assert mg.reset_verdict_ledger() == ""
         assert not ledger.is_file()
+
+    def test_a_ledger_that_cannot_be_cleared_says_so(self, tmp_path, monkeypatch):
+        """The stale ledger silently excuses the next target's surfaces; a failed
+        reset used to be a bare pass. It now returns the reason."""
+        import suijin.modules.platform.lib.workspace as ws
+        from suijin.modules.agent.lib import mode_governor as mg
+
+        monkeypatch.setattr(ws, "WORKSPACE_DIR", tmp_path)
+        ledger = tmp_path / mg._VERDICT_LEDGER
+        ledger.parent.mkdir(parents=True, exist_ok=True)
+        ledger.write_text("{}\n")
+        monkeypatch.setattr(type(ledger), "unlink", lambda self, *a, **k: (_ for _ in ()).throw(PermissionError("read-only")))
+        reason = mg.reset_verdict_ledger()
+        assert "PermissionError" in reason and "read-only" in reason
+        assert ledger.is_file()  # nothing was claimed gone
 
 
 class TestComponentHealthSweep:
@@ -350,3 +365,36 @@ class TestComponentHealthSweep:
         state = {"current_iteration": 25, "messages": []}  # exactly on the interval
         out = asyncio.run(graph._think(state))
         assert "_current_step" in out  # completed, no UnboundLocalError
+
+
+class TestProfileSeeding:
+    def test_defaults_seed_once_and_a_failure_is_logged(self, tmp_path, monkeypatch, caplog):
+        import logging
+        from pathlib import Path
+
+        import suijin.modules.platform.lib.workspace as ws
+        from suijin.modules.agent.lib import profiles
+
+        monkeypatch.setattr(ws, "profiles_root", lambda: tmp_path / "profiles", raising=False)
+        profiles.ensure_default_profiles()
+        for name in profiles.DEFAULT_SOULS:
+            assert (tmp_path / "profiles" / name / "SOUL.md").is_file()
+        # idempotent: existing profiles are left alone
+        before = (tmp_path / "profiles" / "CTF" / "SOUL.md").read_text()
+        profiles.ensure_default_profiles()
+        assert (tmp_path / "profiles" / "CTF" / "SOUL.md").read_text() == before
+
+        real_write = Path.write_text
+
+        def refuse(self, *a, **k):
+            if self.name == "SOUL.md":
+                raise OSError("disk full")
+            return real_write(self, *a, **k)
+
+        for p in (tmp_path / "profiles").iterdir():
+            for f in p.iterdir():
+                f.unlink()
+        monkeypatch.setattr(Path, "write_text", refuse)
+        with caplog.at_level(logging.WARNING):
+            profiles.ensure_default_profiles()
+        assert any("profile seeding incomplete" in r.message and "disk full" in r.message for r in caplog.records)

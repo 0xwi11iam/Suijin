@@ -19,23 +19,24 @@ server's run_web().
 from __future__ import annotations
 
 import contextlib
-from dataclasses import replace
 import json
 import logging
-from suijin.server.web import ops_common
 import os
-import subprocess
-import sys
 import re
 import shutil
 import sqlite3
+import subprocess
+import sys
 import threading
 import time
 from collections import deque
+from dataclasses import replace
 from pathlib import Path
 
 from fastapi import APIRouter, Body, HTTPException
 from fastapi.responses import JSONResponse
+
+from suijin.server.web import ops_common
 
 logger = logging.getLogger(__name__)
 
@@ -56,7 +57,7 @@ def _ws() -> Path:
     """The SWARM workspace root (~/.suijin) — same root the coordinator,
     the data layer and the engagement tree use. NOT the config dir."""
     with contextlib.suppress(Exception):
-        from suijin.server.platform.lib.workspace import WORKSPACE_DIR, base_dir
+        from suijin.server.platform.lib.workspace import base_dir
 
         return base_dir()
     return Path.home() / ".suijin"
@@ -73,6 +74,23 @@ def _config_path() -> Path:
 
 def _swarm_db() -> Path:
     return _ws() / "swarm" / "swarm.db"
+
+
+def _coordinator_log_hint() -> str:
+    """Last line of THIS home's swarm-coordinator log — the failed-hunt hint.
+
+    THE WORKSPACE OPINION (QA isolation, 2026-12-13): logs_dir() follows the
+    SUIJIN_WORKSPACE override, so a QA instance reads its own coordinator log —
+    the old Path.home() default leaked the operator's real log into the QA
+    error message. Empty string when there is no log; callers render nothing."""
+    with contextlib.suppress(Exception):
+        from suijin.server.platform.lib.workspace import logs_dir
+
+        log = logs_dir() / "swarm-coordinator.log"
+        lines = log.read_text(errors="replace").strip().splitlines()
+        if lines:
+            return lines[-1]
+    return ""
 
 
 def _eng_dir(name: str) -> Path:
@@ -273,9 +291,14 @@ def _ring_append(session: str, payload: dict) -> None:
 _chat_running: set[str] = set()
 _chat_paused: set[str] = set()
 _chat_named: set[str] = set()
-_CHAT_JOBS: dict[str, dict] = {}  # job id -> {session, name, state, text} — finished results reach the AI via the journal  # chats the model already named — first tag wins, later tags ignored  # chats paused mid-turn: held at the round boundary, not discarded
+_CHAT_JOBS: dict[str, dict] = {}  # job id -> {session, name, state, text} — finished results reach the AI via the journal
+#: a gated tool still running at this many seconds becomes a job; a faster one
+#: answers synchronously (restored 2026-12-13: Thread.join(timeout) returns None
+#: unconditionally, so the old `if runner.join(10.0)` never fired and EVERY
+#: gated tool became a job — the sync promise the block's comment once made)
+_CHAT_JOB_GATE_S = 10.0
 _chat_cancel: dict[str, threading.Event] = {}
-_chat_queue: dict[str, list[str]] = {}  # messages sent while a turn was answering
+_chat_queue: dict[str, list[dict]] = {}  # messages sent while a turn was answering: {text, attachments}
 _chat_lock = threading.Lock()
 _chat_streamed: dict[str, set[int]] = {}
 CHAT_USER_CAP = 20000  # characters of one operator message kept
@@ -525,7 +548,10 @@ def _submission_metadata(rec: dict, catalog: dict | None) -> dict:
         str(rec.get("title") or ""),
         str(rec.get("target") or (catalog or {}).get("target") or ""),
     )
-    db = sqlite3.connect(str(_swarm_db()), timeout=5)
+    db_path = _swarm_db()
+    if not db_path.is_file():
+        return meta  # a fresh home: nothing stored yet — the defaults ARE the honest answer
+    db = sqlite3.connect(str(db_path), timeout=5)
     try:
         db.execute(
             "CREATE TABLE IF NOT EXISTS finding_submission_meta ("
@@ -538,7 +564,7 @@ def _submission_metadata(rec: dict, catalog: dict | None) -> dict:
         ).fetchone()
         if row:
             keys = ("class", "cwe", "vrt", "asset_type", "cvss_version", "severity_method", "tester_ip")
-            meta.update({k: v for k, v in zip(keys, row) if v})
+            meta.update({k: v for k, v in zip(keys, row, strict=False) if v})
         db.execute(
             "INSERT OR REPLACE INTO finding_submission_meta "
             "(finding_id,class,cwe,vrt,asset_type,cvss_version,severity_method,tester_ip,updated_at) "
@@ -554,7 +580,10 @@ def _submission_metadata(rec: dict, catalog: dict | None) -> dict:
 
 
 def _finding_evidence(rec: dict) -> list[str]:
-    db = sqlite3.connect(str(_swarm_db()), timeout=5)
+    db_path = _swarm_db()
+    if not db_path.is_file():
+        return []  # a fresh home: no db, no evidence rows — honest empty, not a crash
+    db = sqlite3.connect(str(db_path), timeout=5)
     try:
         row = db.execute(
             "SELECT evidence_paths,description_md FROM findings_v2 "
@@ -1121,18 +1150,17 @@ def _desk_session(session: str) -> dict:
         target = ""
     else:
         target = (str(meta.get("target") or "").strip() or _target_for_meta(meta, session))[:120]
-        # THE FOLDER LABEL READS LIKE A NAME (field 2026-12-06, "immutable lower case"): an
-        # all-lowercase single word is displayed capitalized — "immutable" → "Immutable".
-        # The KEY stays lowercase; only the label changes.
-        if target and target == target.lower() and " " not in target and "." not in target:
-            label = target[:1].upper() + target[1:]
+    # THE FOLDER LABEL READS LIKE A NAME (field 2026-12-06, "immutable lower case"): an
+    # all-lowercase single word is displayed capitalized — "immutable" → "Immutable".
+    # The KEY stays lowercase; only the label changes.
+    label = target[:1].upper() + target[1:] if target and target == target.lower() and " " not in target and "." not in target else target
     return {
         "id": session,
         "target": target,
         "role": "root",
         "kind": _session_kind(meta),
         "targetKey": target.lower(),
-        "targetLabel": target,
+        "targetLabel": label,
         "autonomyMode": "standard",
         "scopeConfigured": False,
         "localScopeConfigured": False,
@@ -1157,6 +1185,9 @@ def _desk_session(session: str) -> dict:
             else (meta.get("updatedAt") or meta.get("createdAt") or _now_iso())
         ),
         "title": title, "messageCount": _session_seq(session),
+        # THE SESSION'S OWN MODEL PICK (operator 2026-12-13): the composer's chip reads
+        # this after a reload — the pick is the session's brain, not the global runtime's.
+        "runtimePick": meta.get("runtime_pick") or None,
     }
 
 
@@ -1447,16 +1478,16 @@ def _shape_events(session: str, records: list[dict]) -> list[dict]:
         elif kind == "assistant.message" and phase == "thought":
             # An agent's thought. The record stays assistant.message (the terminal UIs read it
             # from there); here it is reasoning, shown as such — not as the agent's answer.
-            shaped.append({"type": "reasoning-delta", "text": str(r.get("content") or "")})
+            shaped.append({"type": "reasoning-delta", "text": str(r.get("content") or ""), "occurredAt": str(r.get("ts") or "")})
         elif kind == "assistant.message" and phase == "say":
             # THE SAY (operator 2026-11-30): one short spoken sentence between the thinking
             # and the tool block. Rendered as normal speech, never as the answer.
-            shaped.append({"type": "say", "text": str(r.get("content") or "")})
+            shaped.append({"type": "say", "text": str(r.get("content") or ""), "occurredAt": str(r.get("ts") or "")})
         elif kind == "assistant.message" and phase == "step":
             # chat steps with a tool: the reply IS the say-line (chat dialect) — spoken.
-            shaped.append({"type": "say", "text": str(r.get("content") or "")})
+            shaped.append({"type": "say", "text": str(r.get("content") or ""), "occurredAt": str(r.get("ts") or "")})
         elif kind == "assistant.message":
-            shaped.append({"type": "assistant-delta", "text": str(r.get("content") or "")})
+            shaped.append({"type": "assistant-delta", "text": str(r.get("content") or ""), "occurredAt": str(r.get("ts") or "")})
         elif kind == "phase.transition":
             # An agent's own account of what it is doing (suijin/server/swarm/agent.py). The states
             # worth a line in the transcript; "working" and "resumed" are not.
@@ -1470,9 +1501,22 @@ def _shape_events(session: str, records: list[dict]) -> list[dict]:
         elif kind == "guidance.delivered":
             shaped.append({"type": "notice", "text": f"message delivered to {r.get('agent') or 'the agent'}"})
         elif kind == "user.message":
-            shaped.append({"type": "user", "text": str(r.get("content") or "")})
+            # The attachments travel with the message (the console's user event carries them),
+            # so the live view shows them exactly like a reloaded transcript does.
+            shaped.append({"type": "user", "text": str(r.get("content") or ""),
+                           "attachments": r.get("attachments") or None,
+                           "occurredAt": str(r.get("ts") or "")})
         elif kind == "assistant.reasoning":
-            shaped.append({"type": "reasoning-delta", "text": str(r.get("content") or "")})
+            # THE REAL THINKING SPAN (operator 2026-12-13): the record carries the reasoning's
+            # own started/ended stamps when the turn streamed them — the reloaded transcript
+            # shows the genuine "Thought for Xs", and a record without stamps shows no number
+            # at all (the frontend never invents one).
+            shaped.append({
+                "type": "reasoning-delta",
+                "text": str(r.get("content") or ""),
+                "occurredAt": str(r.get("ts") or ""),
+                **({"started": str(r["started"]), "ended": str(r["ended"])} if r.get("started") and r.get("ended") else {}),
+            })
         elif kind == "tool.call":
             shaped.append({"type": "tool-start", "call": {
                 "id": str(r.get("id") or ""), "name": str(r.get("name") or "tool"),
@@ -1521,6 +1565,41 @@ _messages_cache: dict[str, tuple[tuple[int, int], list[dict]]] = {}
 _messages_lock = threading.Lock()
 
 
+def _journaled_attachment_blocks(raw, occurred_at: str) -> list[dict]:
+    """A journaled user.message's attachments → ConsolePublicMessage blocks.
+
+    An image is journaled either as the client's data URL ({kind, value, name}) or in the
+    validated shape ({kind, mediaType, data, name}); either way it is read back as the
+    console's own image block ({type: image, mediaType, data, name}) so the transcript can
+    show the picture again. A text or path file stays a labeled text block. Anything
+    malformed is skipped, never raised: the transcript is a view of the journal, not its judge."""
+    blocks: list[dict] = []
+    for item in raw if isinstance(raw, list) else []:
+        if not isinstance(item, dict):
+            continue
+        kind, name = str(item.get("kind") or ""), str(item.get("name") or "")
+        value = item.get("value")
+        if kind == "image" and isinstance(item.get("data"), str) and item.get("mediaType"):
+            blocks.append({"type": "image", "mediaType": str(item["mediaType"]), "data": item["data"],
+                           "name": name or "image", "occurredAt": occurred_at})
+            continue
+        if not isinstance(value, str):
+            continue
+        if kind == "image":
+            match = re.match(r"^data:([\w.+-]+/[\w.+-]+);base64,(.*)$", value, re.S)
+            if match:
+                blocks.append({"type": "image", "mediaType": match.group(1), "data": match.group(2),
+                               "name": name or "image", "occurredAt": occurred_at})
+            else:  # a malformed image is still the operator's file: show it as what it was named
+                blocks.append({"type": "text", "text": f"[attached image: {name or 'image'}]",
+                               "occurredAt": occurred_at})
+        elif kind in ("text", "path"):
+            what = "file" if kind == "text" else "file at path"
+            blocks.append({"type": "text", "text": f"[attached {what}: {name or kind}]\n{value}",
+                           "occurredAt": occurred_at})
+    return blocks
+
+
 def _messages_from(session: str) -> list[dict]:
     """Full transcript rebuild → ConsolePublicMessage[].
 
@@ -1557,7 +1636,13 @@ def _messages_from(session: str) -> list[dict]:
             # THE USER BLOCK CARRIES ITS STAMP (field 2026-12-06): the first thought's
             # duration is measured from the message it thinks about — without this the
             # first thought of every turn read 0.1s after a reload.
-            out.append({"role": "user", "content": [{"type": "text", "text": str(r.get("content") or ""), "occurredAt": str(r.get("ts") or "")}]})
+            # Its attachments ride in the same message (the console reads images back as
+            # {type: image, mediaType, data}; text files stay labeled text blocks) so a
+            # reloaded transcript still shows what was sent.
+            out.append({"role": "user", "content": [
+                {"type": "text", "text": str(r.get("content") or ""), "occurredAt": str(r.get("ts") or "")},
+                *_journaled_attachment_blocks(r.get("attachments"), str(r.get("ts") or "")),
+            ]})
         elif kind == "tool.call":
             out.append({"role": "assistant", "content": [{"type": "tool_use", "id": str(r.get("id") or ""),
                         "name": str(r.get("name") or "tool"), "input": r.get("args") or {}, "occurredAt": str(r.get("ts") or "")}]})
@@ -1704,17 +1789,21 @@ def _finding_description(f: dict) -> str:
     agent; fall back to the catalog, then the title for old rows."""
     engagement = f.get("engagement") or ""
     if engagement:
-        db = sqlite3.connect(str(_swarm_db()), timeout=5)
-        try:
-            row = db.execute(
-                "SELECT description_md FROM findings_v2 WHERE engagement=? "
-                "AND (legacy_id=? OR title LIKE ?) LIMIT 1",
-                (engagement, f.get("expId") or "", f"%{str(f.get('title') or '')[:40]}%"),
-            ).fetchone()
-        except sqlite3.Error:
-            row = None
-        finally:
-            db.close()
+        db_path = _swarm_db()
+        if not db_path.is_file():
+            row = None  # a fresh home: no db, no stored description — fall through to the title
+        else:
+            db = sqlite3.connect(str(db_path), timeout=5)
+            try:
+                row = db.execute(
+                    "SELECT description_md FROM findings_v2 WHERE engagement=? "
+                    "AND (legacy_id=? OR title LIKE ?) LIMIT 1",
+                    (engagement, f.get("expId") or "", f"%{str(f.get('title') or '')[:40]}%"),
+                ).fetchone()
+            except sqlite3.Error:
+                row = None
+            finally:
+                db.close()
         if row and str(row[0] or "").strip():
             return str(row[0]).strip()
     catalog = _catalog_entry_for(f)
@@ -1892,9 +1981,8 @@ def finding_family_triage(fingerprint: str, body: dict = Body(default={})):
 @router.post("/api/finding-family/{fingerprint}/workflow")
 def finding_family_workflow(fingerprint: str, body: dict = Body(default={})):
     status = str(body.get("workflowStatus") or "").strip()
-    if status:
-        if status not in ("todo", "in_progress", "blocked", "done"):
-            return JSONResponse({"error": "unknown workflowStatus"}, status_code=400)
+    if status and status not in ("todo", "in_progress", "blocked", "done"):
+        return JSONResponse({"error": "unknown workflowStatus"}, status_code=400)
     ledger = _ledger("workflow")
     cur = dict(ledger.get(fingerprint) or {})
     cur["workflowStatus"] = status or cur.get("workflowStatus") or "in_progress"
@@ -1964,9 +2052,8 @@ def _engagement_record(name: str) -> dict:
     d = _eng_dir(name)
     stat = d.stat() if d.exists() else None
     display = name
-    meta = d / "engagement.json"
-    with contextlib.suppress(Exception):
-        display = str(json.loads(meta.read_text()).get("name") or name)
+    meta = _session_engagement_meta(name)
+    display = str(meta.get("name") or name)
     with contextlib.suppress(Exception):
         from suijin.server.swarm import registry as _reg
         swarm = d / "swarm.json"
@@ -1979,6 +2066,10 @@ def _engagement_record(name: str) -> dict:
     return {
         "id": name, "name": display, "description": "", "notes": "",
         "scanIds": [], "createdAt": _now_iso(),
+        # WHAT THE SESSION IS (Beta 2026-12-14: the dev console's sessions verb printed
+        # every row as `(?)` because these records carried no kind). ONE opinion with
+        # the sidebar's (_session_kind: chat | engagement, a swarm's desk row says swarm).
+        "kind": _session_kind(meta),
         "updatedAt": _now_iso() if not stat else time.strftime(
             "%Y-%m-%dT%H:%M:%SZ", time.gmtime(stat.st_mtime)),
         "revision": 1,
@@ -2139,6 +2230,114 @@ def sessions_list():
 @router.get("/api/console/saved")
 def sessions_saved():
     return {"sessions": []}
+
+
+# ── chat search (operator 2026-12-13): find a chat by title or by words INSIDE it ──────────
+
+_SEARCH_SNIPPET_CHARS = 180
+_SEARCH_JOURNAL_BYTES = 1_000_000
+_SEARCH_LIMIT_CAP = 50
+
+
+def _search_journal_texts(session: str) -> tuple[list[str], bool]:
+    """The chat's message texts, newest last, read tail-first within a byte cap — the newest
+    records are the ones recency ordering promises. The flag says whether the cap cut real
+    history (the frontend then says the search covered recent history only)."""
+    path = _eng_dir(session) / "events.jsonl"
+    if not path.exists():
+        return [], False
+    records = _journal_tail(path, _SEARCH_JOURNAL_BYTES)
+    texts = [
+        str(r.get("content") or "")
+        for r in records
+        if r.get("kind") in ("user.message", "assistant.message", "assistant.reasoning")
+    ]
+    return [t for t in texts if t.strip()], path.stat().st_size > _SEARCH_JOURNAL_BYTES
+
+
+def _search_snippet(text: str, term: str, width: int = _SEARCH_SNIPPET_CHARS) -> tuple[str, int, int] | None:
+    """A bounded window around the term's first occurrence, with the match's offsets
+    INSIDE the returned snippet (offsets, never HTML)."""
+    idx = text.lower().find(term.lower())
+    if idx < 0:
+        return None
+    start = max(0, min(idx - 60, max(0, len(text) - width)))
+    end = min(len(text), start + width)
+    snippet = text[start:end]
+    match_start = idx - start
+    return snippet, match_start, match_start + len(term)
+
+
+def console_search(q: str = "", limit: int = 30, offset: int = 0) -> dict:
+    """CHAT SEARCH (operator 2026-12-13): the palette's chat search over the journals.
+
+    A chat matches when EVERY term appears in its title or its journal's message text
+    (case-insensitive). Results order by recency; a hit carries a bounded snippet from the
+    newest matching record with matchStart/matchEnd offsets into `preview`. A BLANK query
+    is the palette's recent page (its Recent group polls this endpoint while open): a
+    bounded, clean, recency listing — never a crash."""
+    limit = max(1, min(int(limit or 30), _SEARCH_LIMIT_CAP))
+    offset = max(0, int(offset or 0))
+    terms = [t.lower() for t in str(q or "").split() if t.strip()]
+    sessions = sorted(
+        sessions_list().get("sessions") or [],
+        key=lambda s: str(s.get("updatedAt") or ""),
+        reverse=True,
+    )
+    results: list[dict] = []
+    has_more = False
+    truncated = False
+    skip = offset
+    for session in sessions:
+        if has_more:
+            truncated = True
+            break
+        sid = str(session.get("id") or "")
+        title = str(session.get("title") or "")
+        texts, capped = _search_journal_texts(sid)
+        if capped:
+            truncated = True
+        if not terms:
+            # THE RECENT PAGE: no query, no scanning — recency alone, clean and bounded.
+            hit = {
+                "id": sid, "title": title, "preview": "", "updatedAt": session.get("updatedAt"),
+                "archived": False, "source": "live", "matchStart": None, "matchEnd": None,
+                "kind": session.get("kind"),
+            }
+        else:
+            lowered_title = title.lower()
+            if not all(term in lowered_title or any(term in text.lower() for text in texts) for term in terms):
+                continue
+            # THE SNIPPET: the newest record carrying the FIRST term.
+            hit = {
+                "id": sid, "title": title, "preview": "", "updatedAt": session.get("updatedAt"),
+                "archived": False, "source": "live", "matchStart": None, "matchEnd": None,
+                "kind": session.get("kind"),
+            }
+            for text in reversed(texts):
+                piece = _search_snippet(text, terms[0])
+                if piece is not None:
+                    hit["preview"], hit["matchStart"], hit["matchEnd"] = piece
+                    break
+        if skip > 0:
+            skip -= 1
+            continue
+        if len(results) >= limit:
+            has_more = True
+            continue
+        results.append(hit)
+    return {
+        "results": results,
+        "hasMore": has_more,
+        "nextOffset": offset + len(results) if has_more else None,
+        "truncated": truncated,
+        "limit": limit,
+    }
+
+
+@router.get("/api/console/search")
+def console_search_route(q: str = "", limit: int = 30, offset: int = 0):
+    return console_search(q=q, limit=limit, offset=offset)
 
 
 _inflight_hunts: set[str] = set()
@@ -2518,8 +2717,7 @@ def sessions_create(body: dict = Body(default={})):
                 # non-zero — that silence read as "working forever" on the walk
                 hint = ""
                 with contextlib.suppress(Exception):
-                    log = Path.home() / ".suijin" / "logs" / "swarm-coordinator.log"
-                    hint = " · ".join(log.read_text(errors="replace").strip().splitlines()[-1:])[:180]
+                    hint = _coordinator_log_hint()[:180]
                 message = f"the hunt did not start (rc={rc}) {('— ' + hint) if hint else ''}".strip()
                 _emit(name, {"type": "error", "message": message})
                 with contextlib.suppress(Exception):
@@ -2626,9 +2824,15 @@ def _chat_recorder(session: str, log):
     return record
 
 
-def _chat_say(session: str, record, text: str) -> None:
-    """The operator's message, the moment the model reads it."""
-    record("user.message", content=text[:CHAT_USER_CAP], author="operator")
+def _chat_say(session: str, record, text: str, attachments: list[dict] | None = None) -> None:
+    """The operator's message, the moment the model reads it. Its attachments are
+    journaled with it (validated ones only), so a reloaded transcript still shows them."""
+    record(
+        "user.message",
+        content=text[:CHAT_USER_CAP],
+        author="operator",
+        attachments=attachments or None,
+    )
 
 
 def _clean_chat_title(text: str) -> str:
@@ -2669,8 +2873,69 @@ def _chat_generate(session: str, messages: list, on_delta) -> str:
         from suijin.server.tools.lib.model_routing import apply_routing
 
         cfg = apply_routing(cfg, task="tier:leader") or cfg
+    # THE COMPOSER'S PICK RIDES THE NEXT TURN (operator 2026-12-13): this chat's own
+    # runtime pick (session_config stores it on the meta) overlays the routed tier
+    # config — the next generate call runs exactly what the operator picked HERE. The
+    # hero's GLOBAL effort (model_1_effort) maps onto the one key generate actually
+    # consumes (intelligence) when the session sets none — until this mapping the
+    # effort picks never reached chat calls at all. A refused effort is the provider's
+    # error to surface, never a crash.
+    with contextlib.suppress(Exception):
+        meta = _session_engagement_meta(session)
+        pick = meta.get("runtime_pick") if isinstance(meta.get("runtime_pick"), dict) else {}
+        provider = str(pick.get("providerId") or "").strip().lower()
+        if provider == "z-ai":
+            provider = "zai"
+        picked_model = str(pick.get("model") or "").strip()
+        if provider:
+            cfg["provider"] = provider
+        if picked_model:
+            cfg[f"{provider or str(cfg.get('provider') or '')}_model"] = picked_model
+        effort = str(pick.get("effort") or "").strip().lower() or str(cfg.get("model_1_effort") or "").strip().lower()
+        if effort:
+            cfg["intelligence"] = effort
     cfg["max_tokens_per_request"] = max(int(cfg.get("max_tokens_per_request") or 0), 4000)
     return generate(messages, cfg, on_delta=on_delta)
+
+
+def _chat_leader_vision() -> bool:
+    """Whether THIS chat's leader model reads pictures: the config's ``vision``
+    override first, then models.dev's input_modalities for the model the leader
+    tier resolves to. Unknown → True (attempt; the endpoint says so itself).
+    Never raises — a broken probe must not take the turn down."""
+    try:
+        from suijin.modules.platform.lib.config_loader import load_config, load_env
+
+        load_env()
+        cfg = dict(load_config() or {})
+        with contextlib.suppress(Exception):
+            from suijin.server.tools.lib.model_routing import apply_routing
+
+            cfg = apply_routing(cfg, task="tier:leader") or cfg
+        provider = str(cfg.get("provider") or "").strip().lower()
+        model = str(cfg.get(f"{provider}_model") or cfg.get("model_1") or cfg.get("model") or "").strip()
+        if not model:
+            # A silent config is not "unknown model": generate() falls back to its
+            # own branch default (providers/lib generate), and the probe must ask
+            # about the model that would REALLY be called — deepseek's default is
+            # text-only, so a silent config must degrade, not attempt.
+            model = {
+                "gemini": "gemini-2.5-flash",
+                "deepseek": "deepseek-v4-flash",
+                "zai": "glm-5.3",
+                "anthropic": "claude-opus-4-7",
+            }.get(provider, "")
+        # the model's own prefix is authoritative, exactly as generate() routes it
+        if ":" in model and not model.startswith("openai:"):
+            prefix, bare = model.split(":", 1)
+            prefix = prefix.strip().lower()
+            if prefix and prefix != provider:
+                provider, model = prefix, bare.strip()
+        from suijin.modules.providers.lib.model_meta import supports_images
+
+        return supports_images(provider, model, cfg)
+    except Exception:  # noqa: BLE001 — yes is the honest default; the call decides
+        return True
 
 
 def _chat_tool_listing() -> str:
@@ -2986,14 +3251,15 @@ def _spawn_recorder(session_id: str) -> None:
     """Start the screen recorder for a live engagement (a frame every 0.5 s → webm)."""
     out = _recording_dir(session_id)
     out.mkdir(parents=True, exist_ok=True)
-    (out / "recorder.log").open("w").close()
     env = dict(os.environ)
     env.setdefault("PYTHONPATH", str(_REPO_ROOT))
-    subprocess.Popen(
-        [sys.executable, "-u", str(_REPO_ROOT / "suijin" / "server" / "web" / "watch_recorder.py"),
-         session_id, str(out)],
-        stdout=open(out / "recorder.log", "w"), stderr=subprocess.STDOUT,
-        env=env, start_new_session=True)
+    # the child keeps its own descriptor; open only for the spawn, then close
+    with open(out / "recorder.log", "w") as log_fh:
+        subprocess.Popen(
+            [sys.executable, "-u", str(_REPO_ROOT / "suijin" / "server" / "web" / "watch_recorder.py"),
+             session_id, str(out)],
+            stdout=log_fh, stderr=subprocess.STDOUT,
+            env=env, start_new_session=True)
 
 
 def _kill_recorder(session_id: str) -> None:
@@ -3213,7 +3479,7 @@ def _chat_tool(session: str, name: str, args) -> object:
                     return {"error": "message required"}
                 _publish("/cmd/steer", {"message": message, "swarm": swarm_id})
                 with contextlib.suppress(Exception):
-                    (d := _eng_dir(swarm_id) / "reports").mkdir(parents=True, exist_ok=True)
+                    (_eng_dir(swarm_id) / "reports").mkdir(parents=True, exist_ok=True)
                 return {"ok": True, "said": message}
             if name in ("swarm_pause", "swarm_resume") and session.startswith("leader-") is False and session in _chat_running:
                 # CHAT PAUSE (operator 2026-12-09): holds the turn at the round boundary —
@@ -3224,7 +3490,7 @@ def _chat_tool(session: str, name: str, args) -> object:
                     _chat_paused.discard(session)
             column = {"swarm_pause": "paused", "swarm_resume": "active", "swarm_stop": "stopped"}.get(name, "")
             if column:
-                conn.execute(f"UPDATE agents SET status = ? WHERE swarm = ?", (column, swarm_id))
+                conn.execute("UPDATE agents SET status = ? WHERE swarm = ?", (column, swarm_id))
                 conn.commit()
             topic = {"swarm_pause": "/cmd/pause", "swarm_resume": "/cmd/resume", "swarm_stop": "/cmd/stop"}.get(name, "")
             if topic:
@@ -3282,8 +3548,8 @@ def _chat_tool(session: str, name: str, args) -> object:
     # prints in the frontend after the marker.
     import threading as _jt
 
-    from suijin.server.tools.lib.scope import scope
     from suijin.modules.tools.lib import dispatch
+    from suijin.server.tools.lib.scope import scope
 
 
     # Tools that legitimately run long enough to hit the 10s job gate.
@@ -3294,35 +3560,47 @@ def _chat_tool(session: str, name: str, args) -> object:
     }
 
     with scope(f"chat:{session}"):
-        job = {"done": False, "text": ""}
+        job = {"done": False, "jobbed": False, "text": ""}
+        job_lock = _jt.Lock()
         job_id = f"job-{int(time.time() * 1000) % 100000000}"
 
         def _bg():
-            with contextlib.suppress(Exception):
-                with scope(f"chat:{session}"):
-                    job["text"] = str(dispatch.route_tool(name, dict(clean), config={}) or "")
-            job["done"] = True
-            # THE AI NOTIFICATION: the finished job's result lands in the journal as
-            # a tool.result — the model reads it as a RESULT on the next round.
-            try:
-                from suijin.server.web.chat_operator import CHAT_RECORD_CAP  # ONE home: chat_operator (rule 5)
+            with contextlib.suppress(Exception), scope(f"chat:{session}"):
+                job["text"] = str(dispatch.route_tool(name, dict(clean), config={}) or "")
+            # THE HANDOFF (one lock, two writers): `jobbed` says the gate already
+            # answered "become a job" — only then does the finished result journal
+            # + enter the store. A tool answered synchronously is journaled by
+            # run_turn's own tool.result; journaling it here too would hand the
+            # model the same result twice.
+            with job_lock:
+                if job["jobbed"]:
+                    # THE AI NOTIFICATION: the finished job's result lands in the journal as
+                    # a tool.result — the model reads it as a RESULT on the next round.
+                    try:
+                        from suijin.server.web.chat_operator import CHAT_RECORD_CAP  # ONE home: chat_operator (rule 5)
 
-                _CHAT_JOBS[job_id] = {"session": session, "name": name, "state": "done", "text": job["text"][:CHAT_RECORD_CAP]}
-                write = _chat_recorder(session, _chat_log(session))
-                write("tool.result", id=f"{name}-job", name=name, output=job["text"][:CHAT_RECORD_CAP])
-            except Exception:
-                # a journal write + a store — never dies in silence (rule 2)
-                logger.debug("chat job result could not be recorded — session=%s job=%s", session, job_id, exc_info=True)
+                        _CHAT_JOBS[job_id] = {"session": session, "name": name, "state": "done", "text": job["text"][:CHAT_RECORD_CAP]}
+                        write = _chat_recorder(session, _chat_log(session))
+                        write("tool.result", id=f"{name}-job", name=name, output=job["text"][:CHAT_RECORD_CAP])
+                    except Exception:
+                        # a journal write + a store — never dies in silence (rule 2)
+                        logger.debug("chat job result could not be recorded — session=%s job=%s", session, job_id, exc_info=True)
+                job["done"] = True
 
-        # NO GATED TOOL ANSWERS SYNCHRONOUSLY: Thread.join(timeout) returns None on
-        # every Python, so the `if runner.join(10.0)` branch below never fires —
-        # every tool in this set becomes a job immediately, fast or slow, and its
-        # result reaches the model only via the journaled tool.result in _bg.
-        # Restoring a real synchronous path is the operator's decision.
+        # THE GATE (restored 2026-12-13): join the runner for _CHAT_JOB_GATE_S —
+        # a tool that finished in time answers synchronously (join returns None
+        # unconditionally, so completion is read from job["done"], never from
+        # the join value); one still running answers the job message and its
+        # result arrives via the journaled tool.result in _bg.
         if name in _CHAT_JOB_TOOLS:
             runner = _jt.Thread(target=_bg, daemon=True, name=f"chat-job-{name}")
             runner.start()
-            if runner.join(10.0):
+            runner.join(_CHAT_JOB_GATE_S)
+            with job_lock:
+                finished = job["done"]
+                if not finished:
+                    job["jobbed"] = True
+            if finished:
                 return job["text"] or "(empty result)"
             record = _chat_recorder(session, _chat_log(session))
             record("tool.job", id=job_id, name=name)
@@ -3330,20 +3608,21 @@ def _chat_tool(session: str, name: str, args) -> object:
         return dispatch.route_tool(name, clean, config={})
 
 
-def _chat_take_pending(session: str, record) -> str | None:
-    """The next message queued behind the running turn, if any — recorded as read."""
+def _chat_take_pending(session: str, record) -> dict | None:
+    """The next message queued behind the running turn, if any — recorded as read.
+    ``{text, attachments}`` (a message with only attachments is still a message)."""
     with _chat_lock:
         queued = _chat_queue.get(session)
-        text = queued.pop(0) if queued else ""
+        item = queued.pop(0) if queued else None
         if queued is not None and not queued:
             _chat_queue.pop(session, None)
-    if not text:
+    if not item:
         return None
-    _chat_say(session, record, text)
-    return text
+    _chat_say(session, record, item["text"], item.get("attachments"))
+    return item
 
 
-def _chat_turn(session: str, text: str) -> None:
+def _chat_turn(session: str, text: str, attachments: list[dict] | None = None) -> None:
     """Thread body: one conversation turn, then whatever was queued behind it."""
     from suijin.server.web.chat_operator import build_system_prompt, history_from_records, run_turn
 
@@ -3406,13 +3685,15 @@ def _chat_turn(session: str, text: str) -> None:
                 _m = json.loads(_p.read_text()) if _p.is_file() else {}
                 _m["request_kind"] = _classify_request(text)
                 _p.write_text(json.dumps(_m, indent=2))
-        _chat_say(session, record, text)
+        _chat_say(session, record, text, attachments)
         run_turn(
             text,
+            attachments=attachments,
             history=history,
             system_prompt=build_system_prompt(_chat_tool_listing(), state_note=_chat_state_note(session)),
             generate_step=lambda messages, on_delta: _chat_generate(session, messages, on_delta),
             run_tool=lambda name, args: _chat_tool(session, name, args),
+            supports_images=_chat_leader_vision,
             emit_delta=lambda kind, piece: None
             if gone()
             else _emit(session, {"type": "reasoning-delta" if kind == "reasoning" else "assistant-delta", "text": piece}),
@@ -3432,27 +3713,31 @@ def _chat_turn(session: str, text: str) -> None:
     finally:
         log.close()
         with _chat_lock:
-            next_text = ""
+            next_item = None
             if _chat_cancel.get(session) is not cancel:
                 pass  # the chat was DELETED: whatever owns this name now (it may have been made again) is not this turn's to touch
             else:
                 queued = _chat_queue.get(session)
-                next_text = queued.pop(0) if queued else ""
+                next_item = queued.pop(0) if queued else None
                 if queued is not None and not queued:
                     _chat_queue.pop(session, None)
-                if next_text:
+                if next_item:
                     # The follow-up turn takes over the "running" mark without a gap, with a fresh
                     # cancel flag — Stop must never slip through the handoff.
                     _chat_cancel[session] = threading.Event()
                 else:
                     _chat_running.discard(session)
                     _chat_cancel.pop(session, None)
-    if next_text:
-        threading.Thread(target=_chat_turn, args=(session, next_text), daemon=True, name=f"chat-{session}").start()
+    if next_item:
+        threading.Thread(
+            target=_chat_turn, args=(session, next_item["text"], next_item.get("attachments")),
+            daemon=True, name=f"chat-{session}",
+        ).start()
 
 
-def _chat_message(session: str, text: str) -> dict:
-    """A message into a CHAT session runs a conversation turn — never a hunt."""
+def _chat_message(session: str, text: str, attachments: list[dict] | None = None) -> dict:
+    """A message into a CHAT session runs a conversation turn — never a hunt.
+    ``attachments`` are already validated (validate_attachments) and ride the turn."""
     text = text.strip()[:CHAT_USER_CAP]
     with _chat_lock:
         # THE DELETED CHECK LIVES INSIDE THE LOCK (field 2026-12-06): outside it, a delete
@@ -3463,7 +3748,7 @@ def _chat_message(session: str, text: str) -> dict:
             return {"session": _desk_session(session)}
         busy = session in _chat_running
         if busy:
-            _chat_queue.setdefault(session, []).append(text)
+            _chat_queue.setdefault(session, []).append({"text": text, "attachments": attachments or []})
         else:
             _chat_running.add(session)
             _chat_cancel[session] = threading.Event()
@@ -3471,7 +3756,9 @@ def _chat_message(session: str, text: str) -> dict:
         # Recorded when the model reads it, so it is shown exactly once.
         _emit(session, {"type": "notice", "text": "Queued — answered as soon as the current reply is done."})
     else:
-        threading.Thread(target=_chat_turn, args=(session, text), daemon=True, name=f"chat-{session}").start()
+        threading.Thread(
+            target=_chat_turn, args=(session, text, attachments), daemon=True, name=f"chat-{session}"
+        ).start()
     return {"session": _desk_session(session)}
 
 
@@ -3497,10 +3784,12 @@ def devconsole_command(cmd: str) -> str:
         if verb == "msg":
             sp = rest.split(None, 1)
             if len(sp) < 2:
-                return "msg <session> <text>"
+                return "usage: msg <session> <text>"
             result = _chat_message(sp[0], sp[1])
             return f"delivered to {sp[0]}"
         if verb in ("pause", "resume"):
+            if not rest.strip():
+                return f"usage: {verb} <session>"
             if rest in _chat_running:
                 if verb == "pause":
                     _chat_paused.add(rest)
@@ -3512,7 +3801,16 @@ def devconsole_command(cmd: str) -> str:
             _publish("/cmd/stop", {"swarm": rest} if rest else {})
             return f"stop sent for {rest or 'everything'}"
         if verb == "delete":
+            # RULE 2 (devconsole-bugs, 2026-12-14): delete either deletes or reports
+            # the failure — "deleted <id>" is said only when the deletion happened.
             result = session_close(rest)
+            if isinstance(result, JSONResponse):
+                try:
+                    return f"refused: {json.loads(result.body).get('error')}"
+                except Exception:
+                    return f"refused (HTTP {result.status_code})"
+            if isinstance(result, dict) and result.get("error"):
+                return f"delete FAILED — {result['error']}"
             return f"deleted {rest}"
         if verb == "jobs":
             if not _CHAT_JOBS:
@@ -3543,12 +3841,16 @@ def devconsole_command(cmd: str) -> str:
             return "\n".join(rows) or "(no swarms)"
         if verb == "findings":
             import sqlite3 as _sq
-            conn = _sq.connect(str(_swarm_db()), timeout=3)
-            if conn is None:
-                return "(no swarm db)"
+
+            db_path = _swarm_db()
+            if not db_path.is_file():
+                return "(no swarm db)"  # a fresh home: honest empty, never a crash
+            conn = _sq.connect(str(db_path), timeout=3)
             try:
                 rows = conn.execute("SELECT title, severity FROM findings ORDER BY created_at DESC LIMIT 15").fetchall()
                 return "\n".join(f"[{r[1]}] {r[0]}" for r in rows) or "(no findings)"
+            except _sq.Error:
+                return "(no findings table)"
             finally:
                 conn.close()
         if verb == "scope":
@@ -3557,17 +3859,22 @@ def devconsole_command(cmd: str) -> str:
             pats = scope_patterns()
             return f"{len(pats)} patterns\n" + "\n".join(pats[:20]) if pats else "NO SCOPE WALLS (patterns: none)"
         if verb == "errors":
-            import sqlite3 as _sq
+            # THE REAL SOURCE (devconsole-bugs, 2026-12-14): the swarm db never had
+            # an events table — the errors an operator cares about are JOURNALED, in
+            # the engagement's events.jsonl (kind assistant.message, phase error).
             session = rest.strip()
-            conn = _sq.connect(str(_swarm_db()), timeout=3) if session else None
-            recs = []
-            if session and conn is not None:
-                try:
-                    rows = conn.execute("SELECT content FROM events WHERE session = ? AND kind = 'assistant.message' AND phase = 'error' ORDER BY ts DESC LIMIT 10", (session,)).fetchall()
-                    recs = [r[0] for r in rows]
-                except Exception:
-                    recs = []
-            return "\n".join(recs) or "(no errors recorded)"
+            if not session:
+                return "usage: errors <session>"
+            journal = _eng_dir(session) / "events.jsonl"
+            if not journal.is_file():
+                return "(no errors recorded)"
+            recs: list[str] = []
+            for line in journal.read_text(errors="replace").splitlines():
+                with contextlib.suppress(Exception):
+                    record = json.loads(line)
+                    if record.get("kind") == "assistant.message" and str(record.get("phase") or "") == "error":
+                        recs.append(str(record.get("content") or ""))
+            return "\n".join(recs[-10:]) or "(no errors recorded)"
         if verb == "doctor":
             d = _chat_doctor()
             return d.get("summary") or json.dumps(d)[:200]
@@ -3604,6 +3911,9 @@ def devconsole_command(cmd: str) -> str:
             return f"open {rest.strip()} \u2014 handled by the overlay"
         if verb == "py":
             # DEV ESCAPE HATCH (operator 2026-12-09): backend python, clearly marked.
+            # REPL SEMANTICS for the value (quirk 2026-12-14): a single expression's
+            # value is printed — `py 1+1` answers `2`, not "(no output)". Statements
+            # and multi-line bodies still work through the exec-mode fallback.
             import io as _io
             from contextlib import redirect_stdout as _rso
 
@@ -3611,10 +3921,15 @@ def devconsole_command(cmd: str) -> str:
             with _rso(buf):
                 try:
                     import sys as _sys
-                    exec(rest, {"api": _sys.modules[__name__], "json": json, "time": time})
+
+                    try:
+                        code = compile(rest, "<dev-console>", "single")
+                    except SyntaxError:
+                        code = compile(rest, "<dev-console>", "exec")
+                    exec(code, {"api": _sys.modules[__name__], "json": json, "time": time})
                 except Exception as e:
                     print(f"{type(e).__name__}: {e}")
-            return buf.getvalue() or "(no output)"
+            return buf.getvalue().strip("\n") or "(no output)"
         return f"unknown command '{verb}' \u2014 try help"
     except Exception as e:  # noqa: BLE001 — the console reports, never crashes
         return f"{type(e).__name__}: {str(e)[:200]}"
@@ -3668,8 +3983,17 @@ def session_events(session_id: str, after: int = 0):
 def session_message(session_id: str, body: dict = Body(default={})):
     text = str(body.get("text") or "").strip()
     # A CHAT session answers with a conversation turn; everything below is the engagement path.
-    if text and _session_kind(_session_engagement_meta(session_id)) == "chat":
-        return _chat_message(session_id, text)
+    if (text or body.get("attachments")) and _session_kind(_session_engagement_meta(session_id)) == "chat":
+        # NEVER TRUST THE CLIENT (operator ask 2026-12-13): the attachments are checked here,
+        # once, and a rejected batch comes back as a 400 with a sentence the chat can show.
+        # A missing or malformed field is no attachments at all, exactly as before.
+        from suijin.server.web.chat_operator import AttachmentError, validate_attachments
+
+        try:
+            attachments = validate_attachments(body.get("attachments"))
+        except AttachmentError as error:
+            raise HTTPException(status_code=400, detail=f"attachments refused: {error}") from error
+        return _chat_message(session_id, text, attachments)
     # PHANTOM GUARD (field 2026-12-06): a message to a slug with no session at all used to
     # fall into the lazy-spawn branch below — the slug string became the mission, EventLog's
     # mkdir conjured the folder, and a real agent hunted a typo'd or stale id. A lazily
@@ -3785,6 +4109,50 @@ def session_config(session_id: str, body: dict = Body(default={})):
                 json.dumps({**meta, "model": model}, indent=2)
             )
             _runtime_cache.update(value=None, at=0.0)
+    # THE CHAT COMPOSER'S PICK RIDES THE NEXT TURN (operator 2026-12-13): the shared
+    # picker's runtime envelope — {runtime: {providerId, model, reasoningEffort}} — is
+    # THIS chat's own brain, stored on the session meta; _chat_generate overlays it on
+    # the routed tier config. An effort the model refuses answers with the provider's
+    # own sentence (the same validation the global runtime PATCH applies), never silence.
+    pick = body.get("runtime")
+    if isinstance(pick, dict):
+        provider = str(pick.get("providerId") or "").strip()
+        if provider == "z-ai":
+            provider = "zai"
+        picked_model = str(pick.get("model") or "").strip()
+        effort = str(pick.get("reasoningEffort") or "").strip().lower()
+        if effort:
+            with contextlib.suppress(Exception):
+                cfg = load_config_safe()
+                target_provider = provider or str(cfg.get("provider") or "")
+                target_model = picked_model or str(cfg.get("model_1") or _active_model_id(cfg))
+                from suijin.server.providers.lib.model_meta import supported_effort_levels
+
+                allowed = supported_effort_levels(target_provider, target_model, cfg)
+                if allowed and effort not in allowed:
+                    return JSONResponse(
+                        {"error": f"{target_model} accepts {', '.join(allowed)} — not {effort}."},
+                        status_code=400,
+                    )
+        if provider or picked_model or effort:
+            with contextlib.suppress(Exception):
+                meta = _session_engagement_meta(session_id)
+                previous = meta.get("runtime_pick") if isinstance(meta.get("runtime_pick"), dict) else {}
+                previous_model = str(previous.get("model") or "")
+                previous_provider = str(previous.get("providerId") or "")
+                # THE CARRIED EFFORT FOLLOWS THE MODEL (tester bug 2026-12-13): switching
+                # models revalidates what the previous model allowed — a level the new
+                # model refuses resets to its default instead of persisting an invalid pair.
+                carried = effort or str(previous.get("effort") or "")
+                target_provider = provider or previous_provider
+                target_model = picked_model or previous_model
+                effort = _effort_for_model(target_provider, target_model, carried, load_config_safe())
+                meta["runtime_pick"] = {
+                    "providerId": provider or previous_provider,
+                    "model": picked_model or previous_model,
+                    "effort": effort,
+                }
+                (_eng_dir(session_id) / "engagement.json").write_text(json.dumps(meta, indent=2))
     return {"session": _desk_session(session_id)}
 
 
@@ -3850,6 +4218,27 @@ def saved_delete(session_id: str):
     return session_close(session_id)
 
 
+def _mirror_swarm_status(session_id: str, status: str, only_paused: bool = False) -> str:
+    """Mirror a pause/resume/stop into the agents roster. Returns "" or the reason it failed.
+
+    The roster row is what the console reads back, so a failed mirror used to leave the
+    page showing the old state while the notice claimed the action happened. The bus
+    command still goes out either way; the failure rides the notice."""
+    try:
+        db = sqlite3.connect(str(_swarm_db()), timeout=5)
+        try:
+            if only_paused:
+                db.execute("UPDATE agents SET status = ? WHERE swarm = ? AND status = 'paused'", (status, session_id))
+            else:
+                db.execute("UPDATE agents SET status = ? WHERE swarm = ?", (status, session_id))
+            db.commit()
+        finally:
+            db.close()
+        return ""
+    except Exception as e:  # noqa: BLE001
+        return f"{type(e).__name__}: {str(e)[:120]}"
+
+
 @router.post("/api/console/sessions/{session_id}/{action}")
 def session_action(session_id: str, action: str, body: dict = Body(default={})):
     if action not in SESSION_ACTIONS:
@@ -3869,29 +4258,25 @@ def session_action(session_id: str, action: str, body: dict = Body(default={})):
             _emit(session_id, {"type": "notice", "text": "stopped — send a message to continue"})
             return {"session": _desk_session(session_id)}
         _publish("/cmd/pause", {"swarm": session_id})
-        with contextlib.suppress(Exception):
-            db = sqlite3.connect(str(_swarm_db()), timeout=5)
-            db.execute("UPDATE agents SET status = 'paused' WHERE swarm = ?", (session_id,))
-            db.commit()
-            db.close()
-        _emit(session_id, {"type": "notice", "text": "paused — send a message or Resume to continue"})
+        mirror_error = _mirror_swarm_status(session_id, "paused")
+        _emit(
+            session_id,
+            {
+                "type": "notice",
+                "text": "paused — send a message or Resume to continue"
+                + (f" (roster not updated: {mirror_error})" if mirror_error else ""),
+            },
+        )
     elif action == "force-stop":
         _publish("/cmd/stop", {"swarm": session_id})
         with contextlib.suppress(Exception):
             _inflight_hunts.discard(session_id)
-            db = sqlite3.connect(str(_swarm_db()), timeout=5)
-            db.execute("UPDATE agents SET status = 'stopped' WHERE swarm = ?", (session_id,))
-            db.commit()
-            db.close()
-        _emit(session_id, {"type": "notice", "text": "force-stopped"})
+        mirror_error = _mirror_swarm_status(session_id, "stopped")
+        _emit(session_id, {"type": "notice", "text": "force-stopped" + (f" (roster not updated: {mirror_error})" if mirror_error else "")})
     elif action in ("resume", "clear"):
         _publish("/cmd/resume", {"swarm": session_id})
-        with contextlib.suppress(Exception):
-            db = sqlite3.connect(str(_swarm_db()), timeout=5)
-            db.execute("UPDATE agents SET status = 'active' WHERE swarm = ? AND status = 'paused'", (session_id,))
-            db.commit()
-            db.close()
-        _emit(session_id, {"type": "notice", "text": "resumed"})
+        mirror_error = _mirror_swarm_status(session_id, "active", only_paused=True)
+        _emit(session_id, {"type": "notice", "text": "resumed" + (f" (roster not updated: {mirror_error})" if mirror_error else "")})
     elif action == "delete":
         # the sidebar trash lands here — same as pressing delete
         return session_close(session_id)
@@ -3927,16 +4312,23 @@ def _prune_engagement(session_id: str) -> None:
     if (eng / "engagement.json").is_file():
         return  # its metadata is there: the engagement is alive (the same title may have been made again)
     evidence = False
-    db = sqlite3.connect(str(_swarm_db()), timeout=5)
-    try:
-        for table in ("findings", "findings_v2"):
-            try:
-                if db.execute(f"SELECT 1 FROM {table} WHERE engagement = ? LIMIT 1", (session_id,)).fetchone():
-                    evidence = True
-            except sqlite3.Error:
-                pass  # table absent on this install
-    finally:
-        db.close()
+    db_path = _swarm_db()
+    if not db_path.is_file():
+        evidence = False  # a fresh home: no db exists, so no findings rows exist anywhere
+    else:
+        # A db that cannot be OPENED is a real failure on state-changing code: it
+        # propagates and the caller reports it — the folder stays until the
+        # no-evidence check has actually run (rule 2, devconsole-bugs 2026-12-14).
+        db = sqlite3.connect(str(db_path), timeout=5)
+        try:
+            for table in ("findings", "findings_v2"):
+                try:
+                    if db.execute(f"SELECT 1 FROM {table} WHERE engagement = ? LIMIT 1", (session_id,)).fetchone():
+                        evidence = True
+                except sqlite3.Error:
+                    pass  # table absent on this install
+        finally:
+            db.close()
     exploits = eng / "exploits"
     if exploits.is_dir() and any(exploits.iterdir()):
         evidence = True
@@ -4004,8 +4396,15 @@ def session_close(session_id: str, _via_swarm_delete: bool = False):
         _kill_recorder(session_id)
     (_eng_dir(session_id) / "engagement.json").unlink(missing_ok=True)
     # …and take the folder with it when nothing of value references the chat.
-    with contextlib.suppress(Exception):
+    # RULE 2 (devconsole-bugs, 2026-12-14): the prune is the part that actually
+    # removes the chat from disk — swallowing its failure here made delete claim
+    # success while the chat stayed listed and on disk. The cleanup continues
+    # either way; the failure travels to the caller and is REPORTED.
+    prune_error = ""
+    try:
         _prune_engagement(session_id)
+    except Exception as prune_exc:  # noqa: BLE001 — reported, never silently eaten
+        prune_error = f"{type(prune_exc).__name__}: {str(prune_exc)[:160]}"
     # An agent that was inside a model call when Delete landed can still write as it exits. Prune
     # again once it has gone (2026-11-28: a deleted engagement came back as a ghost on the
     # Engagements page). The prune itself leaves any live engagement alone.
@@ -4027,6 +4426,11 @@ def session_close(session_id: str, _via_swarm_delete: bool = False):
     _remember(_deleted_sessions, session_id)
     _remember(_deleted_at, session_id)
     _rebuild_engagement_index(session_id)
+    if prune_error:
+        return JSONResponse(
+            {"error": f"deleted from the list, but the disk folder could not be removed: {prune_error}"},
+            status_code=500,
+        )
     return {"ok": True}
 
 
@@ -4173,13 +4577,19 @@ def providers():
 def models():
     cfg = _cfg()
     primary = _active_model_id(cfg)
+    # THE ROWS SPEAK FOR THE CONFIGURED PROVIDER (beta 2026-12-13, the stray triangle):
+    # a literal "z-ai" here labeled a deepseek-configured instance's rows with another
+    # provider's key, and the composer's key hint read the model as not connected. This
+    # catalog is still the small placeholder list — wiring it to the full models.dev
+    # catalog is the Leader's call — but its attribution must not lie.
+    provider = str(cfg.get("provider") or "zai")
     routing = cfg.get("model_routing") or {}
     cat = [
-        {"id": primary, "provider": "z-ai", "price": "coding plan", "contextWindowTokens": 200000, "source": "account"},
-        {"id": "glm-4.7-air", "provider": "z-ai", "price": "coding plan", "contextWindowTokens": 128000, "source": "account"},
-        {"id": "glm-4.6", "provider": "z-ai", "price": "coding plan", "contextWindowTokens": 200000, "source": "public-catalog"},
+        {"id": primary, "provider": provider, "price": "coding plan", "contextWindowTokens": 200000, "source": "account"},
+        {"id": "glm-4.7-air", "provider": provider, "price": "coding plan", "contextWindowTokens": 128000, "source": "account"},
+        {"id": "glm-4.6", "provider": provider, "price": "coding plan", "contextWindowTokens": 200000, "source": "public-catalog"},
     ]
-    return {"models": cat, "providerId": "z-ai", "diagnostics": [],
+    return {"models": cat, "providerId": provider, "diagnostics": [],
             "roles": [routing.get("planner") or "planner", routing.get("worker") or primary]}
 
 
@@ -4340,10 +4750,7 @@ def settings_get():
     for d in _SETTING_DEFS:
         k = d["key"]
         cur = cfg.get(k, d["default"])
-        if d["kind"] == "boolean":
-            cur = bool(cur)
-        else:
-            cur = str(cur)
+        cur = bool(cur) if d["kind"] == "boolean" else str(cur)
         choices = d.get("choices") or []
         if k in model_keys:
             choices = ([""] if k in ("model_2", "model_3") else []) + model_choices
@@ -4428,14 +4835,14 @@ _TOOL_DOMAINS: dict[str, str] = {
     "john": "openwall.com", "hydra": "vanhauser-thc", "trufflehog": "trufflesecurity.com",
     "pwdaudit": "github.com", "medusap": "local:sui",
     # web / app layer
-    "sqlmap": "sqlmap.org", "testssl": "testssl.sh", "testsslp": "testssl.sh",
+    "testssl": "testssl.sh", "testsslp": "testssl.sh",
     "sslscan": "github.com", "sslprobe": "github.com", "ssrfcanary": "local:sui",
     "jwt_tool": "ticarpi", "jwtlab": "jwt.io", "graphqlprobe": "graphql.org",
     "graphql_diff": "graphql.org", "redirecthunter": "local:sui",
     "redirtrace": "local:sui", "hostheaderi": "local:sui", "origin_confuse": "local:sui",
     "headeraudit": "local:sui", "cookieaudit": "local:sui", "cacheinspect": "local:sui",
     "cors": "local:sui", "takeoverfp": "github.com", "techfp": "github.com",
-    "uacheck": "github.com", "wafw00f": "EnableSecurity",
+    "uacheck": "github.com",
     # recon / osint
     "shodan": "shodan.io", "crtsh": "crt.sh", "crtshq": "crt.sh",
     "amass": "owasp.org", "asninfo": "ipinfo.io", "iprepq": "github.com",
@@ -4487,7 +4894,6 @@ _TOOL_DOMAINS: dict[str, str] = {
     "shell_start": "local:sui", "shell_send": "local:sui", "shell_stop": "local:sui",
     "shell_list": "local:sui",
     "adenum": "github.com", "apifuzz": "github.com", "apkstatics": "github.com",
-    "awsenumer": "aws.amazon.com", "azurenumer": "azure.microsoft.com",
     "backuphunter": "github.com", "bucketprobe": "github.com",
     "cloudflare": "cloudflare.com", "cmseek": "Tuhinshubhra",
     "smb_enum": "github.com", "snmpenum": "github.com", "imppack": "github.com",
@@ -4522,8 +4928,8 @@ _TOOL_DOMAINS: dict[str, str] = {
     "url_dedup": "local:sui", "url_rewrite": "local:sui", "url_merge": "local:sui",
     "normalize_output": "local:sui", "mine_failures": "local:sui",
     "suggest_exploit": "local:sui", "claim_flag": "local:sui",
-    "register_credential": "local:sui", "list_credentials": "local:sui",
-    "local_cred_hunt": "local:sui", "local_docker_sock": "docker.com",
+    "register_credential": "local:sui",
+    "local_cred_hunt": "local:sui",
     "local_env_secrets": "local:sui", "local_file_find": "local:sui",
     "local_hist_search": "local:sui", "local_lpe_scan": "local:sui",
     "local_mounts": "local:sui", "local_net": "local:sui", "local_path_hijack": "local:sui",
@@ -4534,12 +4940,12 @@ _TOOL_DOMAINS: dict[str, str] = {
     "fetch_authorization_page": "local:sui", "diff_response": "local:sui",
     "response_diff": "local:sui", "attack_surface": "local:sui",
     "providers": "local:sui", "addons": "local:sui", "core_utils": "local:sui",
-    "cmepack": "cisco.com", "execute_terminal": "local:sui",
-    "fileio": "local:sui", "filekit": "local:sui", "http_request": "local:sui",
+    "cmepack": "cisco.com",
+    "fileio": "local:sui", "filekit": "local:sui",
     "httplive": "local:sui", "httpmethods": "github.com", "protodetect": "github.com",
     "proxycheck": "github.com", "redisenum": "redis.io", "reqdiff": "local:sui",
     "reqtool": "local:sui", "sourcemap": "github.com", "tfsec": "tfsec.dev",
-    "urltoolz": "local:sui", "hashcrack": "hashcat.net",
+    "urltoolz": "local:sui",
     "sui": "local:sui", "msf_check": "metasploit.com", "msf_command": "metasploit.com",
     "msf_run": "metasploit.com", "msf_sessions": "metasploit.com",
 }
@@ -4781,7 +5187,7 @@ _SKILL_ID_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,80}")
 
 def _skills_root() -> Path:
     with contextlib.suppress(Exception):
-        from suijin.server.platform.lib.workspace import WORKSPACE_DIR, base_dir
+        from suijin.server.platform.lib.workspace import WORKSPACE_DIR
 
         return Path(WORKSPACE_DIR) / "skills"
     return Path.home() / ".suijin" / "config" / "skills"
@@ -5178,7 +5584,7 @@ _INTERNAL_NAMES = ("localhost", "local", "host.docker", ".local", ".corp", ".int
 
 def _kg_path() -> Path:
     with contextlib.suppress(Exception):
-        from suijin.server.platform.lib.workspace import WORKSPACE_DIR, base_dir
+        from suijin.server.platform.lib.workspace import WORKSPACE_DIR
 
         base = Path(WORKSPACE_DIR)
         root = base.parent if base.name == "config" else base
@@ -5252,8 +5658,6 @@ def memory_graph():
     if not isinstance(data, dict) or not data:
         return {"nodes": [], "edges": [], "stats": {"nodes": 0, "edges": 0, "entries": 0}, "missing": True}
 
-    VULN_CATS = {"bypass", "vulnerability", "vulnerabilities", "finding", "findings",
-                 "exploit", "misconfig", "misconfiguration", "leak", "leaks", "weakness", "abuse"}
     ENDPOINT_HINT = re.compile(r"/|:\d|\.", re.I)
     _NEGATIVE_VERDICT_RX = re.compile(
         r"not exploitable|validated and (filtered|rejected|dropped)|properly (validated|escaped|filtered)"
@@ -5374,8 +5778,8 @@ def memory_graph():
         kind = meta["kind"]
         k = _norm(key)
         if kind == "internal":
-            h = meta["host"] or k
-            return h if (internal_targets and h in internal_targets) or True else None
+            # an internal node always resolves to its own host/base
+            return meta["host"] or k
         if kind == "url":
             h = meta["host"]
             if h:
@@ -5452,8 +5856,6 @@ def memory_graph():
         _ = is_endpoint  # endpoints render as real nodes below
 
     # ── assemble the tree ──
-    SEV_COLOR = {"critical": "#ef4444", "high": "#f97316", "medium": "#eab308",
-                 "low": "#84cc16", "verified": "#34d399"}
     nodes_out: dict[str, dict] = {}
     edge_set: set[tuple[str, str]] = set()
 
@@ -5571,12 +5973,11 @@ def memory_graph():
 
     for nid, node in nodes_out.items():
         kind = node["kind"]
-        if kind.startswith("branch:") or kind == "branch":
-            n = deep_weight(nid)
-            base_label = node["label"].split(" · ")[0]
-            node["label"] = (f"{base_label} · {n}" if n > 0 else base_label)[:64]
-            node["entryCount"] = n
-        elif kind in ("external_targets", "internal_targets", "unsorted") or nid in ("__ext__", "__int__", "__unsorted__"):
+        if (
+            kind.startswith("branch:") or kind == "branch"
+            or kind in ("external_targets", "internal_targets", "unsorted")
+            or nid in ("__ext__", "__int__", "__unsorted__")
+        ):
             n = deep_weight(nid)
             base_label = node["label"].split(" · ")[0]
             node["label"] = (f"{base_label} · {n}" if n > 0 else base_label)[:64]
@@ -5606,10 +6007,7 @@ def memory_graph():
             if len(o) >= 6 and o in text:
                 mentioned.add(other)
         for other in list(mentioned)[:4]:
-            if other in nodes_out and key in nodes_out:
-                add_edge(key, other, "cross")
-                cross += 1
-            elif other.startswith("target:"):
+            if (other in nodes_out and key in nodes_out) or other.startswith("target:"):
                 add_edge(key, other, "cross")
                 cross += 1
 
@@ -6155,6 +6553,23 @@ def model_efforts(provider: str = "", model: str = ""):
             "note": "models.dev has no effort list for this model (or was unreachable) — pick a level manually."}
 
 
+def _effort_for_model(provider: str, model: str, effort: str, cfg: dict) -> str:
+    """The effort this model actually accepts (tester bug 2026-12-13): a pick that lands on
+    a model whose list refuses the carried effort resets to "" — the model's default —
+    instead of persisting an invalid pair. ONE opinion: the session picker and the global
+    runtime PATCH both revalidate through here."""
+    effort = str(effort or "").strip().lower()
+    if not effort:
+        return ""
+    with contextlib.suppress(Exception):
+        from suijin.server.providers.lib.model_meta import supported_effort_levels
+
+        allowed = supported_effort_levels(provider, model, cfg)
+        if allowed and effort not in allowed:
+            return ""
+    return effort
+
+
 @router.patch("/api/console/runtime")
 def runtime_patch(body: dict = Body(default={})):
     """Persist the selected provider/model/effort to config.json — the ONE
@@ -6184,6 +6599,11 @@ def runtime_patch(body: dict = Body(default={})):
         key = "zai_model" if provider in ("z-ai", "zai") else f"{provider}_model"
         cfg[key] = model
         cfg["model_1"] = model  # the leader/primary — reflects everywhere
+        # THE MODEL CHANGED → the carried effort must be the NEW model's (the same tester
+        # bug the session picker fixed): a level it refuses resets to the default instead
+        # of persisting an invalid pair.
+        target_provider = str(cfg.get("provider") or "")
+        cfg["model_1_effort"] = _effort_for_model(target_provider, model, str(cfg.get("model_1_effort") or ""), cfg)
     if effort:
         cfg["model_1_effort"] = effort  # what m1 runs at; the hero writes here
     routing = dict(cfg.get("model_routing") or {})

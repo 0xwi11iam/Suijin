@@ -16,7 +16,6 @@ from __future__ import annotations
 import json
 import re
 import threading
-import time
 from urllib.parse import urlsplit
 
 from suijin.modules.tools.lib.web_session import record_send
@@ -97,11 +96,16 @@ def proxy_capture(port: int = 0, target_host: str = "", target_port: int = 0) ->
                 with contextlib.suppress(Exception):
                     conn.close()
 
+        # Bind in the CALLER's thread: a port clash must surface as an error
+        # return, not as a thread exception while the tool claims the proxy
+        # is up (the phantom-listener flake, 2026-12-14).
+        srv = socket.socket()
+        srv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        srv.bind(("127.0.0.1", port))
+        port = srv.getsockname()[1]
+        srv.listen(10)
+
         def _serve():
-            srv = socket.socket()
-            srv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-            srv.bind(("127.0.0.1", port))
-            srv.listen(10)
             while True:
                 try:
                     conn, addr = srv.accept()
@@ -110,7 +114,6 @@ def proxy_capture(port: int = 0, target_host: str = "", target_port: int = 0) ->
                     break
 
         threading.Thread(target=_serve, daemon=True).start()
-        time.sleep(0.2)
 
         if target_port:
             return (

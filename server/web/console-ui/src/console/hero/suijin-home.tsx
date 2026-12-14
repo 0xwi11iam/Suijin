@@ -35,17 +35,17 @@ import {
   Settings,
   ShieldCheck,
   Stethoscope,
-  TriangleAlert,
   Zap,
-  X,
 } from "lucide-react";
+import { useComposerAttachments, type ComposerAttachment } from "../composer-attachments";
+import { policyRefusalMessage } from "../composer-attachment-model";
 import { Button } from "@/ui/components/button";
 import { Tooltip } from "@/ui/components/tooltip";
 import { DropdownMenu } from "@/ui/components/dropdown-menu";
 import { ModelCatalog, type CatalogModel, type CatalogProvider } from "./model-picker";
-import { ModelIcon } from "./provider-icon";
 import { unconfiguredModelHint } from "../model-key-hint";
 import { stripProvider } from "../model-source";
+import { EffortPicker, ModelChip } from "../model-effort-picker";
 import { registerSuijinBrandImages } from "./brand-art";
 import { LoadingDots } from "@/console/loading-state";
 import { mountStudioBackground, type StudioBackgroundOptions } from "./studio-background";
@@ -53,7 +53,6 @@ import { heroQuote } from "./hero-quotes";
 import {
   HERO_DEFAULT_KIND,
   HERO_DRAFT_KEY,
-  HERO_MAX_FILES,
   HERO_MAX_TEXT,
   type HeroKind,
   type HeroMode,
@@ -109,13 +108,6 @@ const STUDIO_BACKGROUND: StudioBackgroundOptions = {
   },
 };
 
-/**
- * The studio background, mounted on the landing's own root so it sizes with the hero and pointer
- * moves over the composer reach its hover field. The template pauses itself when the tab is
- * hidden, under reduced motion, or when the hero is off-screen.
- */
-const MANUAL_EFFORTS = ["low", "medium", "high", "xhigh", "max", "ultracode"] as const;
-
 function StudioBackdrop() {
   const canvas = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
@@ -130,12 +122,10 @@ function StudioBackdrop() {
 
 /* ── suijin: content ─────────────────────────────────────────────────────────────────────── */
 
-/** The engagement inbox takes uncompressed, unencrypted text only (mirrors the server's upload rule). */
+/** The file picker's hint for an ENGAGEMENT (its inbox takes uncompressed text — the server's
+ *  upload rule). Acceptance itself is the shared model's: text-only policy for engagements,
+ *  the full set for chats. */
 const ACCEPT = ".md,.txt,.json,.yaml,.yml,.xml,.csv,.html,.conf,.ini,.log,.scope,text/*";
-const ACCEPT_EXTENSIONS = ACCEPT.split(",").filter((entry) => entry.startsWith("."));
-const TEXTUAL_TYPES = ["application/json", "application/xml", "application/yaml", "application/x-yaml", "application/toml", "application/javascript", "application/x-sh"];
-/** 1,000,000 UTF-8 bytes, the server's cap. */
-const MAX_FILE_BYTES = 1_000_000;
 const MIN_COMPOSER_HEIGHT = 128;
 const MAX_COMPOSER_HEIGHT = 360;
 /** How long the console has to confirm a session before the text is handed back (creation can take a few seconds). */
@@ -257,13 +247,6 @@ const readDraft = () => {
   }
 };
 
-const isTextual = (file: File) => {
-  const name = file.name.toLowerCase();
-  const dot = name.lastIndexOf(".");
-  const extension = dot >= 0 ? name.slice(dot) : "";
-  return file.type.startsWith("text/") || TEXTUAL_TYPES.includes(file.type) || ACCEPT_EXTENSIONS.includes(extension);
-};
-
 /* ── 0's two trigger styles, verbatim ────────────────────────────────────────────────────── */
 
 /** Plain-text context trigger (components/backend-connection-picker.tsx, GHOST_TRIGGER): no fill, no border. */
@@ -316,7 +299,14 @@ export const SuijinHome = forwardRef<HeroBridge, SuijinHomeProps>(function Suiji
   ref,
 ) {
   const [draft, setDraft] = useState(readDraft);
-  const [files, setFiles] = useState<File[]>([]);
+  // THE HERO RIDES THE SHARED ATTACHMENT MODEL (operator 2026-12-13, rule 4 — one opinion):
+  // the chat composer's ten-file cap, count, top-left crosses and thumbnails. The deliberate
+  // nuance: an ENGAGEMENT's inbox takes text only (the server's upload rule stores text scope
+  // documents); a CHAT takes the full set — images included, riding the message to the server's
+  // validate_attachments.
+  const [attachments, setAttachments] = useState<ComposerAttachment[]>([]);
+  const isEngagement = kind === "engagement";
+  const attach = useComposerAttachments({ attachments, onChange: setAttachments, disabled: busy || readOnly, policy: isEngagement ? "text-only" : "full", accept: isEngagement ? ACCEPT : undefined });
   /** The submission waiting for the console's acknowledgment; the send control shows it as in flight. */
   const [submitting, setSubmitting] = useState<HeroSubmitMessage | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -327,7 +317,6 @@ export const SuijinHome = forwardRef<HeroBridge, SuijinHomeProps>(function Suiji
   const [catalogError, setCatalogError] = useState<string | undefined>();
   const [modelError, setModelError] = useState<string | undefined>();
   const textarea = useRef<HTMLTextAreaElement>(null);
-  const fileInput = useRef<HTMLInputElement>(null);
 
   /* ── console bridge (native: the parent calls these handles directly) ─────────────────── */
 
@@ -336,10 +325,10 @@ export const SuijinHome = forwardRef<HeroBridge, SuijinHomeProps>(function Suiji
     accept() {
       setSubmitting(null);
       setDraft("");
-      setFiles([]);
+      setAttachments([]);
       setNotice(null);
     },
-    // Nothing was created: the prompt and its files stay exactly where they were.
+    // Nothing was created: the prompt and its attachments stay exactly where they were.
     reject(reason: string) {
       setSubmitting(null);
       setNotice(reason || "The chat didn't start. Try again.");
@@ -365,6 +354,17 @@ export const SuijinHome = forwardRef<HeroBridge, SuijinHomeProps>(function Suiji
       /* private mode: the draft simply doesn't survive a reload */
     }
   }, [draft]);
+
+  // THE POLICY FOLLOWS THE KIND: flipping to Engagement applies the inbox's text-only rule to
+  // the row itself — images leave WITH THE REASON, never silently (they could not be delivered:
+  // the inbox upload takes text, and an engagement's first message rides empty).
+  useEffect(() => {
+    if (!isEngagement) return;
+    const images = attachments.filter((item) => item.kind === "image");
+    if (!images.length) return;
+    setAttachments((previous) => previous.filter((item) => item.kind !== "image"));
+    setNotice(policyRefusalMessage(images.length));
+  }, [isEngagement, attachments]);
 
   /* ── suijin: model + effort for the next engagement ─────────────────────────────────── */
 
@@ -462,15 +462,14 @@ export const SuijinHome = forwardRef<HeroBridge, SuijinHomeProps>(function Suiji
     announce(permissions, mode, next);
     refocusComposer();
   };
-  const isEngagement = kind === "engagement";
   const sendLabel = isEngagement ? "Hack it" : "Send";
-  const needsScope = isEngagement && mode === "pentest" && files.length === 0;
+  const needsScope = isEngagement && mode === "pentest" && attachments.length === 0;
   const closed = busy || readOnly;
-  const canSend = draft.trim().length > 0 && !closed && !submitting && !needsScope;
+  const canSend = draft.trim().length > 0 && !closed && !submitting && !needsScope && !attach.loading;
 
   const submit = () => {
     if (!canSend) return;
-    const message: HeroSubmitMessage = { type: "suijin:hero:submit", text: draft.trim().slice(0, HERO_MAX_TEXT), permissions, mode, kind, files, model: current ? `${current.providerId}:${current.model}` : undefined };
+    const message: HeroSubmitMessage = { type: "suijin:hero:submit", text: draft.trim().slice(0, HERO_MAX_TEXT), permissions, mode, kind, attachments, model: current ? `${current.providerId}:${current.model}` : undefined };
     onSubmit(message);
     setSubmitting(message);
   };
@@ -484,17 +483,6 @@ export const SuijinHome = forwardRef<HeroBridge, SuijinHomeProps>(function Suiji
     }
   };
 
-  const addFiles = (incoming: File[]) => {
-    const accepted: File[] = [];
-    let skipped = 0;
-    for (const file of incoming) {
-      if (isTextual(file) && file.size > 0 && file.size <= MAX_FILE_BYTES) accepted.push(file);
-      else skipped += 1;
-    }
-    setFiles((currentFiles) => [...currentFiles, ...accepted].slice(0, HERO_MAX_FILES));
-    setNotice(skipped ? `${skipped} file${skipped === 1 ? "" : "s"} skipped. The inbox takes uncompressed text files up to 1 MB.` : null);
-  };
-
   const current = runtime?.runtime;
   const modelKey = current?.providerId && current.model ? `${current.providerId}:${current.model}` : "";
   const modelLabel = (modelKey && catalog.labels.get(modelKey)) || current?.model || "";
@@ -503,18 +491,8 @@ export const SuijinHome = forwardRef<HeroBridge, SuijinHomeProps>(function Suiji
   // provider key is on file; the warning line says the key is missing first.
   const modelHint = catalogPending ? null : unconfiguredModelHint(current, catalog.models);
   // EFFORT FOR M1, HERE (operator 2026-12-02: "make sure there is an effort selector in the
-  // hero and it just changes the m1 model"). The list is the model's own — glm accepts low/high/
-  // max, others differ, and an unsupported level crashes the first call.
-  const [efforts, setEfforts] = useState<string[]>([]);
-  useEffect(() => {
-    const model = runtime?.runtime?.model;
-    if (!model) { setEfforts([]); return; }
-    let alive = true;
-    requestJson<{ efforts: string[] }>(`/api/console/model-efforts?model=${encodeURIComponent(model)}`)
-      .then((data) => { if (alive) setEfforts(data.efforts ?? []); })
-      .catch(() => { if (alive) setEfforts([]); });
-    return () => { alive = false; };
-  }, [runtime?.runtime?.model]);
+  // hero and it just changes the m1 model") — now the ONE shared EffortPicker; the list is
+  // the model's own, and a level the model refuses comes back as the backend's sentence.
   const pickEffort = async (level: string) => {
     setModelError(undefined);
     try {
@@ -536,7 +514,7 @@ export const SuijinHome = forwardRef<HeroBridge, SuijinHomeProps>(function Suiji
     if (send) {
       // send directly: submit() closes over `draft`, which the state update
       // above has not propagated yet (the chip sent an empty composer).
-      const message: HeroSubmitMessage = { type: "suijin:hero:submit", text: prompt.slice(0, HERO_MAX_TEXT), permissions, mode, kind, files: [], model: current ? `${current.providerId}:${current.model}` : undefined };
+      const message: HeroSubmitMessage = { type: "suijin:hero:submit", text: prompt.slice(0, HERO_MAX_TEXT), permissions, mode, kind, attachments: [], model: current ? `${current.providerId}:${current.model}` : undefined };
       onSubmit(message);
       setSubmitting(message);
       return;
@@ -552,9 +530,8 @@ export const SuijinHome = forwardRef<HeroBridge, SuijinHomeProps>(function Suiji
   const openHistory = () => onHistory();
 
   const onDrop = (event: DragEvent<HTMLDivElement>) => {
-    event.preventDefault();
     setDragging(false);
-    addFiles(Array.from(event.dataTransfer.files));
+    attach.onDrop(event);
   };
 
   /* ── layout: 0's Home wrappers ─────────────────────────────────────────────────────── */
@@ -620,28 +597,10 @@ export const SuijinHome = forwardRef<HeroBridge, SuijinHomeProps>(function Suiji
                   Drop files to attach
                 </div>
               )}
-              {files.length > 0 && (
-                <div aria-label="Attached files" className="relative mb-3 flex min-w-0 flex-wrap gap-1.5">
-                  {files.map((file, index) => (
-                    <span
-                      key={`${file.name}-${index}`}
-                      className="inline-flex max-w-64 min-w-0 items-center gap-1.5 rounded-md border-[0.5px] border-border-2 bg-secondary/40 py-1 pl-2 pr-1 text-xs text-muted-foreground-1"
-                    >
-                      <FileText aria-hidden="true" strokeWidth={1.5} className="size-3.5 shrink-0 text-icon-muted" />
-                      <span className="truncate">{file.name}</span>
-                      <button
-                        type="button"
-                        aria-label={`Remove ${file.name}`}
-                        disabled={closed}
-                        onClick={() => setFiles((currentFiles) => currentFiles.filter((_, position) => position !== index))}
-                        className="inline-flex size-5 shrink-0 items-center justify-center rounded outline-none transition-colors hover:bg-secondary hover:text-foreground focus-visible:outline-ring-inset disabled:opacity-40"
-                      >
-                        <X aria-hidden="true" className="size-3" strokeWidth={1.5} />
-                      </button>
-                    </span>
-                  ))}
-                </div>
-              )}
+              {/* THE SHARED ATTACHMENT ROW (operator 2026-12-13): the chat composer's cards —
+                  thumbnails for images, kind glyphs for text, the cross at each card's TOP-LEFT,
+                  the live count. The hidden input rides inside; policy refusals print here too. */}
+              {attach.controls}
               <div className="relative">
                 <textarea
                   data-composer-textarea=""
@@ -662,6 +621,7 @@ export const SuijinHome = forwardRef<HeroBridge, SuijinHomeProps>(function Suiji
                     setNotice(null);
                   }}
                   onKeyDown={onKeyDown}
+                  onPaste={attach.onPaste}
                 />
                 {!draft && !closed && (
                   <span
@@ -677,18 +637,6 @@ export const SuijinHome = forwardRef<HeroBridge, SuijinHomeProps>(function Suiji
               {/* 0's controls row: + · autonomy · model · send */}
               <div className="-mx-1 -mb-1 flex items-center gap-2 pt-1">
                 <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1">
-                  <input
-                    ref={fileInput}
-                    type="file"
-                    multiple
-                    hidden
-                    accept={ACCEPT}
-                    data-suijin-home-file-input=""
-                    onChange={(event) => {
-                      addFiles(Array.from(event.target.files ?? []));
-                      event.target.value = "";
-                    }}
-                  />
                   <Tooltip content="Attach files">
                     <Button
                       type="button"
@@ -697,7 +645,7 @@ export const SuijinHome = forwardRef<HeroBridge, SuijinHomeProps>(function Suiji
                       aria-label="Attach files"
                       data-suijin-home-attach=""
                       disabled={closed}
-                      onClick={() => fileInput.current?.click()}
+                      onClick={attach.open}
                       className="text-icon-muted"
                     >
                       <Plus className="size-4" strokeWidth={1.5} />
@@ -718,39 +666,18 @@ export const SuijinHome = forwardRef<HeroBridge, SuijinHomeProps>(function Suiji
                     </DropdownMenu>
                   )}
                   {/* READ-ONLY M1, AND A DOOR TO ITS SETTINGS (operator 2026-12-04): the chip shows what
-                      Settings says and takes you to the M1/M2/M3 configuration when clicked. */}
-                  <button
-                    type="button"
-                    data-suijin-home-model=""
-                    aria-label={`Model ${modelLabel}. Open M1 M2 M3 settings.`}
-                    className="inline-flex items-center gap-1.5 rounded-[var(--radius-control,8px)] px-2 py-1 text-[13px] text-muted-foreground-1 transition-colors hover:bg-muted hover:text-foreground"
+                      Settings says and takes you to the M1/M2/M3 configuration when clicked. The chip
+                      and the effort dropdown are the ONE shared picker pieces (rule 4). */}
+                  <ModelChip
+                    providerId={current?.providerId}
+                    model={current?.model}
+                    label={displayName(modelLabel)}
+                    hint={modelHint}
+                    loading={catalogPending}
                     onClick={() => onNavigate("/settings?section=conversation")}
-                  >
-                    {modelLabel && <ModelIcon modelId={current?.model ?? ""} providerId={current?.providerId ?? ""} className="size-4 shrink-0 text-icon-muted" />}
-                    <span className="truncate">{catalogPending && !modelLabel ? "Loading" : displayName(modelLabel)}</span>
-                    {modelHint && <TriangleAlert aria-hidden="true" strokeWidth={1.5} className="size-3.5 shrink-0 text-warning" />}
-                  </button>
-                  <DropdownMenu>
-                    <Tooltip content="Effort (M1)">
-                      <DropdownMenu.Trigger aria-label="Effort" disabled={closed || !current?.model || !efforts.length}>
-                        <Button type="button" variant="ghost" size="sm" className={CONTROL_TRIGGER}>
-                          <span className="truncate">{effort || "Effort"}</span>
-                          <ChevronDown className="size-4 shrink-0 text-icon-muted" strokeWidth={1.5} />
-                        </Button>
-                      </DropdownMenu.Trigger>
-                    </Tooltip>
-                    <DropdownMenu.Content side="bottom" align="start" sideOffset={4} collisionPadding={12} className="w-40">
-                      {(efforts.length ? efforts : MANUAL_EFFORTS).map((level) => (
-                        /* onClick, not onSelect (beta/operator 2026-12-13): Kumo's menu item fires
-                           clicks; onSelect is the DOM text-selection event and never fired, so the
-                           pick died in the menu and the PATCH never left the page. */
-                        <DropdownMenu.Item key={level} onClick={() => void pickEffort(level)}>
-                          {level === effort ? `${level} ✓` : level}
-                        </DropdownMenu.Item>
-                      ))}
-                      {!efforts.length && <p className="px-2 py-1.5 text-[11px] leading-4 text-muted-foreground">models.dev had no effort list for this model — pick one manually.</p>}
-                    </DropdownMenu.Content>
-                  </DropdownMenu>
+                    ariaLabel={`Model ${modelLabel}. Open M1 M2 M3 settings.`}
+                  />
+                  <EffortPicker model={current?.model} effort={effort} disabled={closed} onPick={level => void pickEffort(level)} triggerClassName={CONTROL_TRIGGER} />
                 </div>
                 <div className="flex shrink-0 items-center gap-2">
                   <span hidden={draft.length < 30000} className={`text-xs ${draft.length >= HERO_MAX_TEXT ? "text-destructive" : "text-muted-foreground"}`}>

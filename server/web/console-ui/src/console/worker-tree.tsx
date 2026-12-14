@@ -18,7 +18,7 @@ export function workerProgress(worker: ConsoleWorker): string {
   if (!active(worker) && worker.task?.trim()) return worker.task.trim().split("\n")[0]!;
   for (const turn of [...worker.transcript].reverse()) {
     const tool = turn.tools?.findLast(tool => tool.running);
-    if (worker.status === "running" && tool) return `Using ${tool.call.name.replaceAll("_", " ")}`;
+    if (worker.status === "running" && tool) return `Using ${String(tool.call?.name ?? "tool").replaceAll("_", " ")}`;
     if (turn.assistant?.trim() && !isCancellation(turn.assistant)) return turn.assistant.trim().split("\n")[0]!;
   }
   return worker.status === "running" ? "Thinking…" : worker.status === "completed" ? "Complete" : worker.status === "parked" ? "Available" : worker.status === "queued" ? "Starting…" : worker.status === "stopped" ? "Stopped" : "Needs attention";

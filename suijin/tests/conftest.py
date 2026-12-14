@@ -131,6 +131,12 @@ def reset_module_singletons():
 
             jr.cancel_all(reason="test hygiene")
             jr._jobs.clear()
+        with contextlib.suppress(Exception):
+            from suijin.server.tools.lib import terminal as term
+
+            # a `cd` through execute_terminal survives between calls by
+            # design; in tests it must not leak into the next test's cwd
+            term._reset_cwd()
 
     _reset()
     yield

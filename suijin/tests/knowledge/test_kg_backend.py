@@ -5,8 +5,9 @@ backend. The Neo4j driver is optional — selection fails safe to JSON
 with a logged error, never bricking an engagement.
 """
 
-import pytest
 from unittest import mock
+
+import pytest
 
 from suijin.modules.redteam.lib.intel import kg_backend as kb
 from suijin.modules.redteam.lib.intel import knowledge_graph as kg

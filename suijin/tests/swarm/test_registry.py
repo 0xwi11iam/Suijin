@@ -2,7 +2,6 @@
 definition — one folder per target, swarm.json as the truth, legacy folded in."""
 
 import json
-import os
 
 import pytest
 
@@ -115,7 +114,7 @@ def test_migrate_refuses_without_metadata_and_on_existing_destination(tmp_path, 
     (engagements / "_default").mkdir(parents=True)
     monkeypatch.setenv("HOME", str(tmp_path))
     assert registry.migrate_legacy("_default")["moved"] is False
-    d = registry.create("Acme", "already here")
+    registry.create("Acme", "already here")
     (engagements / "already-here").mkdir(parents=True)
     (engagements / "already-here" / "engagement.json").write_text(
         json.dumps({"target": "Acme"})

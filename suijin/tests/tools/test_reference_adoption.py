@@ -99,8 +99,30 @@ class TestSsrfListener:
 
         p = tmp_path / "state" / "ssrf_hits.jsonl"
         monkeypatch.setattr(asc, "_store_path", lambda: p)
-        asc._append_hit({"ts": "t", "path": "/x", "client": "1.2.3.4", "method": "GET"})
+        assert asc._append_hit({"ts": "t", "path": "/x", "client": "1.2.3.4", "method": "GET"}) == ""
         assert p.exists() and "/x" in p.read_text()
+
+    def test_a_failed_hit_write_is_reported_by_the_hits_reader(self, tmp_path, monkeypatch):
+        """A hit that cannot be stored is lost evidence — the hits reader must
+        say so instead of answering 'no hits recorded yet' as if nothing came."""
+        from pathlib import Path
+
+        from suijin.modules.tools.lib import attack_scripts as asc
+
+        monkeypatch.setattr(asc, "_store_path", lambda: tmp_path / "state" / "ssrf_hits.jsonl")
+        monkeypatch.setattr(asc, "_LAST_STORE_ERROR", "")
+        real_open = Path.open
+
+        def refusing_open(self, *a, **k):
+            if self.name == "ssrf_hits.jsonl":
+                raise PermissionError("read-only engagement store")
+            return real_open(self, *a, **k)
+
+        monkeypatch.setattr(Path, "open", refusing_open)
+        reason = asc._append_hit({"ts": "t", "path": "/lost", "client": "1.2.3.4", "method": "GET"})
+        assert "PermissionError" in reason
+        text = asc.ssrf_listener(action="hits")
+        assert "could not be stored" in text and "PermissionError" in text
 
 
 class TestEnsureTools:
@@ -194,6 +216,36 @@ class TestEvidenceStore:
         mp.write_text(json.dumps(d))
         v = ev.verify(tmp_path)
         assert any("self-hash mismatch" in p for p in v["entries"]["EXP-003"])
+
+    def test_a_capture_that_cannot_write_its_manifest_is_no_capture_and_says_so(self, tmp_path, capsys, monkeypatch):
+        """The blob landed but the manifest row did not: verify() would find no
+        manifest and call the entry clean while the proof is half-recorded. The
+        capture now rolls back and reports instead of returning a record."""
+        from pathlib import Path
+
+        from suijin.modules.tools.lib import evidence_store as ev
+
+        real_write = Path.write_text
+
+        def refuse_manifest(self, *a, **k):
+            if self.name == "evidence.json":
+                raise OSError("disk full")
+            return real_write(self, *a, **k)
+
+        monkeypatch.setattr(Path, "write_text", refuse_manifest)
+        assert ev.capture_into(tmp_path / "EXP-004", "proof", "the proof body") is None
+        assert "manifest write failed" in capsys.readouterr().err
+        assert not (tmp_path / "EXP-004" / "evidence" / "evidence.json").exists()
+
+    def test_an_unreadable_manifest_is_never_overwritten_blind(self, tmp_path, capsys):
+        from suijin.modules.tools.lib import evidence_store as ev
+
+        ev.capture_into(tmp_path / "EXP-005", "proof", "first proof")
+        mp = tmp_path / "EXP-005" / "evidence" / "evidence.json"
+        mp.write_text("{corrupt")
+        assert ev.capture_into(tmp_path / "EXP-005", "verification", "second proof") is None
+        assert mp.read_text() == "{corrupt"  # the earlier record was not destroyed
+        assert "unreadable" in capsys.readouterr().err
 
 
 class TestToolSearch:

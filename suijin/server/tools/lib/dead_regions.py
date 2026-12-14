@@ -20,11 +20,11 @@ import contextlib
 import json
 import time
 from pathlib import Path
+
 from suijin.server.platform.lib.workspace import base_dir
 
 
 def _dead_file(engagement: str = "_default") -> Path:
-    from suijin.modules.platform.lib.workspace import WORKSPACE_DIR
 
     eng = str(engagement or "default")
     if eng in ("default", ""):

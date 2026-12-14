@@ -62,8 +62,13 @@ def capture(entry_id: str, role: str, content: str, engagement_dir) -> dict | No
 def capture_into(entry_root: Path, role: str, content: str) -> dict | None:
     """Write one evidence blob + manifest row under ``<entry_root>/evidence``. ``entry_root`` is the
     entry's own folder, whatever tree it sits in. role: proof | baseline | verification |
-    supporting. Returns the manifest record (or None on failure — capture must never break a
-    confirmation)."""
+    supporting. Returns the manifest record, or None when nothing was captured.
+
+    Capture never breaks a confirmation, but it never LIES either: a blob written
+    without its manifest row (or a manifest that could not be read back) is a
+    partial capture the report's verify() would call clean while the proof is
+    half-recorded. Those cases are rolled back to no-capture and reported on
+    stderr with the reason; unreadable content is no-capture by definition."""
     try:
         body = str(content or "").encode("utf-8", errors="replace")
         if not body:
@@ -86,16 +91,34 @@ def capture_into(entry_root: Path, role: str, content: str) -> dict | None:
         mpath = root / "evidence.json"
         manifest = {"records": []}
         if mpath.exists():
-            with contextlib.suppress(Exception):
+            try:
                 manifest = json.loads(mpath.read_text(encoding="utf-8")) or {"records": []}
+            except Exception as e:  # noqa: BLE001 — an unreadable manifest must not be overwritten blind
+                _report_capture_failure(entry_root, role, f"existing manifest unreadable ({e}) — not overwritten")
+                return None
         recs = manifest.setdefault("records", [])
         if not any(r.get("hash") == h for r in recs):
             recs.append(record)
-            with contextlib.suppress(Exception):
+            try:
                 mpath.write_text(json.dumps(manifest, indent=2), encoding="utf-8")
+            except Exception as e:  # noqa: BLE001
+                recs.remove(record)
+                _report_capture_failure(entry_root, role, f"manifest write failed ({e})")
+                return None
         return record
-    except Exception:  # noqa: BLE001
+    except Exception as e:  # noqa: BLE001
+        _report_capture_failure(entry_root, role, str(e))
         return None
+
+
+def _report_capture_failure(entry_root, role: str, reason: str) -> None:
+    """Best-effort stderr line: the confirmation proceeds, the operator can see
+    the proof was not stored."""
+    import contextlib
+    import sys
+
+    with contextlib.suppress(Exception):
+        print(f"[evidence] {role} capture skipped for {entry_root}: {reason}", file=sys.stderr)
 
 
 def verify(engagement_dir, entry_id: str = "") -> dict:

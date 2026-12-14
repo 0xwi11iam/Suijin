@@ -3,15 +3,10 @@
 Every fix here was found in the field and hand-verified at the time;
 this file pins them so they cannot silently return."""
 
-import contextlib
 import json
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, HTTPServer
-from pathlib import Path
-
-import pytest
-
 
 # ── 1. the jar injector's URL parser ─────────────────────────────
 
@@ -20,7 +15,6 @@ def test_inject_session_jar_parses_full_urls_and_bare_hosts(tmp_path, monkeypatc
     """The '//' prefix trick on a FULL URL parsed the hostname as the
     scheme ('https') — every inject silently failed while the jar was
     full and alive. Full URLs and bare hosts must both resolve."""
-    import suijin.modules.mcp_playwright.main as mcp
 
     monkeypatch.setattr(
         "suijin.modules.platform.lib.workspace.WORKSPACE_DIR", tmp_path, raising=False
@@ -60,7 +54,6 @@ def test_detail_events_pairs_native_records(tmp_path, monkeypatch):
     """Native event records pair by id and feed the console's detail
     stream (thought/tool/args/observation per turn)."""
     import json as j
-    from pathlib import Path
 
     eng = tmp_path / "engagements" / "_default"
     eng.mkdir(parents=True)
@@ -169,3 +162,46 @@ def test_report_finding_honest_status(tmp_path, monkeypatch):
         target="example.test", title="idor on images", severity="high",
         vuln_type="idor", evidence="user B reads user A photos")
     assert "REPORTED" in out and "not verified" in out.lower()
+
+
+def test_a_finding_with_no_swarm_board_still_reaches_the_fact_store(tmp_path, monkeypatch):
+    """The single-agent path imported `add_fact`, which does not exist (the
+    store's verb is record_fact) — the ImportError died in a suppress and the
+    finding was lost. It must land in the fact store, and a total failure must
+    be said in the returned note, never implied by a clean 'RECORDED'."""
+    import suijin.server.tools.lib.findings as findings
+    from suijin.server.agent.lib import rows
+
+    monkeypatch.setattr(
+        "suijin.server.swarm.coordinator.swarm_db_path", lambda: tmp_path / "missing" / "swarm.db", raising=False
+    )
+    (tmp_path / "rows").mkdir()
+    monkeypatch.setattr(rows, "rows_dir", lambda: tmp_path / "rows")
+    out = findings.report_vuln_finding(
+        target="example.test", title="ssrf via webhook", severity="medium",
+        vuln_type="ssrf", evidence="callback fired from the internal address")
+    assert "WARNING" not in out  # it reached the fact store
+    text = "\n".join(p.read_text() for p in (tmp_path / "rows").rglob("*") if p.is_file())
+    assert "REPORTED medium ssrf: ssrf via webhook" in text
+
+    def broken(*_a, **_k):
+        raise OSError("disk full")
+
+    monkeypatch.setattr(rows, "record_fact", broken)
+    out = findings.report_vuln_finding(
+        target="example.test", title="idor again", severity="high",
+        vuln_type="idor", evidence="user B reads user A photos")
+    assert "WARNING: the finding reached no store" in out and "disk full" in out
+
+
+def test_a_row_that_cannot_be_written_raises_instead_of_vanishing(tmp_path, monkeypatch):
+    """_append suppressed OSError, so record_fact returned an id and the caller
+    tool said 'recorded' with nothing on disk. A row write now fails loudly."""
+    import pytest
+
+    from suijin.server.agent.lib import rows
+
+    monkeypatch.setattr(rows, "rows_dir", lambda: tmp_path / "rows")
+    (tmp_path / "rows").write_text("a file where the dir should be")  # mkdir/open under it will fail
+    with pytest.raises(OSError):
+        rows.record_fact("the fact that must not vanish", "evidence line")

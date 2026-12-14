@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import base64
 import collections
 import contextlib
 import enum
@@ -166,6 +167,119 @@ def _model_declares_thinking(model: str) -> bool:
     only local models that accept reasoning_effort without a 400."""
     name = str(model or "").lower()
     return "r1" in name or "think" in name
+
+
+# ── attachment blocks on the wire (2026-12-13) ─────────────────────────────
+# A chat message's content may be a block list — [{type: "text", text},
+# {type: "image", mediaType, data, name}] — and every transport must put a
+# picture into ITS OWN wire shape. A message whose content is a plain string
+# (every caller before attachments) passes through UNTOUCHED: the helpers
+# return the input as-is unless an image block is actually present, so
+# text-only requests stay byte-identical to what each branch always sent.
+
+
+def _has_image_block(content) -> bool:
+    if not isinstance(content, list):
+        return False
+    return any(isinstance(b, dict) and b.get("type") == "image" for b in content)
+
+
+def _content_text(content) -> str:
+    """A message's content as plain text: a string as-is, a block list as its
+    text blocks joined. Image blocks contribute nothing — they are not text.
+    System-prompt merging joins strings, so it reads content through this."""
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        return "\n".join(
+            str(b.get("text") or "") for b in content if isinstance(b, dict) and b.get("type") == "text"
+        )
+    return str(content or "")
+
+
+def _openai_content(content):
+    """One message's content for an OpenAI-compatible payload: a string or a
+    text-parts list as-is, an image block as the wire's own
+    {type: image_url, image_url: {url: data-URL}} part."""
+    if not _has_image_block(content):
+        return content
+    parts = []
+    for b in content:
+        if isinstance(b, dict) and b.get("type") == "image":
+            media = str(b.get("mediaType") or "image/png")
+            parts.append({"type": "image_url", "image_url": {"url": f"data:{media};base64,{b.get('data')}"}})
+        else:
+            parts.append(b)  # text parts are already this wire's own shape
+    return parts
+
+
+def _openai_messages(messages):
+    """The conversation for an OpenAI-compatible payload: THE SAME LIST OBJECT
+    when no message carries an image block (text-only requests stay
+    byte-identical), else a copy with image-bearing contents converted."""
+    if not any(isinstance(m, dict) and _has_image_block(m.get("content")) for m in messages):
+        return messages
+    return [
+        dict(m, content=_openai_content(m.get("content")))
+        if _has_image_block(m.get("content"))
+        else m
+        for m in messages
+    ]
+
+
+def _anthropic_content(content):
+    """One message's content for Anthropic: a string or a text-parts list
+    as-is, an image block as Anthropic's own
+    {type: image, source: {type: base64, media_type, data}} block."""
+    if not _has_image_block(content):
+        return content
+    blocks = []
+    for b in content:
+        if isinstance(b, dict) and b.get("type") == "image":
+            blocks.append(
+                {
+                    "type": "image",
+                    "source": {
+                        "type": "base64",
+                        "media_type": str(b.get("mediaType") or "image/png"),
+                        "data": str(b.get("data") or ""),
+                    },
+                }
+            )
+        else:
+            blocks.append(b)  # text blocks are already Anthropic's own shape
+    return blocks
+
+
+def _gemini_parts(content, prefix: str = ""):
+    """One message's content as Gemini Parts. A string is ONE text part with
+    the prefix merged in — exactly the shape the branch always sent. A block
+    list becomes text Parts plus inline_data image Parts (types.Part.from_bytes),
+    in block order, the prefix riding the first text part."""
+    if isinstance(content, str):
+        return [types.Part(text=prefix + content)]
+    parts: list = []
+    for b in content if isinstance(content, list) else []:
+        if isinstance(b, dict) and b.get("type") == "image":
+            try:
+                parts.append(
+                    types.Part.from_bytes(
+                        data=base64.b64decode(str(b.get("data") or "")),
+                        mime_type=str(b.get("mediaType") or "image/png"),
+                    )
+                )
+                continue
+            except Exception:  # noqa: BLE001 — an unreadable picture degrades to its note
+                b = {"type": "text", "text": f"[an image was attached: {b.get('name') or 'image'}]"}
+        text = str(b.get("text") or "") if isinstance(b, dict) else str(b or "")
+        if prefix and text:
+            text = prefix + text
+            prefix = ""
+        if text:
+            parts.append(types.Part(text=text))
+    if prefix:
+        parts.insert(0, types.Part(text=prefix))  # a prefix with no text part still rides
+    return parts
 
 
 # Rough public list prices in USD per 1,000,000 tokens (input, output).
@@ -1179,26 +1293,31 @@ def generate(
             role = msg["role"]
             content = msg["content"]
             if role == "system":
-                system_parts.append(content)
+                system_parts.append(_content_text(content))
             elif role == "user":
-                text = content
-                if system_parts:
-                    text = "[System]\n" + "\n".join(system_parts) + "\n\n" + text
-                    system_parts.clear()
-                conversation.append(types.Content(role="user", parts=[types.Part(text=text)]))
+                # A string with a system prefix stays ONE text part (the shape this
+                # branch always sent); block content keeps its blocks — text Parts
+                # plus inline image Parts — with the prefix riding the first text.
+                prefix = "[System]\n" + "\n".join(system_parts) + "\n\n" if system_parts else ""
+                system_parts.clear()
+                conversation.append(types.Content(role="user", parts=_gemini_parts(content, prefix)))
             elif role == "assistant":
-                conversation.append(types.Content(role="model", parts=[types.Part(text=content)]))
+                conversation.append(types.Content(role="model", parts=_gemini_parts(content)))
 
         if system_parts:
+            trailing = "[System]\n" + "\n".join(system_parts)
             if conversation and conversation[-1].role == "user":
-                existing = conversation[-1].parts[0].text
-                conversation[-1] = types.Content(
-                    role="user", parts=[types.Part(text="[System]\n" + "\n".join(system_parts) + "\n\n" + existing)]
-                )
+                # Merge into the last turn's FIRST TEXT part, keeping every other
+                # part — a block-content turn's image must survive the merge.
+                parts = list(conversation[-1].parts)
+                at = next((i for i, p in enumerate(parts) if getattr(p, "text", None)), None)
+                if at is None:
+                    parts.insert(0, types.Part(text=trailing))
+                else:
+                    parts[at] = types.Part(text=trailing + "\n\n" + parts[at].text)
+                conversation[-1] = types.Content(role="user", parts=parts)
             else:
-                conversation.append(
-                    types.Content(role="user", parts=[types.Part(text="[System]\n" + "\n".join(system_parts))])
-                )
+                conversation.append(types.Content(role="user", parts=[types.Part(text=trailing)]))
 
         def _gemini_attempt():
             """ONE Gemini attempt: (ok, content-or-error) per the failover protocol."""
@@ -1286,9 +1405,11 @@ def generate(
             role = msg["role"]
             content = msg["content"]
             if role == "system":
-                system_parts.append(content)
+                system_parts.append(_content_text(content))
             elif role in ("user", "assistant"):
-                conversation.append({"role": role, "content": content})
+                # A string or text-parts list passes untouched; a block list with a
+                # picture becomes Anthropic's own base64 source shape.
+                conversation.append({"role": role, "content": _anthropic_content(content)})
 
         # Cache the system prompt — meaningful cost reduction on repeated
         # agent calls that share the same large directives block.
@@ -1360,7 +1481,7 @@ def generate(
         }
         payload = {
             "model": amd_model,
-            "messages": messages,
+            "messages": _openai_messages(messages),
             "max_tokens": mtokens,
             "temperature": temp,
         }
@@ -1412,7 +1533,7 @@ def generate(
         }
         payload = {
             "model": ds_model,
-            "messages": messages,
+            "messages": _openai_messages(messages),
             "max_tokens": mtokens,
             "temperature": temp,
         }
@@ -1501,7 +1622,7 @@ def generate(
         }
         payload = {
             "model": zai_model,
-            "messages": messages,
+            "messages": _openai_messages(messages),
             "max_tokens": mtokens,
             "temperature": temp,
         }
@@ -1739,7 +1860,7 @@ def _merged_request(spec, cfg: dict | None, model: str, messages: list, max_toke
     headers.update(_auth_headers(spec, api_key, override))
     mapping = override.get("modelMapping") or {}
     wire_model = str(mapping.get(model) or model)
-    payload = {"model": wire_model, "messages": messages, "max_tokens": max_tokens, "temperature": temperature}
+    payload = {"model": wire_model, "messages": _openai_messages(messages), "max_tokens": max_tokens, "temperature": temperature}
     for k, v in (override.get("body") or {}).items():
         payload[str(k)] = v
     return url, headers, payload, wire_model

@@ -258,7 +258,6 @@ def test_commands_feedback(tmp_path, monkeypatch):
     """RETIRED with the command set (2026-11-07): the console input is
     mesh speech — /say + /quit only. The old behavior is gone by
     operator ruling; this pin exists so the retirement holds."""
-    from pathlib import Path as _P
     t = ot.OperatorTUI(tmp_path / "mesh", tmp_path, live=False)
     t._execute("/report now")
     assert any("retired" in str(t.note).lower() for _ in [1])
@@ -267,7 +266,6 @@ def test_su_identity_switch(tmp_path, monkeypatch):
     """RETIRED with the command set (2026-11-07): the console input is
     mesh speech — /say + /quit only. The old behavior is gone by
     operator ruling; this pin exists so the retirement holds."""
-    from pathlib import Path as _P
     t = ot.OperatorTUI(tmp_path / "mesh", tmp_path, live=False)
     t._execute("/report now")
     assert any("retired" in str(t.note).lower() for _ in [1])
@@ -276,7 +274,6 @@ def test_su_predictions_follow_identity(tmp_path, monkeypatch):
     """RETIRED with the command set (2026-11-07): the console input is
     mesh speech — /say + /quit only. The old behavior is gone by
     operator ruling; this pin exists so the retirement holds."""
-    from pathlib import Path as _P
     t = ot.OperatorTUI(tmp_path / "mesh", tmp_path, live=False)
     t._execute("/report now")
     assert any("retired" in str(t.note).lower() for _ in [1])
@@ -285,7 +282,6 @@ def test_pause_flag_and_guidance(tmp_path, monkeypatch):
     """RETIRED with the command set (2026-11-07): the console input is
     mesh speech — /say + /quit only. The old behavior is gone by
     operator ruling; this pin exists so the retirement holds."""
-    from pathlib import Path as _P
     t = ot.OperatorTUI(tmp_path / "mesh", tmp_path, live=False)
     t._execute("/report now")
     assert any("retired" in str(t.note).lower() for _ in [1])
@@ -294,7 +290,6 @@ def test_sort_and_filter_repoll(tmp_path, monkeypatch):
     """RETIRED with the command set (2026-11-07): the console input is
     mesh speech — /say + /quit only. The old behavior is gone by
     operator ruling; this pin exists so the retirement holds."""
-    from pathlib import Path as _P
     t = ot.OperatorTUI(tmp_path / "mesh", tmp_path, live=False)
     t._execute("/report now")
     assert any("retired" in str(t.note).lower() for _ in [1])
@@ -303,7 +298,6 @@ def test_clear_suppresses_old_chat(tmp_path, monkeypatch):
     """RETIRED with the command set (2026-11-07): the console input is
     mesh speech — /say + /quit only. The old behavior is gone by
     operator ruling; this pin exists so the retirement holds."""
-    from pathlib import Path as _P
     t = ot.OperatorTUI(tmp_path / "mesh", tmp_path, live=False)
     t._execute("/report now")
     assert any("retired" in str(t.note).lower() for _ in [1])
@@ -326,7 +320,7 @@ def test_system_one_aggregates(tmp_path, monkeypatch):
     """The legacy 'System One' label retired with bare engagements
     (2026-11-07) — the overview line reports swarm state instead."""
     from suijin.modules.console.lib import operator_tui as ot
-    assert "System One" not in open(ot.__file__, errors="replace").read()
+    assert "System One" not in Path(ot.__file__).read_text(errors="replace")
 
 def test_header_strip_carries_dollar(demo):
     ui, _, _ = demo
@@ -447,7 +441,6 @@ def test_input_box_survives_dropdown_and_note(tmp_path, monkeypatch):
     """RETIRED with the command set (2026-11-07): the console input is
     mesh speech — /say + /quit only. The old behavior is gone by
     operator ruling; this pin exists so the retirement holds."""
-    from pathlib import Path as _P
     t = ot.OperatorTUI(tmp_path / "mesh", tmp_path, live=False)
     t._execute("/report now")
     assert any("retired" in str(t.note).lower() for _ in [1])
@@ -529,7 +522,6 @@ def test_report_tells_every_agent_to_wrap_up_and_end(tmp_path, monkeypatch):
     """RETIRED with the command set (2026-11-07): the console input is
     mesh speech — /say + /quit only. The old behavior is gone by
     operator ruling; this pin exists so the retirement holds."""
-    from pathlib import Path as _P
     t = ot.OperatorTUI(tmp_path / "mesh", tmp_path, live=False)
     t._execute("/report now")
     assert any("retired" in str(t.note).lower() for _ in [1])
@@ -538,7 +530,6 @@ def test_report_carries_operator_note_and_su_scope(tmp_path, monkeypatch):
     """RETIRED with the command set (2026-11-07): the console input is
     mesh speech — /say + /quit only. The old behavior is gone by
     operator ruling; this pin exists so the retirement holds."""
-    from pathlib import Path as _P
     t = ot.OperatorTUI(tmp_path / "mesh", tmp_path, live=False)
     t._execute("/report now")
     assert any("retired" in str(t.note).lower() for _ in [1])
@@ -547,7 +538,6 @@ def test_report_lists_in_suggestions(tmp_path, monkeypatch):
     """RETIRED with the command set (2026-11-07): the console input is
     mesh speech — /say + /quit only. The old behavior is gone by
     operator ruling; this pin exists so the retirement holds."""
-    from pathlib import Path as _P
     t = ot.OperatorTUI(tmp_path / "mesh", tmp_path, live=False)
     t._execute("/report now")
     assert any("retired" in str(t.note).lower() for _ in [1])

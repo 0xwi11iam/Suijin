@@ -35,8 +35,7 @@ from fastapi import APIRouter, Body, HTTPException
 from fastapi.responses import JSONResponse
 
 from suijin.server.swarm import lifecycle
-from suijin.server.web import box_status
-from suijin.server.web import ops_common
+from suijin.server.web import box_status, ops_common
 from suijin.server.web.console_api import _clean_finding_title
 from suijin.server.web.data_hub import redact
 
@@ -656,19 +655,24 @@ def ops_drop_intent(intent_id: str):
     return {"ok": True, "removed": removed}
 
 
-def _set_status(swarm: str | None, agent: str | None, status: str) -> None:
-    """Mirror the terminal's pause/resume in the roster, the way the chat routes do."""
+def _set_status(swarm: str | None, agent: str | None, status: str) -> str:
+    """Mirror the terminal's pause/resume in the roster, the way the chat routes do.
+
+    Returns "" on success or a short human reason the mirror did not land. The
+    roster row is what the operator's page reads back, so a silent failure here
+    shows a paused swarm as running (or the reverse) with nothing said."""
     conn = _db()
     if conn is None:
-        return
+        return "no swarm database yet"
     try:
         if agent:
             conn.execute("UPDATE agents SET status = ? WHERE id = ?", (status, agent))
         else:
             conn.execute("UPDATE agents SET status = ? WHERE swarm = ?", (status, swarm or "default"))
         conn.commit()
-    except sqlite3.Error:
-        pass
+        return ""
+    except sqlite3.Error as e:
+        return f"roster status not updated: {e}"
     finally:
         conn.close()
 
@@ -700,12 +704,13 @@ def ops_agent_action(agent_id: str, action: str, body: dict | None = None):
     if not SAFE_ID.match(agent_id or ""):
         return JSONResponse({"error": "bad agent id"}, status_code=400)
     message = str(body.get("message") or "").strip()[:STEER_CAP]
+    mirror_error = ""
     if action == "pause":
         sent = _publish("/cmd/pause", {"agent": agent_id})
-        _set_status(None, agent_id, "paused")
+        mirror_error = _set_status(None, agent_id, "paused")
     elif action == "resume":
         sent = _publish("/cmd/resume", {"agent": agent_id})
-        _set_status(None, agent_id, "active")
+        mirror_error = _set_status(None, agent_id, "active")
     elif action == "stop":
         sent = _publish("/agent/" + agent_id + "/kill", {}) or _publish("/cmd/stop", {"agent": agent_id})
     else:
@@ -717,6 +722,7 @@ def ops_agent_action(agent_id: str, action: str, body: dict | None = None):
         "agent": agent_id,
         "action": action,
         "note": "" if sent else "the mesh bus did not accept the command — is the coordinator running?",
+        **({"mirror_error": mirror_error} if mirror_error else {}),
     }
 
 
@@ -967,8 +973,6 @@ def ops_swarm_metrics(swarm_id: str):
     Boxed resource series and per-swarm cost are NOT instrumented yet — the
     response says so explicitly rather than showing invented numbers."""
     import datetime
-
-    import psutil
 
     from suijin.server.swarm import registry
 
@@ -1469,10 +1473,9 @@ def ops_swarm_define(body: dict | None = None):
             )
         note_parts.append("coordinator started")
     for lane in lanes:
-        try:
+        # the swarm db may not exist until an agent registers
+        with contextlib.suppress(Exception):
             lifecycle._add_intent(lane, swarm)
-        except Exception:  # the swarm db may not exist until an agent registers
-            pass
     spawned, error = _spawn_agents(
         swarm, title, host, boxed,
         mode=str(definition.get("mode") or body.get("mode") or ""),
@@ -1564,12 +1567,6 @@ def ops_swarm_delete(swarm_id: str):
         "audit_preserved": "in progress",
         "note": "stopped, then removed — definition, folder, roster rows and chat folders together; audit chain preserved",
     }
-    if folder_for_audit is not None:
-        with contextlib.suppress(Exception):
-            from suijin.server.swarm import audit as _delete_audit
-
-            _delete_audit.append(folder_for_audit, "swarm.delete", "operator", {"swarm": swarm_id})
-
 
 
 @router.post("/swarm/stop-all")
@@ -1593,13 +1590,14 @@ def ops_swarm_action(action: str, body: dict | None = None):
     message = str(body.get("message") or "").strip()[:STEER_CAP]
     scope = {"swarm": swarm} if swarm else {}
     flag = _rt() / "mesh" / "pause-swarm"
+    mirror_error = ""
     if action == "pause":
         sent = _publish("/cmd/pause", scope)
         if not swarm:
             with contextlib.suppress(OSError):
                 flag.parent.mkdir(parents=True, exist_ok=True)
                 flag.write_text(str(time.time()))
-        _set_status(swarm, None, "paused")
+        mirror_error = _set_status(swarm, None, "paused")
         with contextlib.suppress(Exception):
             from suijin.server.swarm import registry as _registry
 
@@ -1612,7 +1610,7 @@ def ops_swarm_action(action: str, body: dict | None = None):
         if not swarm:
             with contextlib.suppress(OSError):
                 flag.unlink(missing_ok=True)
-        _set_status(swarm, None, "active")
+        mirror_error = _set_status(swarm, None, "active")
         with contextlib.suppress(Exception):
             from suijin.server.swarm import registry as _registry
 
@@ -1649,6 +1647,7 @@ def ops_swarm_action(action: str, body: dict | None = None):
         "action": action,
         "swarm": swarm,
         "note": note if sent else "the mesh bus did not accept the command — is the coordinator running?",
+        **({"mirror_error": mirror_error} if mirror_error else {}),
     }
 
 

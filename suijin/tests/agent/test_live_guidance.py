@@ -87,3 +87,38 @@ class TestContextManifest:
         )
         body = lg.context_path().read_text()
         assert "second" in body and "first" not in body
+
+
+class TestGuidanceDeliveryFailures:
+    """Guidance the operator typed must never disappear: a failed write reports,
+    a failed read keeps the file for the next turn."""
+
+    def test_a_failed_write_is_reported(self, monkeypatch):
+        from pathlib import Path
+
+        real_open = Path.open
+
+        def refuse(self, *a, **k):
+            if self.name == "live_guidance.md":
+                raise OSError("read-only state dir")
+            return real_open(self, *a, **k)
+
+        monkeypatch.setattr(Path, "open", refuse)
+        reason = lg.write_guidance("look at the API")
+        assert "read-only state dir" in reason
+
+    def test_a_failed_read_keeps_the_file_for_the_next_turn(self, monkeypatch):
+        from pathlib import Path
+
+        lg.write_guidance("do not lose me")
+        real_read = Path.read_text
+
+        def refuse(self, *a, **k):
+            if self.name == "live_guidance.md":
+                raise OSError("transient I/O")
+            return real_read(self, *a, **k)
+
+        monkeypatch.setattr(Path, "read_text", refuse)
+        assert lg.read_and_clear_guidance() == ""
+        monkeypatch.setattr(Path, "read_text", real_read)
+        assert "do not lose me" in lg.read_and_clear_guidance()

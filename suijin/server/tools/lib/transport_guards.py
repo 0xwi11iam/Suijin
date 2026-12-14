@@ -152,12 +152,14 @@ def guard(url: str, method: str = "GET") -> str | None:
         # modes really apply? … don't tell me you did it in a lazy way"):
         # permissions=recon is ENFORCED here, at the socket, not just said in
         # a prompt. Read-only means read-only.
-        if os.environ.get("SUIJIN_ENGAGEMENT_PERMISSIONS", "").lower() == "recon":
-            if method.upper() not in ("GET", "HEAD", "OPTIONS"):
-                return (
-                    f"BLOCKED: {method} on {host} — engagement permissions=recon "
-                    "(read-only); the operator did not authorise state-changing probes"
-                )
+        if (
+            os.environ.get("SUIJIN_ENGAGEMENT_PERMISSIONS", "").lower() == "recon"
+            and method.upper() not in ("GET", "HEAD", "OPTIONS")
+        ):
+            return (
+                f"BLOCKED: {method} on {host} — engagement permissions=recon "
+                "(read-only); the operator did not authorise state-changing probes"
+            )
 
         # RAIL 2 — destructive methods. MUTATIONS ARE THE JOB (field 2026-12-08,
         # operator: "no more weird restrictions"): with no allowlist configured the

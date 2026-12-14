@@ -669,12 +669,8 @@ def _work_intent(
                 )
 
                 tier_env = os.environ.get("SUIJIN_TIER")
-                if tier_env:
-                    # structured mode: this agent is a leader/supervisor/
-                    # worker — the tier cascade picks its model
-                    tier = f"tier:{tier_env}"
-                else:
-                    tier = "planner" if escalate else "worker"
+                # structured mode names the tier; otherwise planner/worker follows escalate
+                tier = f"tier:{tier_env}" if tier_env else ("planner" if escalate else "worker")
                 doubt = routing_doubt(cfg, tier)
                 routed_model, routed_provider = routing_note(cfg, tier)
                 # NEVER DOUBLE-PREFIX THE ROUTE (operator screenshot 2026-12-01:

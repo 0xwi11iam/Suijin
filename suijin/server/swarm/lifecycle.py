@@ -13,15 +13,15 @@ suijin swarm stop                    → stop everything
 from __future__ import annotations
 
 import contextlib
-import json
 import hashlib
+import json
 import logging
 import os
+import re
 import signal
 import sqlite3
 import subprocess
 import sys
-import re
 import tempfile
 
 # THE AGENT PID LEDGER (field 2026-12-07): a spawn writes
@@ -156,15 +156,15 @@ def start_coordinator() -> bool:
     """
     log = _coordinator_log()
     log.parent.mkdir(parents=True, exist_ok=True)
-    log_fh = open(log, "a")  # closed below — the child keeps its own descriptor
-    subprocess.Popen(
-        [sys.executable, "-c", "from suijin.server.swarm.coordinator import run_swarm_start; run_swarm_start()"],
-        stdout=log_fh,
-        stderr=subprocess.STDOUT,
-        stdin=subprocess.DEVNULL,
-        start_new_session=True,
-    )
-    log_fh.close()
+    # the child keeps its own descriptor; open only for the spawn, then close
+    with open(log, "a") as log_fh:
+        subprocess.Popen(
+            [sys.executable, "-c", "from suijin.server.swarm.coordinator import run_swarm_start; run_swarm_start()"],
+            stdout=log_fh,
+            stderr=subprocess.STDOUT,
+            stdin=subprocess.DEVNULL,
+            start_new_session=True,
+        )
     for _ in range(20):
         time.sleep(0.5)
         if _bus_addr():
@@ -650,7 +650,7 @@ def run_swarm_spawn(args=None) -> int:
 
         console.print(f"  [green]✓[/green] {len(spawned)} agent(s) requested (shared process, full tools)")
         console.print(f"  memory: ~{15 * len(spawned)}MB total (one interpreter)")
-        console.print(f"  [cyan]suijin swarm status[/cyan] to see them")
+        console.print("  [cyan]suijin swarm status[/cyan] to see them")
     elif count == 1:
         # single: spawn as a host process (same as before)
         identity, pid = _spawn_agent(
@@ -684,7 +684,7 @@ def run_swarm_spawn(args=None) -> int:
 
         console.print(f"  [green]✓[/green] {len(spawned)} agent(s) spawned (shared process)")
         console.print(f"  memory: ~{10 * len(spawned)}MB total (shared interpreter)")
-        console.print(f"  [cyan]suijin swarm status[/cyan] to see them all")
+        console.print("  [cyan]suijin swarm status[/cyan] to see them all")
     return 0
 
 
@@ -926,8 +926,8 @@ def run_swarm_pause(args=None) -> int:
     flag = bus_port_file().parent / "pause-swarm"
     flag.parent.mkdir(parents=True, exist_ok=True)
     flag.write_text(str(time.time()))
-    console.print(f"[yellow]pause flag set[/yellow] — agents finish their current step, then hold")
-    console.print(f"  [cyan]suijin swarm resume[/cyan] to continue")
+    console.print("[yellow]pause flag set[/yellow] — agents finish their current step, then hold")
+    console.print("  [cyan]suijin swarm resume[/cyan] to continue")
     return 0
 
 
@@ -969,7 +969,6 @@ def spawn_capacity_check(host_n: int, boxed_n: int) -> tuple[bool, str]:
         import psutil
 
         vm = psutil.virtual_memory()
-        avail_mb = vm.available / 1e6
         need_mb = host_n * HOST_AGENT_MB + boxed_n * BOX_AGENT_MB
         budget_mb = vm.total / 1e6 * 0.85 - (vm.total - vm.available) / 1e6
         if need_mb > budget_mb:

@@ -263,17 +263,11 @@ def main():
                 redteamer_main()
             elif c == "2" and advanced:
                 _swarm_menu(console)
-            elif c == "2":
+            elif c == "2" or c == "3" and advanced:
                 from suijin.modules.console.lib import settings_tui
 
                 settings_tui.main()
-            elif c == "3" and advanced:
-                from suijin.modules.console.lib import settings_tui
-
-                settings_tui.main()
-            elif c == "3":
-                operator_menu()
-            elif (c == "4" and advanced):
+            elif c == "3" or (c == "4" and advanced):
                 operator_menu()
             elif (c == "4" and not advanced) or (c == "5" and advanced):
                 sys.exit(0)

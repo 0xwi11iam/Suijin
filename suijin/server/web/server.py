@@ -411,8 +411,6 @@ def run_web(port: int = 8790) -> int:
 
     print(f"  suijin web console → http://localhost:{port}")
     print("  Ctrl+C to stop")
-    try:
+    with contextlib.suppress(KeyboardInterrupt):
         uvicorn.run(app, host="127.0.0.1", port=port, log_level="warning")
-    except KeyboardInterrupt:
-        pass
     return 0

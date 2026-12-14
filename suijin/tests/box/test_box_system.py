@@ -613,3 +613,38 @@ class TestCleanRowsAndCompat:
         assert prov.stage_profile(lambda _m: None)
         assert any("profile.d" in c for c in cmds)
         assert any(".bashrc" in c and "suijin-box path" in c for c in cmds)
+
+    def test_a_broken_output_stream_is_reported_in_the_install_log(self, monkeypatch):
+        """The pump thread used to end quietly on a stream error: the install
+        looked finished with a short log. The error now lands in the log."""
+        from suijin.server.box import provision
+
+        class _Out:
+            def __iter__(self):
+                yield "line one\n"
+                raise OSError("pipe broke")
+
+        class _Proc:
+            returncode = 0
+            stdout = _Out()
+
+            def poll(self):
+                return 0
+
+            def wait(self, timeout=None):
+                return 0
+
+        monkeypatch.setattr(provision.bx, "box_cmd_argv", lambda cmd: ["sh", "-c", cmd])
+        import subprocess as _sp
+
+        monkeypatch.setattr(_sp, "Popen", lambda *a, **k: _Proc())
+        logged = []
+        ok, tail = provision._stream_install("apt-get install -y nmap", "nmap", logged.append)
+        import time as _t
+
+        for _ in range(100):
+            if any("stream error" in str(x) for x in logged):
+                break
+            _t.sleep(0.02)
+        assert any("stream error" in str(x) and "pipe broke" in str(x) for x in logged)
+        assert ok is True and "line one" in tail

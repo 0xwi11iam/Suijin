@@ -161,3 +161,8 @@ $TMPDIR/
 .playwright-mcp/
 # local-only standing anti-debt rules (operator ruling 2026-12-06 — never committed)
 LOCAL-AGENT-RULES.md
+
+# graphify machine-local AST cache (per-build, never a repo artifact)
+graphify-out/cache/ast/
+# graphify build state (absolute scan root + digests: machine-specific, churns every build)
+graphify-out/.graphify_build_state.json

@@ -154,7 +154,6 @@ def test_two_parallel_creates_spawn_one_hunt(isolated_console, monkeypatch):
     """The locked claim: two identical creates racing the same slug — one hunt, one folder."""
     spawned: list[str] = []
     gate = threading.Event()
-    from suijin.server.swarm import lifecycle as _lifecycle
 
     def _slow_exists(name: str) -> bool:
         # widen the race window: both creates can be inside the uniquify loop at once

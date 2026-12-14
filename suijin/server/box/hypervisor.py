@@ -446,9 +446,7 @@ def create_sandbox(name: str, coordinator: str, identity: str, engagement: str =
         argv += ["-e", f"{k}={v}"]
     argv += [spec["image"]] + spec["args"]
     rc, out = _docker(*argv, timeout=60)
-    if rc != 0:
-        return False
-    return True
+    return rc == 0
 
 
 def spawn_sandbox_agent(coordinator: str, identity: str, engagement: str = "default", on_log=print, mission: str = "") -> str | None:

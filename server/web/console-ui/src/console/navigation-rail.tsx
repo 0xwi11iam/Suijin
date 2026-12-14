@@ -4,7 +4,7 @@ import { TeamAccount, useTeamAccess } from "@/components/team-access";
 import { backendRoute } from "@/lib/backend-client";
 import { backendRouteHref } from "./chat-host";
 import { NavLink, useLocation } from "react-router-dom";
-import { Settings, PanelLeftClose, PanelLeftOpen } from "lucide-react";
+import { Settings, PanelLeftClose, PanelLeftOpen, Terminal } from "lucide-react";
 import { Tooltip } from "@/components/ui/tooltip";
 import { NewChatButton } from "@/components/new-chat-button";
 import { BrandMark } from "@/components/brand-mark";
@@ -108,6 +108,9 @@ export function ConsoleNavigationRail({ settingsHref, onHistorySlot }: { setting
             users never found it. The compact rail carries its own restore row; it unmounts
             the moment the preview opens, so exactly one restore control shows in any state. */}
         {compact && <Tooltip content="Keep sidebar open" shortcut="⇧⌘S" side="right"><Button type="button" variant="ghost" size="icon-sm" aria-keyshortcuts="Meta+Shift+S Control+Shift+S" aria-label="Keep sidebar open" onClick={togglePin} className={cn(control, "text-muted-foreground hover:bg-muted/60 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40")}><PanelLeftOpen className="size-4 shrink-0" /></Button></Tooltip>}
+        {/* THE DEV CONSOLE IS FINDABLE NOW (operator 2026-12-13): a footer row beside
+            Settings opens it; the Memory right-click stays as the hidden second door. */}
+        <Tooltip content="Dev console" side="right"><button type="button" aria-label="Dev console" data-dev-console-open="" className={cn(control, "text-muted-foreground hover:bg-muted/60 hover:text-foreground")} onClick={() => window.dispatchEvent(new CustomEvent("suijin-devconsole"))}><Terminal aria-hidden="true" className="size-4 shrink-0" /><span aria-hidden={compact} className="console-navigation-label min-w-0 flex-1 truncate text-sm">Dev console</span></button></Tooltip>
         <Tooltip content="Settings" side="right"><NavLink to={settingsHref} aria-label="Settings" className={cn(control, currentPath.startsWith("/settings") && "bg-muted/70 text-foreground")}><Settings aria-hidden="true" className="size-4 shrink-0" /><span aria-hidden={compact} className="console-navigation-label min-w-0 flex-1 truncate text-sm">Settings</span><span aria-hidden={compact} aria-label={`Version ${__SUIJIN_VERSION__}`} className="console-navigation-label ml-auto font-mono text-[10px] text-muted-foreground/60">v{__SUIJIN_VERSION__}</span></NavLink></Tooltip>
         {showAccount && <div className={cn("flex min-w-0 flex-col gap-0.5", compact ? "w-8" : "ml-1 w-[232px]")}>
           <div className={cn("h-8 shrink-0 [&_button]:h-8 [&_button]:rounded-[var(--radius-control)]", compact ? "w-8" : "w-full")}><TeamAccount rail collapsed={compact} /></div>

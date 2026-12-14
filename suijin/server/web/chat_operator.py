@@ -26,19 +26,25 @@ Record kinds written: ``user.message`` (by the caller), ``assistant.reasoning``,
 
 from __future__ import annotations
 
+import base64
+import binascii
+import codecs
 import contextlib
+import ipaddress
 import json
 import re
+import socket
 import time
+import urllib.parse
 import uuid
 from typing import Callable
 
-from suijin.server.providers.lib import (
-    CLASS_ATTEMPT_CAPS as providers_class_caps,
-    classify_provider_error as providers_classify,
-    operator_retry_cap as providers_retry_cap,
-    operator_retry_delay as providers_retry_delay,
-)
+import requests
+
+from suijin.server.providers.lib import CLASS_ATTEMPT_CAPS as providers_class_caps
+from suijin.server.providers.lib import classify_provider_error as providers_classify
+from suijin.server.providers.lib import operator_retry_cap as providers_retry_cap
+from suijin.server.providers.lib import operator_retry_delay as providers_retry_delay
 
 #: Model steps in one turn (a step is one reply, with or without a tool).
 CHAT_MAX_STEPS = 12
@@ -51,6 +57,29 @@ CHAT_RECORD_CAP = 120_000
 CHAT_HISTORY_TURNS = 12
 #: Consecutive empty completions retried before the turn reports an error (free models do this).
 CHAT_EMPTY_RETRIES = 2
+
+# ── attachments on a chat message (operator ask 2026-12-13: pictures and text files
+#    ride the message and the model actually receives them) ────────────────────────────────
+#: At most ten files ride one message (the composer's cap; the console enforces it too).
+CHAT_ATTACHMENT_MAX = 10
+#: Characters of one attachment's value. An image is a data URL the composer already
+#: shrinks to ≤200k; a text file is capped at 64k by the composer. The extra headroom is
+#: the data-URL prefix and the name line.
+CHAT_ATTACHMENT_ITEM_CAP = 250_000
+#: Characters across all attachments of one message (the composer's own total cap).
+CHAT_ATTACHMENT_TOTAL_CAP = 650_000
+#: Media types an image attachment may carry (what the composer reads).
+CHAT_IMAGE_TYPES = ("image/png", "image/jpeg", "image/webp", "image/gif", "image/bmp")
+#: Bytes of one fetched URL body (operator ask 2026-12-13, pasted uri-lists): a 150k body
+#: base64s to ~200k chars, inside the 250k item cap with the data-URL prefix headroom
+#: that cap already reserves. Enforced MID-STREAM — a lying Content-Length cannot win.
+CHAT_URL_BODY_MAX_BYTES = 150_000
+#: Redirects one pasted URL may follow; the hop after the third is a refusal.
+CHAT_URL_MAX_REDIRECTS = 3
+#: (connect, read) seconds for one fetch — a paste must answer fast or fail fast.
+CHAT_URL_TIMEOUT = (5, 10)
+#: A neutral product UA — no operator identity rides a pasted link's fetch.
+CHAT_URL_USER_AGENT = "suijin-console-attachments"
 
 #: The operator's two tools. Not registered with the hunt agents — only a chat turn can call them.
 OPERATOR_TOOLS: dict[str, dict] = {
@@ -255,6 +284,319 @@ def _mapping(*values) -> dict:
     return {}
 
 
+# ── attachments: validated once at the door, then blocks in the user message ──────────────
+
+_DATA_URL = re.compile(r"^data:([\w.+-]+/[\w.+-]+);base64,(.*)$", re.S)
+
+
+class AttachmentError(ValueError):
+    """The client's attachments field cannot be used as sent. The message says why."""
+
+
+# ── pasted URLs fetched server-side (operator ask 2026-12-13) ──────────────────────────────
+# The BROWSER IS NEVER TRUSTED to fetch and inline arbitrary content: a pasted
+# uri-list entry arrives as {kind: "url", value}, and THE SERVER GETs it — through
+# an SSRF gate that refuses anything private BEFORE a socket opens and re-checks
+# every redirect hop. A success converts into the image or text attachment the
+# rest of the pipeline already understands; every failure is an AttachmentError
+# naming the URL and the reason.
+
+_URL_FETCH_SESSION = requests.Session()
+
+#: The cloud metadata endpoints, address-exact — inside the link-local/ULA
+#: classes already, but named so the refusal says WHY (operators recognize it).
+_METADATA_ADDRS = tuple(
+    ipaddress.ip_network(net) for net in ("169.254.169.254/32", "fd00:ec2::254/128")
+)
+
+
+def _url_ip_refusal(ip: str) -> str | None:
+    """Why this address may not be fetched from, or None when it is public."""
+    with contextlib.suppress(Exception):
+        addr = ipaddress.ip_address(str(ip))
+        if any(addr in net for net in _METADATA_ADDRS):
+            return "a cloud metadata endpoint"
+        if addr.is_loopback:
+            return "a loopback address"
+        if addr.is_link_local:
+            return "a link-local address"
+        if addr.is_private:
+            return "a private (RFC1918) address"
+        if addr.is_reserved or addr.is_multicast or addr.is_unspecified:
+            return "a non-routable address"
+    return None
+
+
+def _url_host_refusal(host: str) -> str | None:
+    """Why this URL host may not be fetched from, or None when it passes.
+
+    The gate runs BEFORE any connection: localhost and internal/mDNS names
+    are refused outright, then EVERY address the name resolves to must pass
+    the same IP gate — one private answer refuses the host."""
+    host = str(host or "").strip().lower().rstrip(".")
+    if not host:
+        return "no host"
+    if host == "localhost" or host.endswith(".localhost"):
+        return f"localhost ({host})"
+    if host.endswith(".local") or host.endswith(".internal"):
+        return f"an internal/mDNS name ({host})"
+    own = _url_ip_refusal(host)  # a literal IP in the URL needs no DNS
+    if own:
+        return own
+    try:
+        infos = socket.getaddrinfo(host, None)
+    except Exception:
+        return f"unresolvable ({host})"
+    for info in infos:
+        with contextlib.suppress(Exception):
+            addr = str(info[4][0])
+            why = _url_ip_refusal(addr)
+            if why:
+                return f"{why} ({addr})"
+    return None
+
+
+def _url_peer_refusal(response) -> str | None:
+    """The DNS-rebinding catch: re-check the address the socket ACTUALLY
+    connected to. Best-effort — the resolve check is the primary gate."""
+    with contextlib.suppress(Exception):
+        sock = getattr(getattr(response, "raw", None), "socket", None)
+        peer = sock.getpeername()[0] if sock else ""
+        if peer:
+            return _url_ip_refusal(peer)
+    return None
+
+
+def _url_content_refusal(content_type: str) -> str | None:
+    """The allowlist: the composer's raster families, or any text/*."""
+    media = str(content_type or "").split(";")[0].strip().lower()
+    if not media:
+        return "an unknown content type"
+    if media in CHAT_IMAGE_TYPES or media.startswith("text/"):
+        return None
+    return media
+
+
+def _fetch_url_attachment(url: str) -> dict:
+    """GET a pasted URL server-side and shape it as an image or text attachment.
+
+    Every refusal raises AttachmentError naming the URL and the reason; nothing
+    here can silently fall back to trusting the client. Fetches are bounded:
+    (5s connect, 10s read) per hop, at most three redirects, 150k bytes."""
+    url = str(url or "").strip()
+    parts = urllib.parse.urlparse(url)
+    if parts.scheme not in ("http", "https"):
+        raise AttachmentError(
+            f"only http(s) URLs can be fetched because a pasted URL must not read local files (got {parts.scheme or 'no'} scheme): {url[:120]}"
+        )
+    hops = 0
+    while True:
+        if not parts.hostname:
+            raise AttachmentError(f"no host in the URL — only http(s) URLs can be fetched ({url[:120]})")
+        why = _url_host_refusal(parts.hostname)
+        if why:
+            raise AttachmentError(
+                f"{parts.hostname} is refused — {why} — the console fetches only public internet URLs ({url[:120]})"
+            )
+        try:
+            response = _URL_FETCH_SESSION.get(
+                url,
+                allow_redirects=False,
+                stream=True,
+                timeout=CHAT_URL_TIMEOUT,
+                headers={"User-Agent": CHAT_URL_USER_AGENT},
+            )
+        except Exception as error:  # noqa: BLE001 — a failed fetch is a sentence, not a traceback
+            raise AttachmentError(
+                f"fetching {url[:120]} failed ({type(error).__name__}: {str(error)[:120]})"
+            ) from error
+        why = _url_peer_refusal(response)
+        if why:
+            raise AttachmentError(
+                f"{parts.hostname} connected into a refused range — {why} — refusing the content ({url[:120]})"
+            )
+        if response.status_code in (301, 302, 303, 307, 308):
+            hops += 1
+            if hops > CHAT_URL_MAX_REDIRECTS:
+                raise AttachmentError(
+                    f"{url[:120]} redirected more than {CHAT_URL_MAX_REDIRECTS} times — refusing to follow further"
+                )
+            location = str(response.headers.get("Location") or "").strip()
+            if not location:
+                raise AttachmentError(f"{url[:120]} redirected without a Location header — refusing")
+            next_url = urllib.parse.urljoin(url, location)
+            if urllib.parse.urlparse(next_url).scheme not in ("http", "https"):
+                raise AttachmentError(
+                    f"{url[:120]} redirects to a non-http(s) location — refusing to follow"
+                )
+            url = next_url
+            parts = urllib.parse.urlparse(url)
+            continue
+        break
+    if response.status_code != 200:
+        raise AttachmentError(f"{url[:120]} answered HTTP {response.status_code} — nothing to attach")
+    media = str(response.headers.get("Content-Type") or "")
+    content_type = media.split(";")[0].strip().lower()
+    why = _url_content_refusal(content_type)
+    if why:
+        raise AttachmentError(
+            f"{url[:120]} serves {why} — I can only carry raster images (png, jpeg, webp, gif, bmp) and text"
+        )
+    body = bytearray()
+    for chunk in response.iter_content(chunk_size=65536):
+        body.extend(chunk)
+        if len(body) > CHAT_URL_BODY_MAX_BYTES:
+            raise AttachmentError(
+                f"the content at {url[:120]} is larger than the {CHAT_URL_BODY_MAX_BYTES:,}-byte fetch cap — refusing to inline it"
+            )
+    with contextlib.suppress(Exception):
+        response.close()
+    if not body:
+        raise AttachmentError(f"{url[:120]} answered no content — nothing to attach")
+    name = urllib.parse.unquote(parts.path.rstrip("/").rsplit("/", 1)[-1] or "")
+    if content_type in CHAT_IMAGE_TYPES:
+        return {
+            "kind": "image",
+            "mediaType": content_type,
+            "data": base64.b64encode(bytes(body)).decode("ascii"),
+            "name": name or "image",
+        }
+    charset = "utf-8"
+    with contextlib.suppress(Exception):
+        match = re.search(r"charset=([\w.-]+)", media, re.I)
+        if match:
+            codecs.lookup(match.group(1))
+            charset = match.group(1)
+    return {"kind": "text", "value": bytes(body).decode(charset, errors="replace"), "name": name or "page.txt"}
+
+
+def _image_value(value: str) -> tuple[str, str] | None:
+    """(media type, base64 data) for an image attachment's value, or None when it is not
+    a base64 data URL of an allowed raster type."""
+    match = _DATA_URL.match(str(value or "").strip())
+    if not match:
+        return None
+    media, data = match.group(1).lower(), match.group(2).strip()
+    if media not in CHAT_IMAGE_TYPES or not data:
+        return None
+    try:
+        base64.b64decode(data, validate=True)
+    except (binascii.Error, ValueError):
+        return None
+    return media, data
+
+
+def validate_attachments(raw) -> list[dict]:
+    """The attachments field of a message, checked and normalised — NEVER trusting the client.
+
+    Each item is ``{kind: image|text|url|path, value, name?}`` (the console's ConsoleMessageInput
+    shape). Returns clean items (image: mediaType + data resolved from its data URL; url: the
+    URL FETCHED SERVER-SIDE and converted into the image or text item it serves — the browser
+    is never trusted to inline arbitrary content); raises AttachmentError with a sentence the
+    chat can show for anything over a cap, malformed, or refusing the SSRF gate. A missing or
+    non-list field is no attachments at all."""
+    if not isinstance(raw, list) or not raw:
+        return []
+    if len(raw) > CHAT_ATTACHMENT_MAX:
+        raise AttachmentError(f"at most {CHAT_ATTACHMENT_MAX} attachments ride one message (sent {len(raw)})")
+    clean: list[dict] = []
+    total = 0
+    for index, item in enumerate(raw, start=1):
+        if not isinstance(item, dict):
+            raise AttachmentError(f"attachment {index} is not an object")
+        kind = str(item.get("kind") or "").strip().lower()
+        if kind not in ("image", "text", "url", "path"):
+            raise AttachmentError(f"attachment {index}: kind must be image, text, url or path so it has a handler (got {kind or 'none'!r})")
+        value = item.get("value")
+        if not isinstance(value, str) or not value.strip():
+            raise AttachmentError(f"attachment {index}: empty value")
+        if len(value) > CHAT_ATTACHMENT_ITEM_CAP:
+            raise AttachmentError(
+                f"attachment {index} is too large ({len(value):,} characters; the cap is {CHAT_ATTACHMENT_ITEM_CAP:,})"
+            )
+        name = str(item.get("name") or "").strip()[:200]
+        fetched: dict | None = None
+        if kind == "url":
+            # THE SERVER FETCHES IT, not the browser: the SSRF gate runs first, and
+            # what comes back rides as the image/text item it serves. The URL string
+            # itself is not the attachment — its content is what counts the caps.
+            fetched = _fetch_url_attachment(value)
+            fetched["name"] = name or fetched.get("name") or "url"
+            value = fetched.get("data") or fetched.get("value") or ""
+            if len(value) > CHAT_ATTACHMENT_ITEM_CAP:
+                raise AttachmentError(
+                    f"attachment {index} is too large ({len(value):,} characters; the cap is {CHAT_ATTACHMENT_ITEM_CAP:,})"
+                )
+        total += len(value)
+        if total > CHAT_ATTACHMENT_TOTAL_CAP:
+            raise AttachmentError(
+                f"the attachments are too large together (the cap is {CHAT_ATTACHMENT_TOTAL_CAP:,} characters)"
+            )
+        if fetched is not None:
+            clean.append(fetched)
+            continue
+        if kind == "image":
+            image = _image_value(value)
+            if image is None:
+                raise AttachmentError(
+                    f"attachment {index}: image must be a base64 data URL because the model decodes the bytes: "
+                    + ", ".join(t.split("/", 1)[1] for t in CHAT_IMAGE_TYPES)
+                )
+            clean.append({"kind": "image", "mediaType": image[0], "data": image[1], "name": name})
+        else:
+            clean.append({"kind": kind, "value": value, "name": name})
+    return clean
+
+
+def _attachment_blocks(attachments: list[dict]) -> list[dict]:
+    """One user message's content blocks for its attachments: an image rides as an image
+    block (the console's own read-back shape, {type, mediaType, data, name}); a text or
+    path file rides as a labeled text block so the model knows what it is reading."""
+    blocks: list[dict] = []
+    for item in attachments:
+        if item.get("kind") == "image":
+            blocks.append({"type": "image", "mediaType": item["mediaType"], "data": item["data"],
+                           "name": item.get("name") or "image"})
+        elif item.get("kind") == "image-note":
+            blocks.append({"type": "text", "text": f"[an image was attached earlier: {item.get('name') or 'image'} — its picture was read in that turn]"})
+        elif item.get("kind") == "image-blocked":
+            # A model that cannot read pictures gets the labeled note instead of
+            # megabytes it would choke on — the call carries what it CAN read.
+            blocks.append({"type": "text", "text": f"[an image was attached: {item.get('name') or 'image'}]"})
+        else:
+            label = item.get("name") or ("file" if item.get("kind") == "text" else "path")
+            what = "file" if item.get("kind") == "text" else "file at path"
+            blocks.append({"type": "text", "text": f"[attached {what}: {label}]\n{item.get('value') or ''}"})
+    return blocks
+
+
+def _as_the_model_sees_them(files: list[dict] | None, reads_images: bool) -> tuple[list[dict], list[str]]:
+    """The turn's attachments as this model may receive them. When the model cannot
+    read pictures, every image degrades to its labeled note instead of failing the
+    call at the endpoint. Returns (files to send, names of the images dropped)."""
+    if not files or reads_images:
+        return files or [], []
+    dropped = [str(item.get("name") or "image") for item in files if item.get("kind") == "image"]
+    if not dropped:
+        return files, []
+    seen = [
+        {"kind": "image-blocked", "name": item.get("name") or "image"}
+        if item.get("kind") == "image"
+        else item
+        for item in files
+    ]
+    return seen, dropped
+
+
+def user_message(text: str, attachments: list[dict] | None = None) -> dict:
+    """The user turn for the model: plain text when nothing is attached (the shape every
+    earlier caller already sends), else the text block followed by each attachment's block."""
+    if not attachments:
+        return {"role": "user", "content": text}
+    blocks = [{"type": "text", "text": text}] if text else []
+    return {"role": "user", "content": blocks + _attachment_blocks(attachments)}
+
+
 def parse_step(response: str) -> dict:
     """One model reply → {thought, reply, action, tool_name, tool_args}."""
     text = str(response or "").strip()
@@ -280,6 +622,20 @@ def parse_step(response: str) -> dict:
 # ── the model's view of the thread ──────────────────────────────────────────────────────────
 
 
+def _replayed_attachments(raw) -> list[dict]:
+    """A journaled user.message's attachments for history: text/path files as they were
+    recorded; an image only as its name (its bytes were read when it was sent)."""
+    out: list[dict] = []
+    for item in raw if isinstance(raw, list) else []:
+        if not isinstance(item, dict):
+            continue
+        if item.get("kind") == "image":
+            out.append({"kind": "image-note", "name": str(item.get("name") or "image")})
+        elif item.get("kind") in ("text", "path") and isinstance(item.get("value"), str):
+            out.append({"kind": item["kind"], "value": item["value"], "name": str(item.get("name") or "")})
+    return out
+
+
 def history_from_records(records: list[dict], max_turns: int = CHAT_HISTORY_TURNS) -> list[dict]:
     """Earlier turns as model messages, newest ``max_turns`` exchanges, starting at a user message.
 
@@ -291,7 +647,10 @@ def history_from_records(records: list[dict], max_turns: int = CHAT_HISTORY_TURN
     for record in records[starts[max(0, len(starts) - max_turns)] :]:
         kind = record.get("kind")
         if kind == "user.message":
-            messages.append({"role": "user", "content": str(record.get("content") or "")})
+            # A message's attachments replay with it (the journal kept them), except image
+            # bytes: an image was read in the turn it was sent, and replaying megabytes of
+            # base64 into every later turn would burn the context window for no new reading.
+            messages.append(user_message(str(record.get("content") or ""), _replayed_attachments(record.get("attachments"))))
         elif kind == "assistant.message":
             if str(record.get("phase") or "") == "error":
                 continue  # a blocked note is state, not something the model said (2026-11-30)
@@ -337,18 +696,35 @@ def _response_problem(response) -> str | None:
     return None
 
 
-def _model_step(generate_step: Callable, messages: list[dict], emit_delta: Callable, on_retry: Callable | None = None, cancelled: Callable | None = None) -> tuple[object, str]:
+def _stamp_now() -> str:
+    """The reasoning span's wall-clock stamp, the journal's own format (ms precision —
+    second-precision stamps would round a real 2.4s down and a short thought to 0.0s).
+    console_api/ops_api/dispatch each carry a near-copy of this one-liner: pre-existing
+    consolidation debt, ledgered — not grown here."""
+    return time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime()) + f".{int((time.time() % 1) * 1000):03d}Z"
+
+
+def _model_step(generate_step: Callable, messages: list[dict], emit_delta: Callable, on_retry: Callable | None = None, cancelled: Callable | None = None) -> tuple[object, str, dict]:
     """One model call. Live reasoning pieces are streamed to the operator as they arrive.
 
     KEEP ASKING UNTIL IT WORKS (operator 2026-12-06): a provider failure retries — 5 seconds
     between the first three attempts, 10 seconds after, forever — and every attempt is
     announced through ``on_retry(attempt, delay, error)`` so the error card shows the count.
-    The wait is sliced so Stop/Delete land mid-wait."""
+    The wait is sliced so Stop/Delete land mid-wait.
+
+    Returns ``(response, streamed, stamps)``: ``started``/``ended`` are the reasoning's real
+    wall-clock span (first delta → last delta) so the journal can carry a genuine "Thought
+    for Xs"; both are None when nothing streamed."""
     pieces: list[str] = []
+    stamps: dict = {"started": None, "ended": None}
 
     def on_delta(kind, text):
         if kind == "reasoning" and text:
             pieces.append(str(text))
+            now = _stamp_now()
+            if stamps["started"] is None:
+                stamps["started"] = now
+            stamps["ended"] = now
             with contextlib.suppress(Exception):
                 emit_delta("reasoning", str(text))
 
@@ -358,12 +734,11 @@ def _model_step(generate_step: Callable, messages: list[dict], emit_delta: Calla
     # Rate-limit failures are announced with the reason, and after 8 straight ones the
     # turn ends with a clear error — the quota resets on its own; retrying for hours
     # helps nobody.
-    rate_limit_streak = 0
     while True:
 
         try:
             response = generate_step(messages, on_delta)
-            return response, "".join(pieces).strip()
+            return response, "".join(pieces).strip(), stamps
         except Exception as error:  # noqa: BLE001 — retried per the operator's cadence, never a crash
             attempt += 1
             is_rate_limit = "1302" in str(error) or "rate limit" in str(error).lower()
@@ -379,22 +754,25 @@ def _model_step(generate_step: Callable, messages: list[dict], emit_delta: Calla
                     on_retry(attempt, delay, announce)
             for _ in range(max(1, int(delay / 0.5))):
                 if cancelled is not None and cancelled():
-                    return f"Error: {type(error).__name__}: {error}", "".join(pieces).strip()
+                    return f"Error: {type(error).__name__}: {error}", "".join(pieces).strip(), stamps
                 time.sleep(0.5)
 
 
-def _record_thought(thought: str, streamed: str, record: Callable) -> None:
+def _record_thought(thought: str, streamed: str, record: Callable, stamps: dict | None = None) -> None:
     """The reasoning the operator sees is what streamed live, else the JSON thought — delivered
     ONCE, by its record: the record is rung the moment it is written, so a thought that did not
-    stream must not also be sent as a delta or the operator would read it twice."""
+    stream must not also be sent as a delta or the operator would read it twice. ``stamps``
+    (started/ended, from the stream) ride the record so the reloaded transcript shows the REAL
+    thinking span instead of guessing one."""
     content = streamed or str(thought or "").strip()
     if content:
-        record("assistant.reasoning", content=content)
+        record("assistant.reasoning", content=content, started=(stamps or {}).get("started"), ended=(stamps or {}).get("ended"))
 
 
 def run_turn(
     user_text: str,
     *,
+    attachments: list[dict] | None = None,
     history: list[dict],
     system_prompt: str,
     generate_step: Callable,
@@ -405,10 +783,20 @@ def run_turn(
     max_tool_rounds: int = 16,
     cancelled: Callable[[], bool] | None = None,
     after_tool: Callable[[], None] | None = None,
-    pending: Callable[[], str | None] | None = None,
+    pending: Callable[[], str | dict | None] | None = None,
     max_steps: int = CHAT_MAX_STEPS,
+    supports_images: Callable[[], bool] | None = None,
 ) -> dict:
     """Run one conversation turn for ``user_text``.
+
+    ``attachments`` are the message's already-validated attachments (validate_attachments);
+    they ride the user message as blocks, so the model actually receives them.
+
+    ``supports_images()`` says whether this turn's model reads pictures (the config's
+    ``vision`` override, else the catalog). When it says no, every image degrades to its
+    labeled note — the call carries what the model CAN read instead of failing at the
+    endpoint — and the operator is told ONCE, here in the reply path, that the picture was
+    not read. None (the default) sends blocks unchanged, exactly as callers always did.
 
     ``pending()`` is asked before every step after the first: when it returns text, the operator
     sent a message while the turn was working, and the model reads it before going on.
@@ -416,10 +804,40 @@ def run_turn(
     Returns ``{state, reply, steps, note, capped}`` with state ``done`` | ``cancelled`` | ``error``.
     """
     cancelled = cancelled or (lambda: False)
+    # asked lazily, at most once per turn — and only when pictures actually ride
+    _reads_images: bool | None = None
+
+    def reads_images() -> bool:
+        nonlocal _reads_images
+        if _reads_images is None:
+            try:
+                _reads_images = bool(supports_images()) if supports_images is not None else True
+            except Exception:  # noqa: BLE001 — a broken vision probe degrades, never fails the turn
+                _reads_images = False
+        return _reads_images
+
+    said_unread_images = False
+
+    def note_unread_images(dropped: list[str]) -> None:
+        nonlocal said_unread_images
+        if not dropped or said_unread_images:
+            return
+        said_unread_images = True
+        names = ", ".join(dropped)
+        pronoun = "it" if len(dropped) == 1 else "them"
+        verb = "was" if len(dropped) == 1 else "were"
+        record(
+            "assistant.message",
+            phase="say",
+            content=f"I can't read images with this model — {names} {verb} attached, but I couldn't see {pronoun}.",
+        )
+
+    turn_files, dropped = _as_the_model_sees_them(attachments, reads_images() if attachments else True)
+    note_unread_images(dropped)
     messages: list[dict] = [
         {"role": "system", "content": system_prompt},
         *history,
-        {"role": "user", "content": user_text},
+        user_message(user_text, turn_files),
     ]
     steps = 0
     # PAUSE HOLDS AT THE ROUND BOUNDARY (operator 2026-12-09): the messages accumulated
@@ -439,8 +857,15 @@ def run_turn(
         if steps and pending is not None:
             extra = pending()
             if extra:
-                messages.append({"role": "user", "content": f"The operator sent this while you were working: {extra}"})
-        response, streamed = _model_step(
+                # A queued message may carry attachments: {text, attachments} or plain text.
+                extra_text = str(extra.get("text") or "") if isinstance(extra, dict) else str(extra)
+                extra_files = extra.get("attachments") if isinstance(extra, dict) else None
+                seen_files, dropped_extra = _as_the_model_sees_them(extra_files, reads_images() if extra_files else True)
+                note_unread_images(dropped_extra)
+                blocks = [{"type": "text", "text": f"The operator sent this while you were working: {extra_text}"}]
+                blocks += _attachment_blocks(seen_files or [])
+                messages.append({"role": "user", "content": blocks if extra_files else blocks[0]["text"]})
+        response, streamed, stamps = _model_step(
             generate_step, messages, emit_delta,
             on_retry=lambda attempt, delay, error: record(
                 "assistant.message",
@@ -514,7 +939,7 @@ def run_turn(
         empties = 0
         step = parse_step(response)
         steps += 1
-        _record_thought(step["thought"], streamed, record)
+        _record_thought(step["thought"], streamed, record, stamps)
         use_tool = step["action"] == "use_tool" and bool(step["tool_name"])
         if steps >= max_tool_rounds:
             record("assistant.message", content=f"Stopping here \u2014 this turn hit the {max_tool_rounds}-round tool limit. Send a message to continue.", phase="error")
@@ -564,7 +989,7 @@ def run_turn(
             ),
         }
     )
-    response, streamed = _model_step(
+    response, streamed, stamps = _model_step(
         generate_step, messages, emit_delta,
         on_retry=lambda attempt, delay, error: record(
             "assistant.message",
@@ -579,7 +1004,7 @@ def run_turn(
         return {"state": "done", "reply": _STEP_CAP_NOTE, "steps": steps, "note": note, "capped": True}
     step = parse_step(response)
     steps += 1
-    _record_thought(step["thought"], streamed, record)
+    _record_thought(step["thought"], streamed, record, stamps)
     reply = step["reply"] or step["thought"] or _STEP_CAP_NOTE
     record("assistant.message", content=reply, phase="final")
     return {"state": "done", "reply": reply, "steps": steps, "note": note, "capped": True}

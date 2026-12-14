@@ -24,6 +24,7 @@ import type { PluginsResponse, SettingsResponse } from "./console-control/contra
 import type { LearningResponse } from "./learning-panel";
 import { useTeamAccess } from "./team-access";
 import { filterAppSearch, searchKeywords, SEARCH_GROUPS, type SearchGroup } from "./app-search";
+import { emphasizeSnippet } from "@/console/chat-search-snippet";
 
 type PaletteAction = {
   id: string;
@@ -34,6 +35,9 @@ type PaletteAction = {
   run: () => void | Promise<void>;
   keywords: string[];
   preview?: string;
+  /** The snippet's match offsets (chat search): the row emphasizes the match. */
+  matchStart?: number | null;
+  matchEnd?: number | null;
   date?: string;
 };
 
@@ -88,7 +92,7 @@ export function CommandPalette({
     const timer = window.setTimeout(() => { setSearchQuery(query.trim()); }, 180);
     return () => window.clearTimeout(timer);
   }, [query]);
-  type ChatSearchResult = { id: string; title: string; preview: string; updatedAt: string; archived: boolean; source: "live" | "saved" };
+  type ChatSearchResult = { id: string; title: string; preview: string; updatedAt: string; archived: boolean; source: "live" | "saved"; matchStart?: number | null; matchEnd?: number | null };
   type ChatSearchPage = { results: ChatSearchResult[]; hasMore: boolean; nextOffset: number | null; truncated: boolean; previewOnly?: boolean };
   const chatsQuery = useInfiniteQuery({
     queryKey: ["search-chats", ...scope, searchQuery],
@@ -340,6 +344,8 @@ export function CommandPalette({
       meta: session.archived ? "Archived" : "", icon: MessageSquare,
       keywords: [session.title, session.preview],
       preview: searchQuery ? session.preview : undefined,
+      matchStart: session.matchStart ?? null,
+      matchEnd: session.matchEnd ?? null,
       date: searchQuery ? new Date(session.updatedAt).toLocaleDateString(undefined, { month: "short", day: "numeric" }) : undefined,
       run: session.source === "live" ? () => navigate(`/chats/${session.id}`) : async () => { const resumed = await resumeConsoleSession(session.id); navigate(`/chats/${resumed.id}`); },
     }));
@@ -431,7 +437,13 @@ export function CommandPalette({
               return <CommandPrimitive.Group key={group} heading={group === "Recent chats" && deferredQuery.trim() ? "Chats" : group} className="min-w-0 max-w-full [&_[cmdk-group-heading]]:px-3 [&_[cmdk-group-heading]]:pb-2 [&_[cmdk-group-heading]]:pt-3 [&_[cmdk-group-heading]]:text-xs [&_[cmdk-group-heading]]:text-muted-foreground">
                 {entries.map(item => <CommandPrimitive.Item key={item.id} value={item.id} disabled={openingChat} onSelect={() => void selectItem(item)} className="flex min-w-0 max-w-full cursor-pointer items-center gap-3 rounded-[var(--radius-control,8px)] px-3 py-3 text-sm outline-none transition-colors data-[selected=true]:bg-foreground/10 data-[disabled=true]:opacity-50 motion-reduce:transition-none">
                   <item.icon aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
-                  <span className="min-w-0 flex-1"><span className="block truncate">{item.label}</span>{item.preview && <span className="mt-1 block truncate text-xs text-muted-foreground">{item.preview}</span>}</span>
+                  <span className="min-w-0 flex-1"><span className="block truncate">{item.label}</span>{item.preview && (
+                    item.matchStart != null && item.matchEnd != null
+                      ? <span className="mt-1 block truncate text-xs text-muted-foreground">{emphasizeSnippet(item.preview, item.matchStart, item.matchEnd).map((segment, n) => segment.match
+                        ? <mark key={n} className="rounded-[3px] bg-primary/20 px-0.5 text-foreground">{segment.text}</mark>
+                        : <span key={n}>{segment.text}</span>)}</span>
+                      : <span className="mt-1 block truncate text-xs text-muted-foreground">{item.preview}</span>
+                  )}</span>
                   {item.date && <span className="shrink-0 text-xs text-muted-foreground">{item.date}</span>}
                   {item.meta && item.group !== "Pages" && <span className="max-w-[35%] shrink-0 truncate text-xs text-muted-foreground">{item.meta}</span>}
                 </CommandPrimitive.Item>)}

@@ -96,7 +96,7 @@ def auth_diff(
         same_status = a.get("status") == b.get("status")
         same_body = a.get("body_hash") == b.get("body_hash")
         sim = difflib.SequenceMatcher(None, a.get("body", ""), b.get("body", "")).ratio()
-        interesting = same_status and 200 <= int(a.get("status", 0)) < 300 and not same_body is False and sim > 0.97
+        interesting = same_status and 200 <= int(a.get("status", 0)) < 300 and same_body is not False and sim > 0.97
         verdict = (
             "BOTH-200-NEAR-IDENTICAL (session B sees the same object payload)"
             if interesting

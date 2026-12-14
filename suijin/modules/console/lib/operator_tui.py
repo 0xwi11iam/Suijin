@@ -2358,7 +2358,6 @@ class OperatorTUI:
         parts = line.split(maxsplit=1)
         cmd = parts[0].lower()
         args = parts[1].strip() if len(parts) > 1 else ""
-        argv = args.split()
 
         if cmd == "/say":
             if args:

@@ -17,6 +17,7 @@ import os
 import sqlite3
 import threading
 import time
+from pathlib import Path  # the swarm_db_path() annotation (lazy, but typed)
 
 from suijin.server.mesh.bus import BusBroker, BusClient
 
@@ -611,14 +612,6 @@ class SwarmCoordinator:
                 "bus_stats": self.bus.stats,
             }
         return {"agents": 0, "bus_port": self.bus.port, "bus_stats": self.bus.stats}
-
-
-def _ws_root_str() -> str:
-    with contextlib.suppress(Exception):
-        from suijin.server.platform.lib.workspace import WORKSPACE_DIR, base_dir
-
-        return str(WORKSPACE_DIR.parent)
-    return str(Path.home() / ".suijin")
 
 
 class _MeshBridge:

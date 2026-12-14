@@ -10,7 +10,15 @@ from pathlib import Path
 
 
 def rebuild(root: Path | None = None) -> dict:
-    base = Path(root) if root is not None else Path.home() / ".suijin"
+    # THE WORKSPACE OPINION (rule 4 — QA isolation, 2026-12-13): the default
+    # root is runtime_root() — ~/.suijin in production (WORKSPACE_DIR is
+    # config/, the parent is the data root) and the SUIJIN_WORKSPACE override
+    # itself when one is set. The old Path.home()/".suijin" default made an
+    # override instance (the QA console) rebuild the OPERATOR's real index
+    # and read the real swarm.db on every session create/delete.
+    from suijin.server.platform.lib.workspace import runtime_root
+
+    base = Path(root) if root is not None else Path(runtime_root())
     engagements = base / "engagements"
     if not engagements.is_dir():
         return {"engagements": []}

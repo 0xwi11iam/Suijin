@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
   HERO_KINDS,
-  HERO_MAX_FILES,
   HERO_MAX_TEXT,
   HERO_PERMISSIONS,
   isHeroKind,

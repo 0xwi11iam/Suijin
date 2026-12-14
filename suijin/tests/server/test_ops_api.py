@@ -269,6 +269,31 @@ def test_agent_pause_and_resume_publish_to_that_agent_and_mirror_the_status(runt
     assert _status("agent-1490-ab09") == "active"
 
 
+def test_a_failed_roster_mirror_is_reported_not_swallowed(runtime, monkeypatch):
+    """The roster row is what the operator's page reads back: a pause whose
+    mirror write failed used to return a clean ok, so the UI showed the old
+    status forever. The failure now rides the response."""
+    import suijin.server.web.ops_api as ops_module
+
+    real_db = ops_module._db
+    dropped = []
+
+    def broken_db():
+        conn = real_db()
+        if conn is not None and not dropped:
+            conn.execute("DROP TABLE agents")  # every UPDATE agents now raises sqlite3.Error
+            conn.commit()
+            dropped.append(True)
+        return conn
+
+    monkeypatch.setattr(ops_module, "_db", broken_db)
+    result = ops_api.ops_agent_action("agent-1490-ab09", "pause", {})
+    assert result["ok"]  # the bus command still went out
+    assert "mirror_error" in result and "roster status not updated" in result["mirror_error"]
+    fleet = ops_api.ops_swarm_action("pause", {"swarm": "s-1"})
+    assert "mirror_error" in fleet
+
+
 def test_agent_stop_uses_the_kill_topic_and_steering_needs_a_message(runtime):
     ops_api.ops_agent_action("agent-1490-ab09", "stop", {})
     assert runtime["sent"][-1] == ("/agent/agent-1490-ab09/kill", {})

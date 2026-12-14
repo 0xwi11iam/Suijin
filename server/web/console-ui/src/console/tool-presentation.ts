@@ -22,19 +22,34 @@ function parsed(value: unknown): unknown {
   try { const decoded: unknown = JSON.parse(value); return record(decoded) || Array.isArray(decoded) ? decoded : value; } catch { return value; }
 }
 
-/** Keep original diagnostics available without printing image bytes into a text card. */
+/** Keep original diagnostics available without printing image bytes into a text card.
+ *  Never throws: a bigint, a cycle or a 10,000-deep payload prints a marker instead. */
 export function toolPresentationText(value: unknown): string {
   if (typeof value === "string") {
     if (/^data:image\//i.test(value)) return "(image data; see preview)";
     const decoded = parsed(value);
     return decoded === value ? value : toolPresentationText(decoded);
   }
-  const seen = new WeakSet<object>();
-  return JSON.stringify(value, function (key, child) {
-    if (typeof child === "string" && (key === "imageBase64" || key === "data" && this?.type === "image" || /^data:image\//i.test(child))) return "(image data; see preview)";
-    if (child && typeof child === "object") { if (seen.has(child)) return "(circular reference)"; seen.add(child); }
-    return child;
-  }, 2) ?? "";
+  const ancestors = new WeakSet<object>();
+  let budget = 200_000;
+  try {
+    return JSON.stringify(value, function (key, child) {
+      if (typeof child === "string" && (key === "imageBase64" || key === "data" && this?.type === "image" || /^data:image\//i.test(child))) return "(image data; see preview)";
+      if (typeof child === "bigint") return `${child}n`;
+      if (child && typeof child === "object") {
+        if (--budget < 0) return "(output limit)";
+        // Ancestors, not every value ever seen: a shared reference prints again,
+        // only a real cycle is cut (the old set erased repeated values silently).
+        if (ancestors.has(child)) return "(circular reference)";
+        ancestors.add(child);
+      }
+      return child;
+    }, 2) ?? "";
+  } catch (cause) {
+    // The marker fallback is honest, but the reason must not vanish: a developer sees it.
+    if (import.meta.env?.DEV) console.warn("[tool] result could not be serialised; showing its string form:", cause);
+    try { return String(value); } catch { return "(unprintable result)"; }
+  }
 }
 
 /** Present observed command/source/output rather than the engine's transport wrapper. */
@@ -59,14 +74,15 @@ export function presentToolCall(call: ToolCallState): ToolPresentation {
     } else break;
   }
   const meta = Object.assign({}, ...metas.slice().reverse()) as Record<string, unknown>;
-  const name = call.name.replace(/^.*[.:/]/, "").toLowerCase();
+  const callName = typeof call.name === "string" && call.name ? call.name : "tool";
+  const name = callName.replace(/^.*[.:/]/, "").toLowerCase();
   const commandTool = /^(bash|shell|run_command|exec_command|terminal)$/.test(name) || meta.kind === "command";
   const codeTool = /^(js_eval|python_eval|python_exec|js_exec|execute_code)$/.test(name) || /^(exec|execute)$/.test(name) && typeof args.code === "string" || meta.kind === "code";
   const readTool = /^(read_file|read|file_read)$/.test(name);
   const searchTool = /^(search_files|grep|rg|glob|find_files)$/.test(name);
   const command = commandTool ? string(args.command) ?? string(args.cmd) ?? string(meta.command) : undefined;
   const source = codeTool ? string(args.code) ?? string(args.source) ?? string(meta.code) : readTool ? string(args.path) ?? string(args.file_path) : searchTool ? string(args.query) ?? string(args.pattern) : undefined;
-  let title = command ?? (codeTool ? `${string(meta.language) ?? (name.includes("python") ? "Python" : name.includes("js") ? "JavaScript" : "Code")}` : readTool && source ? `Read ${source}` : searchTool && source ? `Search ${source}` : call.name.replaceAll("_", " "));
+  let title = command ?? (codeTool ? `${string(meta.language) ?? (name.includes("python") ? "Python" : name.includes("js") ? "JavaScript" : "Code")}` : readTool && source ? `Read ${source}` : searchTool && source ? `Search ${source}` : callName.replaceAll("_", " "));
   let output: string | undefined;
   let outputKind: ToolPresentation["outputKind"] = commandTool || codeTool ? "terminal" : typeof payload === "string" ? "text" : "json";
   const add = (label: string, value: unknown) => {

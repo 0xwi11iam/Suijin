@@ -16,8 +16,6 @@ import subprocess
 import sys
 import time
 
-import pytest
-
 from suijin.server.swarm import lifecycle, registry
 from suijin.server.web import console_api, ops_api
 

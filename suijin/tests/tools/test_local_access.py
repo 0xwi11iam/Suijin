@@ -6,8 +6,9 @@ through REAL by default; the system floor never opens; contained mode is
 one config key away.
 """
 
-import pytest
 from pathlib import Path
+
+import pytest
 
 from suijin.server.confinement import is_system_path, jail_path
 

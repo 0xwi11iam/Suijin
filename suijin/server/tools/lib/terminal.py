@@ -260,29 +260,9 @@ def execute_terminal(cmd, timeout=30, cwd=None):
             )
         # Approved (or not dangerous) — proceed with execution
 
-        # SHARED-/tmp GUARD (2026-10-08, a three-target credential
-        # confusion): TMPDIR confinement redirects tempfile-style writes,
-        # but HARDCODED /tmp paths escape it — and /tmp is machine-shared
-        # by every concurrent engagement, so a peer's downloaded bundle
-        # reads as this engagement's finding. Warn in the observation the
-        # agent reads next turn; it self-corrects.
-        # 2026-10-20 COHERENCE: the bare-/tmp auto-rewrite above already
-        # redirected `/tmp/foo` away; this warning now fires ONLY on
-        # /tmp usage that SURVIVED rewriting, and NEVER on /var/tmp
-        # (which the old substring check matched — a denied jail probe
-        # was getting a 'shared /tmp' warning, two contradictory stories
-        # about the same path in one output).
-        _tmp_warn = ""
-        import re as _re_w
-
-        if _re_w.search(r"(?<!var)/tmp", cmd):
-            _tmp_warn = (
-                "\n[sandbox] WARNING: that command touches /tmp, which is SHARED by all "
-                "concurrent engagements on this machine — a file there may be another "
-                "engagement's artifact (cross-target key confusion has happened). Write "
-                "scratch files to $TMPDIR (your engagement tmp/ — it exists) and verify any "
-                "/tmp-sourced secret actually appears on YOUR target before claiming it.\n"
-            )
+        # The SHARED-/tmp warning (2026-10-08) retired with the no-stick-ons
+        # ruling (operator 2026-12-03): the bare-/tmp auto-rewrite above is
+        # the whole fix now, and output carries nothing extra.
 
         # Build environment with homebrew paths (macOS) on top of the
         # v2 executor confinement (HOME/TMPDIR always point INTO the

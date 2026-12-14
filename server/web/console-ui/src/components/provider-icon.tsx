@@ -28,7 +28,8 @@ const BRAND_ALIASES: Record<string, string> = { "chatgpt-plan": "openai", "chatg
 
 /** Decorative brand mark; the adjacent provider label supplies its accessible name. */
 export function ProviderIcon({ providerId, className }: { providerId: string; className?: string }) {
-  const id = providerId.toLowerCase();
+  // The boundary: an unknown or absent provider id is the generic glyph, never a throw.
+  const id = typeof providerId === "string" ? providerId.toLowerCase() : "";
   // Preserve official artwork and supplied light/dark colors without recoloring.
   // https://openrouter.ai/brand/ · https://chat.z.ai/ (site icon)
   if (id === "openrouter") return <span aria-hidden="true" data-provider-icon="openrouter" className={cn("inline-flex size-4 shrink-0 items-center justify-center", className)}><img src={openRouterInk} alt="" className="size-full object-contain dark:hidden" /><img src={openRouterCloud} alt="" className="hidden size-full object-contain dark:block" /></span>;
@@ -42,7 +43,7 @@ export function ProviderIcon({ providerId, className }: { providerId: string; cl
 
 /** Model maker can differ from its connection provider (for example Claude on OpenRouter). */
 export function modelIconProvider(modelId: string, providerId: string): string {
-  const id = modelId.toLowerCase();
+  const id = typeof modelId === "string" ? modelId.toLowerCase() : "";
   if (/(^|\/)claude(?:[-./]|$)/.test(id) || id.startsWith("anthropic/")) return "claude";
   if (/(^|\/)gemini(?:[-./]|$)/.test(id) || id.startsWith("google/")) return "gemini";
   if (/(^|\/)(gpt[-./]|o[134](?:[-./]|$))/.test(id) || id.startsWith("openai/")) return "openai";

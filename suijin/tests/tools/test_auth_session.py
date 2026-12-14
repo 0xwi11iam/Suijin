@@ -6,7 +6,6 @@ domain heuristic, session file round-trip, heartbeat verdicts
 excluded by design — it needs a human and a display.
 """
 
-import json
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, HTTPServer

@@ -8,7 +8,8 @@ const rootDir = fileURLToPath(new URL(".", import.meta.url));
 export default defineConfig({
   resolve: { alias: { "@": resolve(rootDir, "src") } },
   test: {
-    include: ["test/**/*.test.ts"],
+    // .tsx too: component render tests (crash-proofing) live beside the pure-function ones.
+    include: ["test/**/*.test.ts", "test/**/*.test.tsx"],
     testTimeout: 20_000,
   },
 });

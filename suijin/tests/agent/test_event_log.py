@@ -42,6 +42,18 @@ class TestAppend:
         el.close()
         assert el.append("iteration", n=1) == 0  # never raises
 
+    def test_a_write_failure_is_reported_on_stderr(self, tmp_path, capsys):
+        """The journal is the engagement archive; a lost record must leave a trace."""
+        el = EventLog(tmp_path / "e.jsonl")
+
+        def broken(*_a, **_k):
+            raise OSError("disk full")
+
+        el._fh.write = broken
+        assert el.append("iteration", n=1) == 0  # never raises
+        assert "not journaled" in capsys.readouterr().err
+        el.close()
+
     def test_torn_tail_dropped(self, tmp_path):
         p = tmp_path / "e.jsonl"
         p.write_text(json.dumps({"v": 1, "seq": 1, "kind": "session.start"}) + "\n" + '{"v":1,"seq":2,"kind":"itera')

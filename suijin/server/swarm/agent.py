@@ -283,11 +283,7 @@ class SwarmAgent:
         payload = payload or {}
         swarm = str(payload.get("swarm") or "")
         agent = str(payload.get("agent") or "")
-        if swarm and swarm != self._swarm:
-            return False
-        if agent and agent != self._identity:
-            return False
-        return True
+        return not (swarm and swarm != self._swarm) and not (agent and agent != self._identity)
 
     def _pause(self, why: str) -> None:
         """A pause is cooperative: it holds at the next turn boundary. Say that, so "paused" on
@@ -548,6 +544,7 @@ class SwarmAgent:
         with contextlib.suppress(Exception):
             import json as _json
             import os as _os
+
             from suijin.server.swarm import registry as _registry
 
             swarm_id = _os.environ.get("SUIJIN_SWARM_ID") or ""

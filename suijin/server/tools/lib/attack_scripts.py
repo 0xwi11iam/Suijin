@@ -27,12 +27,28 @@ def _store_path() -> Path:
     return Path(engagement_dir()) / "state" / "ssrf_hits.jsonl"
 
 
-def _append_hit(record: dict) -> None:
-    with contextlib.suppress(Exception):
+_LAST_STORE_ERROR = ""  # the last failed hit write, read back by action=hits
+
+
+def _store_failure_note() -> str:
+    return f"\nWARNING: the last hit could not be stored ({_LAST_STORE_ERROR}) — evidence is incomplete." if _LAST_STORE_ERROR else ""
+
+
+def _append_hit(record: dict) -> str:
+    """Persist one OOB hit. Returns "" on success or a short reason it was not
+    stored: the hit log IS the evidence a callback proves SSRF/blind-XSS with,
+    so a failed write must reach the hits reader instead of vanishing."""
+    global _LAST_STORE_ERROR
+    try:
         p = _store_path()
         p.parent.mkdir(parents=True, exist_ok=True)
         with p.open("a", encoding="utf-8") as fh:
             fh.write(json.dumps(record, default=str) + "\n")
+        _LAST_STORE_ERROR = ""
+        return ""
+    except Exception as e:  # noqa: BLE001 — a callback server never dies for a log write
+        _LAST_STORE_ERROR = f"{type(e).__name__}: {e}"
+        return _LAST_STORE_ERROR
 
 
 def _lan_ip() -> str:
@@ -115,20 +131,30 @@ def ssrf_listener(action: str = "start", port: int = 0) -> str:
         if act == "hits":
             p = _store_path()
             if not p.exists():
-                return "no hits recorded yet."
+                return "no hits recorded yet." + _store_failure_note()
             lines = [ln for ln in p.read_text(encoding="utf-8", errors="replace").splitlines() if ln.strip()]
             if not lines:
-                return "no hits recorded yet."
+                return "no hits recorded yet." + _store_failure_note()
             hits = []
+            unreadable = 0
             for ln in lines[-50:]:
-                with contextlib.suppress(ValueError):
+                try:
                     h = json.loads(ln)
-                    hits.append(
-                        f"- [{h.get('ts')}] {h.get('method')} {h.get('path')} from {h.get('client')}"
-                        f"{' ua=' + h['ua'] if h.get('ua') else ''}"
-                    )
+                except ValueError:
+                    unreadable += 1
+                    continue
+                hits.append(
+                    f"- [{h.get('ts')}] {h.get('method')} {h.get('path')} from {h.get('client')}"
+                    f"{' ua=' + h['ua'] if h.get('ua') else ''}"
+                )
             n = len(lines)
-            return f"SSRF/OOB EVIDENCE — {n} hit(s) total (showing last {len(hits)}):\n" + "\n".join(hits)
+            tail = f"\n({unreadable} unreadable line(s) skipped)" if unreadable else ""
+            return (
+                f"SSRF/OOB EVIDENCE — {n} hit(s) total (showing last {len(hits)}):\n"
+                + "\n".join(hits)
+                + tail
+                + _store_failure_note()
+            )
         if act == "stop":
             if not _LISTENERS:
                 return "no listener running."

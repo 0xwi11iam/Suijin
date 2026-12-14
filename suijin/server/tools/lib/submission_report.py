@@ -7,10 +7,8 @@ selector sheets plus one shared write-up.
 """
 from __future__ import annotations
 
-from types import MappingProxyType
-
 import re
-from datetime import datetime
+from types import MappingProxyType
 
 # ── generic taxonomy (no engagement data) ──────────────────────────────
 _CWE = MappingProxyType({

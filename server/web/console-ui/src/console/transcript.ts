@@ -2,6 +2,7 @@ import type {
   ConsoleSessionSnapshot,
   ConsoleMessageAuthor,
   ConsoleMessageInput,
+  ConsolePublicMessage,
   ConsoleTurnOutcome,
   DesktopConsoleDecision,
   DesktopConsoleEvent,
@@ -50,6 +51,12 @@ export interface ReducedTurn {
   outputCap?: unknown;
   isComplete: boolean;
   isWorking: boolean;
+}
+
+/** The boundary for every string a reducer reads off an event: a malformed record
+ *  (null, a number, a missing field) becomes empty text, never a crash downstream. */
+function text(value: unknown): string {
+  return typeof value === "string" ? value : value === undefined || value === null ? "" : String(value);
 }
 
 function createTurn(id: string, text: string, sequence: number): ReducedTurn {
@@ -216,15 +223,18 @@ export function reduceTurns(
   };
 
   for (const event of events) {
+    // Unknown/malformed records are the journal's problem, not the transcript's.
+    if (!event || typeof event !== "object") continue;
     switch (event.type) {
       case "session": {
         eventStatus = event.session.status;
         break;
       }
       case "snapshot": {
+        if (!event.snapshot || typeof event.snapshot !== "object") break;
         turns = reduceConversation(event.snapshot);
         current = turns[turns.length - 1];
-        eventStatus = event.snapshot.session.status;
+        eventStatus = event.snapshot.session?.status;
         break;
       }
       case "clear": {
@@ -234,9 +244,11 @@ export function reduceTurns(
       }
       case "user": {
         if (current && !current.isComplete) completeTurn(current);
-        current = createTurn(`turn-${event.sequence}`, event.text, event.sequence);
+        // The boundary: a malformed event carries no text (the reducer then crashed on
+        // Markdown of undefined) and attachments may be absent entirely.
+        current = createTurn(`turn-${event.sequence}`, text(event.text), event.sequence);
         current.startedAt = event.occurredAt;
-        current.user.attachments = event.attachments;
+        if (Array.isArray(event.attachments)) current.user.attachments = event.attachments;
         if (event.author) current.user.author = event.author;
         turns.push(current);
         break;
@@ -331,7 +343,7 @@ export function reduceTurns(
         break;
       }
       case "notice": {
-        ensureTurn(event.sequence).notices.push(event.text);
+        ensureTurn(event.sequence).notices.push(text(event.text));
         break;
       }
       case "decision": {
@@ -365,7 +377,7 @@ export function reduceTurns(
       case "error": {
         // The LATEST error. An engagement's turn is long, and an agent can fail more than once in
         // it (a retry, then a give-up): the first error sticking would hide what happened last.
-        ensureTurn(event.sequence).error = event.message;
+        ensureTurn(event.sequence).error = text(event.message);
         break;
       }
       // Worker, queue, state, harness and compaction events have separate views.
@@ -465,28 +477,37 @@ export function reduceConversation(snapshot: ConsoleSessionSnapshot): ReducedTur
     }
     return current;
   };
+  // THE BOUNDARY (operator rule 2026-12-14: no payload may crash the UI): a snapshot is
+  // server data and can arrive partial or malformed. Each missing list reads as empty and
+  // each malformed message/block is skipped with a notice in the turn, never a throw.
+  const messages: ConsolePublicMessage[] = Array.isArray(snapshot.messages) ? snapshot.messages : [];
+  const events: DesktopConsoleEvent[] = Array.isArray(snapshot.events) ? snapshot.events : [];
+  const pendingDecisions: DesktopConsoleDecision[] = Array.isArray(snapshot.pendingDecisions) ? snapshot.pendingDecisions : [];
+  let malformed = 0;
 
-  for (let index = 0; index < snapshot.messages.length; index++) {
-    const message = snapshot.messages[index];
+  for (let index = 0; index < messages.length; index++) {
+    const message = messages[index];
+    const content: ConsolePublicMessage["content"] = message && Array.isArray(message.content) ? message.content.filter(block => block && typeof block === "object") : [];
+    if (!message || !Array.isArray(message.content)) malformed += 1;
     let text = "";
     let hasText = false;
-    for (const block of message.content) {
-      if (block.type === "text") {
+    for (const block of content) {
+      if (block.type === "text" && typeof block.text === "string") {
         hasText = true;
         text += block.text;
       }
     }
     // Tool results are carried in user-role messages, but are not user input.
-    if (message.role === "user" && (hasText || message.content.some(block => block.type === "image"))) {
+    if (message?.role === "user" && (hasText || content.some(block => block.type === "image"))) {
       if (current) completeTurn(current);
       current = createTurn(`message-${index}`, text, index);
       if (message.author) current.user.author = message.author;
-      current.user.attachments = message.content.flatMap(block => block.type === "image" ? [{ kind: "image" as const, value: `data:${block.mediaType};base64,${block.data}`, name: block.name }] : []);
+      current.user.attachments = content.flatMap(block => block.type === "image" ? [{ kind: "image" as const, value: `data:${String(block.mediaType ?? "image/png")};base64,${String(block.data ?? "")}`, name: typeof block.name === "string" ? block.name : undefined }] : []);
       turns.push(current);
-    } else if (message.role === "assistant" && hasText) {
+    } else if (message?.role === "assistant" && hasText) {
       ensureTurn(index).assistantText += text;
     }
-    for (const block of message.content) {
+    for (const block of content) {
       if (message.role === "assistant" && block.type === "text") {
         appendTextSegment(ensureTurn(index), "assistant", block.text, false, (block as { occurredAt?: string }).occurredAt);
       } else if (message.role === "assistant" && block.type === "reasoning") {
@@ -537,7 +558,8 @@ export function reduceConversation(snapshot: ConsoleSessionSnapshot): ReducedTur
     }
   }
 
-  const journal = reduceTurns(snapshot.events, snapshot.session.status);
+  if (malformed) ensureTurn(messages.length).notices.push(`${malformed} malformed ${malformed === 1 ? "message was" : "messages were"} skipped.`);
+  const journal = reduceTurns(events, snapshot.session?.status);
   if (turns.length === 0) {
     turns.push(...journal);
   } else {
@@ -655,7 +677,8 @@ export function reduceConversation(snapshot: ConsoleSessionSnapshot): ReducedTur
     }
     applyOutcome(current, snapshot.lastOutcome);
   }
-  for (const pending of snapshot.pendingDecisions) {
+  for (const pending of pendingDecisions) {
+    if (!pending || typeof pending !== "object") continue;
     let decision: DecisionState | undefined;
     for (let index = turns.length - 1; index >= 0 && !decision; index--)
       decision = turns[index].decisions.find((candidate) => candidate.id === pending.id);
@@ -668,6 +691,6 @@ export function reduceConversation(snapshot: ConsoleSessionSnapshot): ReducedTur
       current.decisions.push({ ...pending, resolved: false });
     }
   }
-  reconcileStatus(turns, snapshot.session.status);
+  reconcileStatus(turns, snapshot.session?.status);
   return turns;
 }

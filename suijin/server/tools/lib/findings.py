@@ -20,7 +20,6 @@ from __future__ import annotations
 
 import contextlib
 import os
-import re
 import time
 
 VULN_TYPES = (
@@ -61,7 +60,7 @@ def report_vuln_finding(
 
     _t = str(target or "")
     _is_local = _re.match(r"^(127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|localhost\[?)", _t, _re.I) or "localhost" in _t.lower()
-    if _is_local and not (_os.environ.get("SUIJIN_ALLOW_LOCAL_TARGET") or "").lower() in ("1", "true", "yes"):
+    if _is_local and (_os.environ.get("SUIJIN_ALLOW_LOCAL_TARGET") or "").lower() not in ("1", "true", "yes"):
         return (
             "REFUSED: this looks like a LOCAL/PRIVATE target (" + _t[:40] + "). "
             "Local targets are test fixtures, not reportable findings — a "
@@ -82,28 +81,33 @@ def report_vuln_finding(
     agent = os.environ.get("SUIJIN_IDENTITY", "")
     now = time.time()
     wrote = False
+    board_error = ""
 
-    with contextlib.suppress(Exception):
+    try:
         import sqlite3
 
         from suijin.server.swarm.coordinator import swarm_db_path
 
         db = sqlite3.connect(str(swarm_db_path()), timeout=10)
-        db.execute(
-            "INSERT INTO findings (id, title, status, severity, agent_id, engagement, created_at) "
-            "VALUES (?, ?, 'reported', ?, ?, ?, ?)",
-            (fid, f"[{vuln_type}] {title}"[:1000], severity, agent, target, now),
-        )
-        db.execute(
-            "INSERT INTO facts (id, summary, evidence, agent_id, engagement, created_at) "
-            "VALUES (?, ?, ?, ?, ?, ?)",
-            (f"fact-{os.urandom(3).hex()}",
-             f"REPORTED {severity} {vuln_type}: {title} ({url or 'no url'})"[:300],
-             evidence[:200], agent, target, now),
-        )
-        db.commit()
-        db.close()
+        try:
+            db.execute(
+                "INSERT INTO findings (id, title, status, severity, agent_id, engagement, created_at) "
+                "VALUES (?, ?, 'reported', ?, ?, ?, ?)",
+                (fid, f"[{vuln_type}] {title}"[:1000], severity, agent, target, now),
+            )
+            db.execute(
+                "INSERT INTO facts (id, summary, evidence, agent_id, engagement, created_at) "
+                "VALUES (?, ?, ?, ?, ?, ?)",
+                (f"fact-{os.urandom(3).hex()}",
+                 f"REPORTED {severity} {vuln_type}: {title} ({url or 'no url'})"[:300],
+                 evidence[:200], agent, target, now),
+            )
+            db.commit()
+        finally:
+            db.close()
         wrote = True
+    except Exception as e:  # noqa: BLE001 — no board is normal on single-agent runs; a real failure is reported below
+        board_error = f"{type(e).__name__}: {str(e)[:160]}"
 
     # THE BUS: findings flow to every node (host, boxed, remote) — the
     # centralized-data directive. Live peers + any subscribed client hear it.
@@ -120,17 +124,26 @@ def report_vuln_finding(
                             "title": title[:200], "url": url, "agent": agent})
                 bc.close()
 
+    fallback_note = ""
     if not wrote:
-        # no swarm db (single-agent runs) — the fact store still wants it
-        with contextlib.suppress(Exception):
-            from suijin.server.agent.lib.rows import add_fact
+        # no swarm db (single-agent runs) — the fact store still wants it.
+        # This used to import `add_fact`, which does not exist: the ImportError
+        # died in a suppress and every finding on a single-agent run was lost.
+        try:
+            from suijin.server.agent.lib.rows import record_fact
 
-            add_fact({"summary": f"REPORTED {severity} {vuln_type}: {title}", "evidence": evidence[:200]})
+            record_fact(f"REPORTED {severity} {vuln_type}: {title}", evidence[:200])
+        except Exception as e:  # noqa: BLE001
+            fallback_note = (
+                f"WARNING: the finding reached no store ({board_error or 'no swarm board'}; "
+                f"fact store: {type(e).__name__}: {e}) — copy the details above into a note."
+            )
 
     note = (
         f"FINDING RECORDED [{fid}] {severity}/{vuln_type} on {target}: {title}\n"
         f"evidence: {evidence[:200] or '(none provided — add it before submitting)'}\n"
-        "status is REPORTED, not verified. Verification = a CONTROL TEST "
+        + (f"{fallback_note}\n" if fallback_note else "")
+        + "status is REPORTED, not verified. Verification = a CONTROL TEST "
         "(prove the negative case — e.g. swap the object id back, check the "
         "filter rejects your payload). The catalog's CONFIRMED once stamped "
         "a false positive 'unsanitized' because reproduction ≠ verification."

@@ -560,8 +560,10 @@ def _persist_state() -> None:
         p = _state_path()
         p.parent.mkdir(parents=True, exist_ok=True)
         p.write_text(_json.dumps(_snapshot(), indent=2), encoding="utf-8")
-    except Exception:  # noqa: BLE001 — mirroring must never break a team
-        pass
+    except Exception as e:  # noqa: BLE001 — mirroring must never break a team
+        # A team still runs; the registry the operator reads is just stale.
+        # Silence here meant the mirror could be dead for weeks unnoticed.
+        logger.warning("fireteam registry mirror not written: %s: %s", type(e).__name__, e)
 
 
 _TEAM_ARCHIVE: list[dict] = []  # drained teams kept for the registry mirror
