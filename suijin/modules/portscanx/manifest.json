@@ -11,5 +11,11 @@
       }
     }
   },
-  "dependencies": []
+  "dependencies": [],
+  "availability": {
+    "tcp_scan": {
+      "check": "true",
+      "why": "pure python, no external binary"
+    }
+  }
 }

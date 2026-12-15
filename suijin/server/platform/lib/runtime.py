@@ -83,7 +83,7 @@ def init_runtime(force: bool = False) -> None:
         # into the canonical root workspace and symlink the inner path.
         ensure_workspace_layout()
         # v7.2 clean layout: config/{profiles,skills,packs} +
-        # base/{engagements,logs,caches} — ensure_global_layout owns the
+        # base/{engagements,logs,cache} — ensure_global_layout owns the
         # whole skeleton (and folds any legacy workspace in, once).
         import suijin.modules.platform.lib.workspace as _ws
 

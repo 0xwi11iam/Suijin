@@ -10,5 +10,11 @@
       }
     }
   },
-  "dependencies": []
+  "dependencies": [],
+  "availability": {
+    "method_scan": {
+      "check": "true",
+      "why": "pure python, no external binary"
+    }
+  }
 }

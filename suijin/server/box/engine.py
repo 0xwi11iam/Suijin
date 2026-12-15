@@ -143,6 +143,52 @@ def _engine_binary(engine: str) -> str:
     return engine if shutil.which(engine) else ""
 
 
+#: the docker daemon a plain `docker` call talks to, answered once per process
+_DAEMON_CACHE: dict = {}
+
+
+def docker_host_pin() -> str:
+    """The daemon URL to pin docker calls to, or '' to follow the machine.
+
+    WHY (2026-12-15, verified on OrbStack): a bare ``docker build`` picks its
+    builder from ``$HOME/.docker``. With a sandboxed or moved HOME the context
+    files vanish, the CLI falls back to ``unix:///var/run/docker.sock`` (a stale
+    Docker Desktop socket on OrbStack machines) and the build dies in
+    ``start VM: timed out waiting for VM to start`` after minutes of waiting.
+    Pinning the daemon URL the current context actually points at makes every
+    build/run deterministic no matter what HOME says.
+
+    Order: SUIJIN_DOCKER_HOST env > container.docker_host config > the current
+    context's endpoint. '' when no docker CLI exists."""
+    import os as _os
+
+    v = str(_os.environ.get("SUIJIN_DOCKER_HOST") or "").strip()
+    if v:
+        return v
+    with contextlib.suppress(Exception):
+        from suijin.modules.platform.lib.config_loader import load_config
+
+        v = str((load_config() or {}).get("container", {}).get("docker_host") or "").strip()
+        if v:
+            return v
+    if not shutil.which("docker"):
+        return ""
+    if "host" not in _DAEMON_CACHE:
+        rc, out = _run(["docker", "context", "inspect", "--format", "{{.Endpoints.docker.Host}}"], timeout=15)
+        _DAEMON_CACHE["host"] = out.strip() if rc == 0 and out.strip() else ""
+    return _DAEMON_CACHE["host"]
+
+
+def docker_cli(*args) -> list:
+    """A docker argv pinned to the live daemon (:func:`docker_host_pin`),
+    with the docker-context pin winning when one is configured."""
+    ctx = docker_context_pin()
+    if ctx:
+        return ["docker", "--context", ctx, *args]
+    host = docker_host_pin()
+    return ["docker", *(["--host", host] if host else []), *args]
+
+
 def _run(cmd: list, timeout: int = 600) -> tuple[int, str]:
     """Run a host-side runtime command; never raises. stdin is DEVNULL:
     an inherited stdin (a supervisor's open pipe — pytest, launchers,
@@ -180,8 +226,7 @@ def docker_context_pin() -> str:
 
 def docker_argv(*args) -> list:
     """A docker command argv with the pinned context (if any) applied."""
-    ctx = docker_context_pin()
-    return ["docker", *(["--context", ctx] if ctx else []), *args]
+    return docker_cli(*args)
 
 
 def docker_daemon() -> str:

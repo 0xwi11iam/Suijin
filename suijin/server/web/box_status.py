@@ -47,18 +47,22 @@ def _engine_socket() -> str:
 
 
 def classify(name: str) -> dict:
-    """What a sandbox container's name says about it: pooled or an agent's, and whose."""
+    """What a sandbox container's name says about it: pooled or an agent's, and whose.
+
+    ``swarm`` is the field the board and the swarm page filter on; ``engagement``
+    is the same value under its older name (the swarm IS the engagement for a
+    boxed agent). Both come from ONE parse so they can never disagree."""
     if name.startswith(POOL_PREFIX):
-        return {"pooled": True, "engagement": "", "identity": ""}
+        return {"pooled": True, "engagement": "", "identity": "", "swarm": ""}
     rest = name[len(SBX_PREFIX) + 1 :] if name.startswith(SBX_PREFIX + "-") else name
     # Both halves contain hyphens (an engagement slug; an identity such as agent-1490-ab09), so the
     # name is split at the identity's own marker, never at its last hyphen.
     for marker in ("-agent-", "-m1-leader-", "-m2-sup-", "-m3-worker-"):
         at = rest.rfind(marker)
         if at > 0:
-            return {"pooled": False, "engagement": rest[:at], "identity": rest[at + 1 :]}
+            return {"pooled": False, "engagement": rest[:at], "identity": rest[at + 1 :], "swarm": rest[:at]}
     engagement, _, identity = rest.rpartition("-")
-    return {"pooled": False, "engagement": engagement, "identity": identity}
+    return {"pooled": False, "engagement": engagement, "identity": identity, "swarm": engagement}
 
 
 def _collect() -> dict:

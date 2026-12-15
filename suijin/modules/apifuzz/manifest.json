@@ -18,5 +18,15 @@
       }
     }
   },
-  "dependencies": []
+  "dependencies": [],
+  "availability": {
+    "mass_assign_probe": {
+      "check": "true",
+      "why": "pure python, no external binary"
+    },
+    "verb_tamper": {
+      "check": "true",
+      "why": "pure python, no external binary"
+    }
+  }
 }

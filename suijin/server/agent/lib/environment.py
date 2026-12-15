@@ -43,21 +43,38 @@ def box_environment_contract() -> str:
         "  trusting a host path; missing mounts are normal, not errors.\n"
         "- The package manager is the box's (apt on kali) — `pip install` and\n"
         "  `apt-get install` work directly; no sudo dance needed for root.\n"
-        "- If a tool needs the HOST (browser login, keychain), it routes through\n"
-        "  request_auth — the browser opens on the host and the session flows to you.\n" + _GENERAL_TAIL
+        "- If you need a login, ask the operator in plain words: they sign in on\n"
+        "  the host and the captured cookies flow to you in the shared jar.\n" + _GENERAL_TAIL
     )
 
 
 def host_environment_contract() -> str:
-    """The contract rendered on the host (local_access era, 2026-10-30)."""
+    """The contract rendered on the host (local_access era, 2026-10-30).
+
+    HOME and the jail line are the CONFINEMENT module's live answer
+    (operator 2026-12-15: the prompt never claims a jail that is not
+    running, and HOME is never advertised as somewhere it is not)."""
+    from suijin.server.confinement import confinement_status
+
+    status = confinement_status()
+    jail = (
+        "- The OS jail is RUNNING for your commands: writes outside your folder\n"
+        "  and /tmp scratch are denied at the process level.\n"
+        if status["jailed"]
+        else "- The OS jail is NOT running right now ({reason}) - your writes are\n"
+        "  limited by policy, not by the OS. Your folder and /tmp scratch are\n"
+        "  still where they always are.\n".format(reason=status["reason"])
+    )
     return (
         "### ENVIRONMENT — the host (operator's machine, local access ON)\n"
         "You run as the operator's own process on their machine.\n"
         "- LOCAL ACCESS: absolute paths are REAL — reads and writes land where you\n"
         "  point them. The system floor (/System /Library /etc /usr /bin /var/db)\n"
         "  is the only hard denial.\n"
-        "- `$HOME` is the real home under local_access; a bare `/tmp/foo` is\n"
-        "  auto-rewritten to your engagement tmp; `/var/tmp` is denied BY DESIGN.\n"
+        f"- `$HOME` is `{status['env_home']}` and `$TMPDIR` is `{status['env_tmpdir']}`\n"
+        "  - your own folder; commands run with their cwd inside it. A bare\n"
+        "  `/tmp/foo` is auto-rewritten to your engagement tmp; `/var/tmp` is\n"
+        "  denied BY DESIGN.\n" + jail +
         "- READS and the NETWORK are unrestricted — you probe targets for a living.\n"
         "- The real `/tmp` is machine-shared with other engagements: never treat\n"
         "  files there as yours; verify any /tmp-sourced secret appears on YOUR\n"

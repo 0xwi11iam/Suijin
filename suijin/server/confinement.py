@@ -1,26 +1,44 @@
-"""Write confinement — nothing the agent writes lands outside its
-engagement folder.
+"""Confinement — every command an agent runs lives inside its own folder.
+
+The agent's folder is its engagement folder under ``~/.suijin`` (today
+``engagements/<stamp>_<slug>/``; the home userland is ``home/`` inside
+it). Confinement has three layers, each one enforced where it can be
+honest:
+
+v0 (environment): every process the agent spawns gets ``HOME`` and
+``TMPDIR`` pointed INTO its own folder (``home/`` and ``home/tmp/``) and
+runs with its cwd inside it. Always applied, jail or no jail.
 
 v1 (tool-layer): every agent-supplied FILESYSTEM WRITE destination is
-jailed — absolute paths outside the engagement mirror into ``home/``,
-relative paths resolve against ``home/``. Host shell READS stay free.
+mapped by :func:`jail_path` — absolute paths outside the folder mirror
+into ``home/``, relative paths resolve against ``home/``.
 
 v2 (executor-stage): shell-level redirection (``curl -o /etc/x``) is
-closed at the PROCESS layer, not by parsing strings. Every shell the
-agent drives runs with ``HOME``/``TMPDIR`` pointed INTO the engagement
-home, and (when the OS sandbox is present and ``executor_sandbox`` is
-on — the default) the command is executed under ``sandbox-exec`` with a
-profile that DENIES file writes everywhere except the workspace +
-``/tmp`` scratch. Children inherit the sandbox, so the ``/bin/sh -c``
-wrapper of a redirect-laden one-liner is confined too.
+closed at the PROCESS layer, not by parsing strings. When the OS sandbox
+is present and ``executor_sandbox`` is on (the default), the command is
+executed under ``sandbox-exec`` with a profile that DENIES file writes
+everywhere except the agent's own folder + ``/tmp`` scratch. Children
+inherit the sandbox, so the ``/bin/sh -c`` wrapper of a redirect-laden
+one-liner is confined too.
+
+HONESTY IS THE CONTRACT: the layers report what they actually did.
+:func:`wrap_exec` returns ``jailed``; :func:`confinement_status` says
+whether the jail ran and why not. A ``jailed=False`` is always visible
+in the tool's own output (the terminal result's first line, the shell
+session banner), never a silent pretend.
+
+LOCAL ACCESS (operator ruling 2026-10-30): ``local_access`` (default
+ON) is about the TOOL layer's write targets and reads on the real
+filesystem; it is NOT an exemption from the process jail. The jail and
+the HOME/TMPDIR scoping apply in both modes.
 
 Honest scope:
 - READs are unrestricted; NETWORK is unrestricted (the agent probes
-  targets for a living); only file WRITEs are denied outside the
-  workspace + /tmp scratch.
-- macOS ``sandbox-exec`` is deprecated-but-functional; on systems where
-  it is missing the env-level confinement (HOME/TMPDIR) still applies —
-  the tool output is the source of truth, never rely on it silently.
+  targets for a living); only file WRITEs are denied outside the folder
+  + /tmp scratch.
+- macOS ``sandbox-exec`` is deprecated-but-functional; where it is
+  missing, the env-level confinement still applies and the output says
+  the jail is not running.
 - write_file jail (v1) and this executor jail (v2) are separate layers;
   a tool-path that never reaches the OS shell is covered by v1 only.
 """
@@ -83,9 +101,14 @@ def is_system_path(p) -> bool:
 
 def local_access_enabled() -> bool:
     """Operator ruling (2026-10-30, default ON): the agent works on the
-    REAL local filesystem — reads land at real paths, writes at real
-    paths, HOME is the real home. Set local_access=false in config for
-    the old contained-mirror behavior (hermetic/CI/paranoid hosts)."""
+    REAL local filesystem at the TOOL layer — absolute write targets pass
+    through to real paths and reads are free. Set local_access=false in
+    config for the old contained-mirror behavior (hermetic/CI/paranoid
+    hosts).
+
+    This never disables the PROCESS confinement: HOME/TMPDIR stay inside
+    the agent's folder and the OS jail still runs when available
+    (see :func:`confinement_status`)."""
     try:
         from suijin.modules.platform.lib.config_loader import load_config
 
@@ -154,12 +177,6 @@ def _engagement_root():
     return engagement_dir()
 
 
-def _home():
-    from suijin.modules.platform.lib.workspace import home_dir
-
-    return home_dir()
-
-
 def is_confined(path, root: Path | None = None) -> bool:
     """True when the path sits inside the engagement folder."""
     root = Path(root) if root else _engagement_root()
@@ -179,7 +196,11 @@ def sandbox_exec_available() -> bool:
 
 
 def _real(path) -> str:
-    return str(Path(path).expanduser().resolve())
+    # strict=False: HOME/TMPDIR may not exist yet when the profile is
+    # rendered (the tmp dir is created moments later) and resolve() on a
+    # missing tail still canonicalizes the existing prefix (/tmp ->
+    # /private/tmp) without raising
+    return str(Path(path).expanduser().resolve(strict=False))
 
 
 def _strict() -> bool:
@@ -193,14 +214,17 @@ def _strict() -> bool:
         return True
 
 
+def agent_folder(root: Path | None = None) -> Path:
+    """The agent's own folder: its engagement folder, or ``root`` when a
+    caller pins one (tests, the box path)."""
+    return Path(root) if root is not None else Path(_engagement_root())
+
+
 def executor_env(root: Path | None = None) -> dict:
     """Confined process environment: HOME + TMPDIR point INTO the
-    engagement home so shells, ssh, compilers and caches never touch the
-    real user dirs. Always applied (sandbox or not).
-
-    LOCAL ACCESS (2026-10-30, operator ruling): with local_access=true
-    (default) the REAL HOME/TMPDIR ride through — local tasks must see
-    the actual userland, box or not.
+    agent's own folder (``home/`` and ``home/tmp/``) so shells, ssh,
+    compilers and caches never touch the real user dirs. Always applied,
+    in both access modes, jail or no jail.
 
     PLAYWRIGHT_BROWSERS_PATH is the exception that proves the confinement:
     browsers are a ~550MB MACHINE-level asset. Left on the default (HOME-
@@ -209,18 +233,13 @@ def executor_env(root: Path | None = None) -> dict:
     churn so heavy the operator couldn't type, and the tree stays behind
     as garbage. One shared cache inside the workspace serves every
     engagement; the sandbox profile already allows writes there."""
-    from suijin.modules.platform.lib.workspace import home_dir
-
     env = os.environ.copy()
-    if local_access_enabled():
-        pass  # REAL HOME/TMPDIR — local tasks are real work (the ruling)
-    else:
-        home = Path(home_dir()) if root is None else Path(root) / "home"
-        tmp = home / "tmp"
-        with contextlib.suppress(OSError):
-            tmp.mkdir(parents=True, exist_ok=True)
-        env["HOME"] = str(home)
-        env["TMPDIR"] = str(tmp)
+    home = agent_folder(root) / "home"
+    tmp = home / "tmp"
+    with contextlib.suppress(OSError):
+        tmp.mkdir(parents=True, exist_ok=True)
+    env["HOME"] = str(home)
+    env["TMPDIR"] = str(tmp)
     with contextlib.suppress(Exception):
         from suijin.modules.platform.lib.workspace import caches_dir
 
@@ -232,15 +251,22 @@ def executor_env(root: Path | None = None) -> dict:
 
 def _sandbox_profile(root: Path | None = None, workspace=None) -> str:
     """Darwin sandbox-exec profile (one line): allow default, deny every
-    file write, then re-allow the workspace, the engagement and /tmp
-    scratch (canonical /private/tmp — /tmp itself resolves through the
-    symlink so a literal subpath misses) plus the device nodes."""
+    file write, then re-allow the agent's own folder, the workspace and
+    /tmp scratch (canonical /private/tmp — /tmp itself resolves through
+    the symlink so a literal subpath misses) plus the device nodes.
+
+    Paths are passed RESOLVED: on macOS /tmp is a symlink to
+    /private/tmp, and a subpath rule written against the symlinked
+    spelling matches nothing (the jail then denies the agent's own
+    HOME writes too)."""
     from suijin.modules.platform.lib.workspace import WORKSPACE_DIR
 
     root = Path(root) if root else _engagement_root()
     ws = Path(workspace) if workspace else WORKSPACE_DIR
     parts = ["(version 1)", "(allow default)", "(deny file-write*)"]
-    for sub in (_real(root), _real(ws), "/private/tmp"):
+    # the agent's folder comes FIRST and always: its HOME/TMPDIR must be
+    # writable even when the workspace lives somewhere else entirely
+    for sub in (_real(root), _real(Path(root) / "home"), _real(ws), "/private/tmp"):
         parts.append(f'(allow file-write* (subpath "{sub}"))')
     for dev in _DEVICE_LITERALS:
         parts.append(f'(allow file-write* (literal "{dev}"))')
@@ -249,18 +275,41 @@ def _sandbox_profile(root: Path | None = None, workspace=None) -> str:
 
 def wrap_exec(cmd: list, root: Path | None = None, workspace=None, strict: bool | None = None) -> tuple[list, bool]:
     """Prefix ``cmd`` (argv list) with the OS sandbox when it is installed
-    and strict jailing is in force. Returns (argv, jailing_active). Any
-    deprecation/absence degrades to env-level confinement, never a lie.
+    and executor jailing is in force. Returns (argv, jailed) — ``jailed``
+    is what actually happened, and callers surface it.
 
-    LOCAL ACCESS (2026-10-30): with the ruling active the process jail
-    would contradict the policy at the OS level (every real-path write
-    denied by sandbox-exec) — the jail only runs in contained mode; the
-    system floor still applies at the tool layer (is_system_path)."""
-    if local_access_enabled():
-        return list(cmd), False
+    The jail is independent of ``local_access``: that ruling is about the
+    tool layer's real-path targets, while the jail keeps a shell's writes
+    inside the agent's own folder + /tmp scratch in every mode. Any
+    deprecation/absence degrades to env-level confinement, never a lie."""
     if strict is None:
         strict = _strict()
     if not (strict and sandbox_exec_available()):
         return list(cmd), False
     profile = _sandbox_profile(root=root, workspace=workspace)
     return [_SANDBOX_EXEC, "-p", profile, *cmd], True
+
+
+def confinement_status(root: Path | None = None) -> dict:
+    """What confinement is ACTUALLY in force for a command right now.
+
+    ``env_home``/``env_tmpdir``: where the process's HOME/TMPDIR land
+    (always inside the agent's folder). ``jailed``: whether the OS jail
+    runs. ``reason``: the honest sentence for why not, empty when jailed.
+    One opinion for every surface that reports confinement (the terminal
+    result line, the shell session banner, the agent prompt).
+    """
+    folder = _real(agent_folder(root))
+    env_home = _real(Path(folder) / "home")
+    env_tmp = _real(Path(folder) / "home" / "tmp")
+    strict = _strict()
+    available = sandbox_exec_available()
+    if strict and available:
+        return {"jailed": True, "reason": "", "env_home": env_home, "env_tmpdir": env_tmp, "folder": folder}
+    if not strict:
+        reason = "executor_sandbox is off in config"
+    elif not available:
+        reason = "no OS sandbox on this host (sandbox-exec is macOS-only)"
+    else:  # pragma: no cover - the two branches above cover every case
+        reason = "unknown"
+    return {"jailed": False, "reason": reason, "env_home": env_home, "env_tmpdir": env_tmp, "folder": folder}

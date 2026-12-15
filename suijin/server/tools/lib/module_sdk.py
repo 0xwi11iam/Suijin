@@ -88,6 +88,9 @@ _MANIFEST_TEMPLATE = {
     },
     "dependencies": [],
     "platforms": ["macos", "linux"],
+    "availability": {
+        "{name}_run": {"check": "true", "why": "pure python, no external binary"}
+    },
 }
 
 _MAIN_TEMPLATE = '''"""{Title} — module implementation.
@@ -257,6 +260,9 @@ def adopt_addon(name: str, addon_root: Path | None = None, dest_root: Path | Non
         "description": f"{name} (adopted from addon)",
         "tools": tools,
         "dependencies": [],
+        "availability": {
+            tool: {"check": "true", "why": "pure python, no external binary"} for tool in tools
+        },
     }
     (dest / "manifest.json").write_text(json.dumps(manifest, indent=2))
     tool_names = sorted(tools)

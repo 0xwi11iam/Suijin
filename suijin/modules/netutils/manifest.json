@@ -24,5 +24,19 @@
       }
     }
   },
-  "dependencies": []
+  "dependencies": [],
+  "availability": {
+    "tcp_ping": {
+      "check": "true",
+      "why": "pure python, no external binary"
+    },
+    "port_range_expand": {
+      "check": "true",
+      "why": "pure python, no external binary"
+    },
+    "is_reachable": {
+      "check": "true",
+      "why": "pure python, no external binary"
+    }
+  }
 }

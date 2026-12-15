@@ -17,5 +17,15 @@
       }
     }
   },
-  "dependencies": []
+  "dependencies": [],
+  "availability": {
+    "apk_inventory": {
+      "check": "true",
+      "why": "pure python, no external binary"
+    },
+    "apk_strings": {
+      "check": "true",
+      "why": "pure python, no external binary"
+    }
+  }
 }

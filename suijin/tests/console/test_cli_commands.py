@@ -295,3 +295,38 @@ class TestDoctorInstallCheck:
         text = out.getvalue()
         assert "does NOT run this tree" in text, "doctor missed a stale winner"
         assert "shadowing" in text  # and it names the runner-up problem
+
+
+class TestCaptureVerb:
+    """`suijin capture start|stop <target>` — the ONE visible browser.
+
+    The browser itself is faked: capture start opens a window (no display
+    in a test), capture stop saves the jar.
+    """
+
+    @pytest.fixture()
+    def fake_capture(self, monkeypatch):
+        from suijin.server import browser_service
+
+        seen = []
+        monkeypatch.setattr(browser_service, "start_capture", lambda t: seen.append(("start", t)) or f"capture open for {t}")
+        monkeypatch.setattr(browser_service, "stop_capture", lambda t: seen.append(("stop", t)) or f"capture saved: {t}")
+        return seen
+
+    def test_start_then_stop(self, fake_capture):
+        code, out = run_cli(["capture", "start", "example.com"])
+        assert code == 0 and "capture open for example.com" in out
+        code, out = run_cli(["capture", "stop", "example.com"])
+        assert code == 0 and "capture saved: example.com" in out
+        assert fake_capture == [("start", "example.com"), ("stop", "example.com")]
+
+    def test_missing_target_says_the_usage(self, fake_capture):
+        code, out = run_cli(["capture", "start"])
+        assert code == 2  # argparse: target is required
+
+    def test_stop_with_no_running_capture_exits_nonzero(self, fake_capture, monkeypatch):
+        from suijin.server import browser_service
+
+        monkeypatch.setattr(browser_service, "stop_capture", lambda t: f"no capture running for {t}")
+        code, out = run_cli(["capture", "stop", "example.com"])
+        assert code == 1 and "no capture running" in out

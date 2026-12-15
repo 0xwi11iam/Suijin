@@ -20,5 +20,15 @@
   },
   "dependencies": [
     "impacket-secretsdump"
-  ]
+  ],
+  "availability": {
+    "secrets_dump": {
+      "check": "python3 -c 'import impacket'",
+      "why": "needs impacket-secretsdump"
+    },
+    "get_userspns": {
+      "check": "python3 -c 'import impacket'",
+      "why": "needs impacket-secretsdump"
+    }
+  }
 }

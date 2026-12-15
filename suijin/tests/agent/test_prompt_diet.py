@@ -23,13 +23,24 @@ class TestCatalogDiet:
             assert len(c) < 20_000, f"{phase}: catalog is {len(c)} chars (contracts included — budget 20k)"
             assert "background" in c.lower()  # the long-running discipline still rides
 
-    def test_every_tool_still_listed_after_diet(self):
-        from suijin.modules.agent.lib.prompts.tool_registry import _ALL_TOOLS, TOOL_REGISTRY, build_tool_catalog_prompt
+    def test_every_available_tool_still_listed_after_diet(self):
+        """The diet's promise, capability-derived (2026-12-15): every tool the
+        agent actually HAS is listed; nothing it lacks is advertised."""
+        from suijin.modules.agent.lib.prompts.tool_registry import (
+            TOOL_REGISTRY,
+            available_catalog_context,
+            build_tool_catalog_prompt,
+        )
+        from suijin.server.tools.lib import capability
 
-        c = build_tool_catalog_prompt("informational")
-        documented = {n for n in _ALL_TOOLS if TOOL_REGISTRY.get(n)}  # registry-described tools
+        ctx = available_catalog_context(phase="informational")
+        c = build_tool_catalog_prompt("informational", ctx=ctx)
+        available = set(capability.available_tools(ctx))
+        documented = {n for n in available if TOOL_REGISTRY.get(n)}  # registry-described tools
         for name in documented:
             assert name in c, f"{name} vanished from the catalog in the diet"
+        listed = {n for n in TOOL_REGISTRY if f"- {n}(" in c}
+        assert listed <= available, f"catalog advertises unavailable tools: {listed - available}"
 
 
 class TestPrefixStability:

@@ -24,5 +24,19 @@
       }
     }
   },
-  "dependencies": []
+  "dependencies": [],
+  "availability": {
+    "random_token": {
+      "check": "true",
+      "why": "pure python, no external binary"
+    },
+    "password_gen": {
+      "check": "true",
+      "why": "pure python, no external binary"
+    },
+    "uuid_gen": {
+      "check": "true",
+      "why": "pure python, no external binary"
+    }
+  }
 }

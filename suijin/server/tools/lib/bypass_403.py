@@ -155,7 +155,7 @@ def bypass_403(url: str) -> str:
             verdict = (
                 "\nVERDICT: 0 bypasses in this battery — the 403 held. THE DOOR IS NOT PROVEN CLOSED:"
                 "\n  - this battery tests PATH/HEADER/METHOD games only. Still untried:"
-                "\n      • authenticated access — request_auth (a 403 with a session is a different test)"
+                "\n      • authenticated access — ask the operator for a session (a 403 with a session is a different test)"
                 "\n      • what's BEHIND the door — ffuf_fuzz the route tree with any token you hold"
                 "\n      • the API schema — chain_suggest('api_openapi'); schemas often authorize differently"
                 "\n      • chain_suggest('bypass_403_chain') for the full door-enumeration template"

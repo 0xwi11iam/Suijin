@@ -107,6 +107,11 @@ class RedConfig(BaseModel):
     sentinel_model_id: str = ""
     max_tokens_per_request: int = Field(default=8000, ge=100)
     context_window: int = Field(default=0, ge=0)  # tokens; 0 = auto (models.dev fetch, 1M fallback) — operator-only
+    # COMPACTION (thread E, operator 2026-12-15): the fixed budget, the kept tail and the
+    # summary cap live HERE, one place. Defaults mirror compact.py's constants.
+    compaction_trigger_chars: int = Field(default=128_000, ge=1)
+    compaction_keep_recent: int = Field(default=5, ge=1)
+    compaction_summary_max_tokens: int = Field(default=1024, ge=64)
     stealth: bool = Field(default=True)  # v5.1: quiet by default (masked identity, pacing, tool rate caps)
     autonomy: str = Field(default="")  # "" = interactive (operator attends); "full" = unattended CI run
 

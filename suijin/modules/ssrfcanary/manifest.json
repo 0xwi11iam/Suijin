@@ -16,5 +16,15 @@
       }
     }
   },
-  "dependencies": []
+  "dependencies": [],
+  "availability": {
+    "ssrf_canary": {
+      "check": "true",
+      "why": "pure python, no external binary"
+    },
+    "ssrf_blind_probe": {
+      "check": "true",
+      "why": "pure python, no external binary"
+    }
+  }
 }

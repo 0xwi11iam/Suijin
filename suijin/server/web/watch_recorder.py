@@ -83,7 +83,7 @@ def main() -> int:
     manifest_path = out_dir / "manifest.json"
     video_path = out_dir / "recording.webm"
 
-    from playwright.sync_api import sync_playwright
+    from suijin.server import browser_service
 
     manifest: list[dict] = []
     if manifest_path.exists():
@@ -96,8 +96,7 @@ def main() -> int:
     last_kept_at = 0.0
     last_video = 0.0
 
-    with sync_playwright() as pw:
-        browser = pw.chromium.launch(headless=True)
+    with browser_service.launch(headless=True) as browser:
         page = browser.new_context(viewport={"width": WIDTH, "height": HEIGHT}, device_scale_factor=1).new_page()
         page.goto(f"{base}/watch/{session}", wait_until="domcontentloaded")
         try:
@@ -123,7 +122,6 @@ def main() -> int:
         finally:
             if seq:
                 _encode(frames_dir, video_path)
-            browser.close()
     return 0
 
 

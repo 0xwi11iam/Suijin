@@ -28,5 +28,23 @@
       }
     }
   },
-  "dependencies": []
+  "dependencies": [],
+  "availability": {
+    "custom_cmd_define": {
+      "check": "true",
+      "why": "pure python, no external binary"
+    },
+    "custom_cmd_run": {
+      "check": "true",
+      "why": "pure python, no external binary"
+    },
+    "custom_cmd_list": {
+      "check": "true",
+      "why": "pure python, no external binary"
+    },
+    "custom_cmd_delete": {
+      "check": "true",
+      "why": "pure python, no external binary"
+    }
+  }
 }

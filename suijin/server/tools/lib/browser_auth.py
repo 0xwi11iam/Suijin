@@ -19,22 +19,28 @@ import json
 import time
 
 
-def _launch_chromium(p, log):
-    """Launch headed chromium, self-installing the browser ONCE when the
-    pinned build is missing (2026-10-27).
+def _install_chromium_once(log):
+    """Self-install the pinned chromium build ONCE when it is missing
+    (2026-10-27).
 
     Every playwright package version pins a different chromium build
     (1228/1243/1248/...) and the cache holds whichever builds were ever
-    downloaded — so a pip upgrade orphans the launcher. Probe the pinned
-    path; if absent, install it via THIS interpreter's playwright (stdin
-    never inherited; container-safe), then launch. If it still fails,
-    degrade to an actionable error instead of a stack trace."""
+    downloaded — so a pip upgrade orphans the launcher. Install via THIS
+    interpreter's playwright (stdin never inherited; container-safe). If
+    it still fails, the launch degrades to an actionable error instead
+    of a stack trace."""
     import os
     import subprocess
     import sys
 
     try:
-        pinned = str(p.chromium.executable_path)
+        from playwright.sync_api import sync_playwright
+
+        pw = sync_playwright().start()
+        try:
+            pinned = str(pw.chromium.executable_path)
+        finally:
+            pw.stop()
     except Exception:  # noqa: BLE001 — unresolvable path: let launch() speak
         pinned = ""
     if pinned and not os.path.exists(pinned):
@@ -49,15 +55,6 @@ def _launch_chromium(p, log):
             )
         except Exception as e:  # noqa: BLE001 — install failure falls through to launch()
             log(f"auto-install skipped: {e}")
-    try:
-        return p.chromium.launch(headless=False)
-    except Exception as e:
-        if "Executable doesn't exist" in str(e):
-            raise RuntimeError(
-                f"chromium not installed for this interpreter ({sys.executable}). "
-                "Run: python -m playwright install chromium"
-            ) from e
-        raise
 
 
 def browser_capture(
@@ -67,16 +64,17 @@ def browser_capture(
     timeout_s: int = 300,
     log=print,
 ) -> dict:
-    """Open a headed Chromium, wait for login, capture EVERYTHING.
+    """Open a headed browser, wait for login, capture EVERYTHING.
 
     Returns {cookies, storage_state, url, success, localStorage}.
     """
     try:
-        from playwright.sync_api import sync_playwright
+        from playwright.sync_api import sync_playwright  # noqa: F401
     except ImportError:
         return {"success": False, "error": "playwright not installed"}
 
     from suijin.modules.platform.lib.workspace import WORKSPACE_DIR
+    from suijin.server import browser_service
 
     auth_dir = WORKSPACE_DIR / "artifacts" / "auth"
     auth_dir.mkdir(parents=True, exist_ok=True)
@@ -88,8 +86,8 @@ def browser_capture(
     log(f"opening browser for {login_url}")
     log("log in normally — everything the browser captures flows to the agent")
 
-    with sync_playwright() as p:
-        browser = _launch_chromium(p, log)
+    _install_chromium_once(log)
+    with browser_service.launch(headless=False) as browser:
         context = browser.new_context()
         page = context.new_page()
 
@@ -164,7 +162,7 @@ def browser_capture(
 
                 # EMPTY CAPTURES ARE FAILURES (2026-10-27, direct-test
                 # catch): closing the browser without logging in used to
-                # report success=True with 0 cookies — request_auth then
+                # report success=True with 0 cookies — the caller then
                 # announced "AUTH CAPTURED", stored an empty credential,
                 # and handed the agent a dead env var. A capture that
                 # captured nothing is a failure.
@@ -207,9 +205,8 @@ def browser_capture(
     # SILENT-FAILURE NET (2026-10-27, direct-test catch #2): an exception
     # inside the grab block is contextlib-suppressed — execution jumped
     # past BOTH the captured and nothing-captured branches, and result
-    # returned success=False with NO error, so request_auth fell to its
-    # generic AUTH NEEDED fallback with no diagnosis. A failed capture
-    # always carries an error.
+    # returned success=False with NO error, leaving the caller's fallback
+    # with no diagnosis. A failed capture always carries an error.
     if not result.get("success") and not result.get("error"):
         result["error"] = (
             "nothing captured — the browser closed before the login completed "

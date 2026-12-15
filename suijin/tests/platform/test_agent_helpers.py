@@ -159,22 +159,21 @@ def test_skill_loader():
 
 def test_tool_registry():
     from suijin.modules.agent.lib.prompts.tool_registry import (
+        available_catalog_context,
         build_tool_catalog_prompt,
-        get_allowed_tools_for_phase,
-        is_tool_allowed_in_phase,
     )
+    from suijin.server.tools.lib import capability
 
-    assert is_tool_allowed_in_phase("execute_terminal", "informational")
-    # FREEDOM: all tools available in all phases
-    assert is_tool_allowed_in_phase("msf_run", "informational")
-    assert is_tool_allowed_in_phase("msf_run", "exploitation")
-    assert is_tool_allowed_in_phase("claim_flag", "informational")
-    tools = get_allowed_tools_for_phase("informational")
-    assert "execute_terminal" in tools
-    assert "msf_run" in tools
-    catalog = build_tool_catalog_prompt("exploitation")
-    assert "msf_run" in catalog
-    assert "execute_terminal" in catalog
+    # The catalog is capability-derived (2026-12-15): a tool appears exactly
+    # when available_tools says this host/agent has it.
+    ctx = available_catalog_context(phase="exploitation")
+    available = set(capability.available_tools(ctx))
+    catalog = build_tool_catalog_prompt("exploitation", ctx=ctx)
+    for name in ("execute_terminal", "http_request"):
+        assert name in available, name  # always-present core tools
+        assert f"- {name}(" in catalog
+    # a binary-gated tool follows its check, never the old always-on list
+    assert ("msf_run" in available) == ("- msf_run(" in catalog)
 
 
 def test_workspace_fs():

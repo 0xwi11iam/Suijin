@@ -14,5 +14,11 @@
   },
   "dependencies": [
     "dirsearch"
-  ]
+  ],
+  "availability": {
+    "dirsearch_scan": {
+      "check": "command -v dirsearch",
+      "why": "needs dirsearch"
+    }
+  }
 }

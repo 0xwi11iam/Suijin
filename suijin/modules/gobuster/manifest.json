@@ -5,13 +5,36 @@
     "tools": {
         "gobuster_dir": {
             "description": "Brute-force directories and files on a web server.",
-            "parameters": {"url": "Target URL", "wordlist": "Path to wordlist", "extensions": "Comma-separated extensions (e.g. php,html,txt)", "threads": "Concurrent threads (default: 20)"}
+            "parameters": {
+                "url": "Target URL",
+                "wordlist": "Path to wordlist",
+                "extensions": "Comma-separated extensions (e.g. php,html,txt)",
+                "threads": "Concurrent threads (default: 20)"
+            }
         },
         "gobuster_dns": {
             "description": "Brute-force subdomains using DNS.",
-            "parameters": {"domain": "Target domain", "wordlist": "Path to wordlist"}
+            "parameters": {
+                "domain": "Target domain",
+                "wordlist": "Path to wordlist"
+            }
         }
     },
-    "dependencies": ["gobuster"],
-    "platforms": ["macos", "linux"]
+    "dependencies": [
+        "gobuster"
+    ],
+    "platforms": [
+        "macos",
+        "linux"
+    ],
+    "availability": {
+        "gobuster_dir": {
+            "check": "command -v gobuster",
+            "why": "needs gobuster"
+        },
+        "gobuster_dns": {
+            "check": "command -v gobuster",
+            "why": "needs gobuster"
+        }
+    }
 }

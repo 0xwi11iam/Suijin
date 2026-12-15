@@ -62,3 +62,16 @@ def test_failed_refresh_surfaces_error_and_good_refresh_clears_it(fresh, monkeyp
     assert "error" not in board
     assert board["loading"] is False
     assert board["engine"] == "docker"
+
+
+# ── the boxed agent carries its swarm id (operator 2026-12-15) ─────────────────────────────
+
+
+def test_a_boxed_agent_is_told_which_swarm_it_belongs_to():
+    """The agent's own `--swarm` flag is what scopes its mesh mail and journal rows; the
+    sandbox spec must pass the spawning swarm through, not leave it at "default"."""
+    from suijin.server.box import hypervisor
+
+    spec = hypervisor.sandbox_spec("suijin-sbx-sw-1-agent-1", "host.docker.internal:5000", "agent-1", "sw-1")
+    assert spec["args"][spec["args"].index("--swarm") + 1] == "sw-1"
+    assert spec["env"]["SUIJIN_ENGAGEMENT"] == "sw-1"

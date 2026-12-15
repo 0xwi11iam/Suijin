@@ -318,7 +318,9 @@ def _default_handlers(box: RunBox) -> dict:
     def compact(_args):
         """Force-compaction NOW — the operator's manual trigger. The next
         think call uses the compacted context (the gauge drops on the
-        following request). Same algorithm as the automatic 90% trigger."""
+        following request). Same engine as the automatic budget trigger:
+        an AI summary (one bounded call), the digest as the honest fallback
+        — the line below says which path ran."""
         from suijin.modules.agent.lib.compact import compact as _compact
         from suijin.modules.agent.lib.compact import history_chars as _hc
 
@@ -328,9 +330,22 @@ def _default_handlers(box: RunBox) -> dict:
             box._out.print("[yellow]  \u25b8 no messages to compact[/yellow]")
             return
         pre = _hc(msgs)
+        cfg = dict(box._config or {})
+
+        def _summarise(prompt: str, max_tokens: int) -> str:
+            from suijin.modules.providers.lib import generate
+
+            return str(
+                generate([{"role": "user", "content": prompt}], {**cfg, "max_tokens_per_request": max_tokens}) or ""
+            )
+
+        def _report(info: dict) -> None:
+            if info["path"] == "digest" and info.get("note"):
+                box._out.print(f"[yellow]  \u25b8 AI summary unavailable ({info['note']}) — digest used[/yellow]")
+
         # OPERATOR FORCE: trigger=0 means compact NOW regardless of fill
         # level — the operator decides, not the threshold
-        compacted = _compact(msgs, trigger_chars=0)
+        compacted = _compact(msgs, trigger_chars=0, summarize=_summarise, config=cfg, report=_report)
         post = _hc(compacted)
         if compacted is msgs:
             # honest no-op: WHAT floor blocked it, not a bare "0k"

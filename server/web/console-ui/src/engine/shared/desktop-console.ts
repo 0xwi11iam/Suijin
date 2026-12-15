@@ -339,6 +339,7 @@ export interface ConsoleWorker {
   telemetry?: Record<string, ConsoleJsonValue>;
   summary?: string;
   error?: string;
+
   model?: string;
   role?: string;
 }

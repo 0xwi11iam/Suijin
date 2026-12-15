@@ -39,9 +39,14 @@ def tool_inventory(*_args, **_kwargs) -> str:
 
     lines.append("-- Catalog tools (call directly) --")
     try:
-        from suijin.modules.agent.lib.prompts.tool_registry import _ALL_TOOLS
+        # The same source of truth the prompt and the executor read: this
+        # agent's available set on this host, never the full static list.
+        from suijin.server.tools.lib import capability
+        from suijin.server.tools.lib.dispatch import route_capabilities
 
-        names = sorted(_ALL_TOOLS)
+        caps = route_capabilities()
+        ctx = capability.host_context(candidates=caps["candidates"], checks=caps["checks"], platforms=caps["platforms"])
+        names = capability.available_tools(ctx)
         lines.append(f"{len(names)} tools: {', '.join(names)}")
     except Exception as e:  # noqa: BLE001 — inventory must never fail hard
         lines.append(f"(catalog unavailable: {e})")

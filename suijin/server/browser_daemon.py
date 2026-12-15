@@ -90,16 +90,12 @@ class BrowserCore:
     _RESULTS_CAP = 256
 
     def _loop(self):
-        stack = "none"
-        with contextlib.suppress(Exception):
-            from patchright.sync_api import sync_playwright as _pw
+        from suijin.server import browser_service
 
-            stack = "patchright"
-        with contextlib.suppress(Exception):
-            if stack == "none":
-                from playwright.sync_api import sync_playwright as _pw
-
-                stack = "playwright"
+        try:
+            sync_playwright, stack = browser_service._stealth()
+        except Exception:  # noqa: BLE001
+            stack = "none"
         if stack == "none":
             # fail LOUD and idle forever instead of NameError-ing this
             # thread into silence — clients then get a clean "no browser
@@ -112,12 +108,14 @@ class BrowserCore:
                     self._results[seq] = {"ok": False, "error": "browser stack not installed (patchright or playwright required)"}
                     self._results_cap()
                     self._cv.notify_all()
-        self._pw = _pw().start()
+        self._pw = sync_playwright().start()
+        # HEADLESS always (operator 2026-12-15): the daemon is agent browsing,
+        # never a visible window. The engine ladder is the browser service's.
         try:
-            self._browser = self._pw.chromium.launch(channel="chrome", headless=True)
+            self._browser = self._pw.chromium.launch(channel="chrome", headless=True, args=list(browser_service._LAUNCH_ARGS))
             self.engine = f"chrome via {stack}"
         except Exception:  # noqa: BLE001 — no real chrome on this host
-            self._browser = self._pw.chromium.launch(headless=True)
+            self._browser = self._pw.chromium.launch(headless=True, args=list(browser_service._LAUNCH_ARGS))
             self.engine = f"chromium via {stack}"
         print(f"[browser-daemon] engine ready: {self.engine}", flush=True)
         while True:
@@ -161,11 +159,17 @@ class BrowserCore:
             self._contexts.pop(old_key, None)
             self._net.pop(old_key, None)
         kwargs = {"viewport": {"width": 1280, "height": 800}}
-        sp = session or "default"
-        sess_file = Path.home() / ".suijin" / "config" / "sessions" / f"{sp}.json"
-        if sess_file.exists():
-            kwargs["storage_state"] = str(sess_file)
         ctx = self._browser.new_context(**kwargs)
+        # THE SHARED JAR, read per context (never cached): a capture saved a
+        # moment ago authenticates the NEXT context with no restart. The old
+        # path here (<home>/.suijin/config/sessions/) was a folder nothing
+        # writes — every daemon context was born signed out.
+        with contextlib.suppress(Exception):
+            from suijin.server import browser_service
+
+            jar = (browser_service.load_jar_for(session or "default").get("cookies")) or []
+            if jar:
+                ctx.add_cookies(jar)
         self._contexts[key] = ctx
         self._net[key] = []
         page = ctx.new_page()

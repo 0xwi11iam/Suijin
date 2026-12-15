@@ -1,7 +1,7 @@
 {
   "name": "Htmlparse",
   "version": "1.0",
-  "description": "HTML surface extraction: forms+inputs, links, comments \u2014 regex, no deps.",
+  "description": "HTML surface extraction: forms+inputs, links, comments — regex, no deps.",
   "tools": {
     "extract_forms": {
       "description": "Every <form> with method/action and its input fields.",
@@ -17,11 +17,25 @@
       }
     },
     "extract_comments": {
-      "description": "HTML comments \u2014 debug notes, hidden endpoints, creds.",
+      "description": "HTML comments — debug notes, hidden endpoints, creds.",
       "parameters": {
         "html": "HTML body"
       }
     }
   },
-  "dependencies": []
+  "dependencies": [],
+  "availability": {
+    "extract_forms": {
+      "check": "true",
+      "why": "pure python, no external binary"
+    },
+    "extract_links": {
+      "check": "true",
+      "why": "pure python, no external binary"
+    },
+    "extract_comments": {
+      "check": "true",
+      "why": "pure python, no external binary"
+    }
+  }
 }

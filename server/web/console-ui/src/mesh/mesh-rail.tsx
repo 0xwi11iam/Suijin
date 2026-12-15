@@ -5,10 +5,11 @@
  * nothing under it does not either. Unread dot per row; the open row is highlighted.
  */
 import { useState, type ReactNode } from "react";
-import { ChevronDown, Folder as FolderIcon, MessageSquare, Users, type LucideIcon } from "lucide-react";
+import { ChevronDown, Folder as FolderIcon, MessageSquare, type LucideIcon } from "lucide-react";
 import { Disclosure } from "@/components/ui/disclosure";
 import { cn } from "@/lib/utils";
-import { meshThreadTitle, participantId, type MeshDmAddress, type MeshRail as MeshRailData, type MeshThreadSummary } from "./types";
+import { MeshSwarmFolder } from "./mesh-swarms";
+import { meshThreadTitle, type MeshDmAddress, type MeshRail as MeshRailData, type MeshThreadSummary } from "./types";
 
 export interface MeshSelection {
   threadId: string;
@@ -77,25 +78,7 @@ export function MeshRail({ rail, loading, error, activeThreadId, activeDmAgent, 
       </Folder>) : <p className="px-2 text-[11px] text-muted-foreground/70">Nothing yet.</p>}
     </Section>
     <Section title="Swarms">
-      {swarms.length ? swarms.map(folder => {
-        const main = folder.threads[0]!;
-        const agents = [...new Set(folder.threads.flatMap(thread => (thread.participants ?? []).map(participantId)))].filter(id => id && id !== "operator");
-        return <Folder key={folder.swarm_id} label={folder.title?.trim() || folder.swarm_id} icon={Users} count={folder.threads.length}>
-          <ThreadRow thread={main} active={!activeDmAgent && activeThreadId === main.id} onOpen={() => onOpen({ threadId: main.id, title: meshThreadTitle(main) })} />
-          {agents.map(agent => <button
-            key={agent}
-            type="button"
-            data-mesh-row=""
-            data-mesh-dm-agent={agent}
-            aria-current={activeDmAgent === agent && activeThreadId === main.id || undefined}
-            onClick={() => onOpen({ threadId: main.id, dm: { swarmId: folder.swarm_id, agentId: agent }, title: `${agent} (DM)` })}
-            className={cn("flex h-7 w-full min-w-0 items-center gap-1.5 rounded-[var(--radius-control)] px-2 pl-5 text-xs", activeDmAgent === agent ? "bg-[var(--surface-selected)] text-foreground" : "text-muted-foreground hover:bg-[var(--surface-hover)]")}
-          >
-            <span className="size-1.5 shrink-0 rounded-full bg-muted-foreground/50" aria-hidden="true" />
-            <span className="min-w-0 flex-1 truncate text-left">{agent}</span>
-          </button>)}
-        </Folder>;
-      }) : <p className="px-2 text-[11px] text-muted-foreground/70">Nothing yet.</p>}
+      {swarms.length ? swarms.map(folder => <MeshSwarmFolder key={folder.swarm_id} folder={folder} activeThreadId={activeThreadId} activeDmAgent={activeDmAgent} onOpen={onOpen} />) : <p className="px-2 text-[11px] text-muted-foreground/70">Nothing yet.</p>}
     </Section>
   </nav>;
 }

@@ -1248,6 +1248,8 @@ def _agent_views(session: str) -> dict[str, dict]:
         if kind == "assistant.message" and r.get("phase") == "error":
             view["error"] = " ".join(str(r.get("content") or "").split())
             continue
+        if kind == "assistant.message" and r.get("phase") == "compaction":
+            continue  # the compaction block is shaped into the transcript; not a worker turn
         if kind not in ("assistant.reasoning", "assistant.message", "tool.call", "tool.result"):
             continue
         turn_no = str(r.get("seq") or 0)
@@ -1486,6 +1488,17 @@ def _shape_events(session: str, records: list[dict]) -> list[dict]:
         elif kind == "assistant.message" and phase == "step":
             # chat steps with a tool: the reply IS the say-line (chat dialect) — spoken.
             shaped.append({"type": "say", "text": str(r.get("content") or ""), "occurredAt": str(r.get("ts") or "")})
+        elif kind == "assistant.message" and phase == "compaction":
+            # THE CONTEXT WAS COMPACTED (operator 2026-12-15): a block in the transcript,
+            # in the thinking style - "Compacting" with a spinner while it runs, then
+            # "Compacted in Ns" - and the conversation continues as if nothing happened.
+            elapsed = r.get("elapsed_ms")
+            shaped.append({
+                "type": "compaction",
+                "state": "done" if isinstance(elapsed, (int, float)) else "running",
+                **({"elapsedMs": int(elapsed)} if isinstance(elapsed, (int, float)) else {}),
+                "occurredAt": str(r.get("ts") or ""),
+            })
         elif kind == "assistant.message":
             shaped.append({"type": "assistant-delta", "text": str(r.get("content") or ""), "occurredAt": str(r.get("ts") or "")})
         elif kind == "phase.transition":
@@ -3775,7 +3788,7 @@ def devconsole_command(cmd: str) -> str:
         if verb == "help":
             return ("commands: sessions | msg <session> <text> | pause/resume/stop <session> | "
                     "delete <session> | jobs | job <id> | kill <job> | agents [swarm] | findings | data <store> | "
-                    "scope | errors <session> | doctor | spawn <title> [target] | notify <text> | "
+                    "scope | capture start|stop <target> | errors <session> | doctor | spawn <title> [target] | notify <text> | "
                     "config [key] [value] | open <route> | py <expr>")
         if verb == "sessions":
             for e in (engagements_list().get("engagements") or []):
@@ -3858,6 +3871,21 @@ def devconsole_command(cmd: str) -> str:
 
             pats = scope_patterns()
             return f"{len(pats)} patterns\n" + "\n".join(pats[:20]) if pats else "NO SCOPE WALLS (patterns: none)"
+        if verb == "capture":
+            # the CLI's capture verb, reachable from the dev console too:
+            # `capture start example.com` / `capture stop example.com`
+            import io as _io
+            from contextlib import redirect_stdout as _rso
+
+            from suijin.modules.console.lib.cli import run_capture_cmd
+
+            cp = rest.split(None, 1)
+            action = cp[0] if cp else ""
+            target = cp[1].strip() if len(cp) > 1 else ""
+            buf = _io.StringIO()
+            with _rso(buf):
+                code = run_capture_cmd(action, target)
+            return buf.getvalue().strip() or f"capture {action} exit {code}"
         if verb == "errors":
             # THE REAL SOURCE (devconsole-bugs, 2026-12-14): the swarm db never had
             # an events table — the errors an operator cares about are JOURNALED, in
@@ -4911,7 +4939,7 @@ _TOOL_DOMAINS: dict[str, str] = {
     "coverage_check": "local:sui", "completion_status": "local:sui",
     "observation_status": "local:sui", "bypass_403": "local:sui",
     "race_test": "local:sui", "mass_assign": "local:sui", "param_pollute": "local:sui",
-    "auth_diff": "local:sui", "auth_forge": "local:sui", "request_auth": "local:sui",
+    "auth_diff": "local:sui", "auth_forge": "local:sui",
     "mesh_ask": "local:sui", "mesh_broadcast": "local:sui", "mesh_dm": "local:sui",
     "mesh_read": "local:sui", "mesh_reply": "local:sui", "mesh_status": "local:sui",
     "job_cancel": "local:sui", "job_list": "local:sui", "job_output": "local:sui",

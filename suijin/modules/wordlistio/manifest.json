@@ -19,5 +19,15 @@
       }
     }
   },
-  "dependencies": []
+  "dependencies": [],
+  "availability": {
+    "merge_wordlists": {
+      "check": "true",
+      "why": "pure python, no external binary"
+    },
+    "sample_wordlist": {
+      "check": "true",
+      "why": "pure python, no external binary"
+    }
+  }
 }

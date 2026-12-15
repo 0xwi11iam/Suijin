@@ -20,5 +20,15 @@
       }
     }
   },
-  "dependencies": []
+  "dependencies": [],
+  "availability": {
+    "hash_compute": {
+      "check": "true",
+      "why": "pure python, no external binary"
+    },
+    "hmac_sign": {
+      "check": "true",
+      "why": "pure python, no external binary"
+    }
+  }
 }

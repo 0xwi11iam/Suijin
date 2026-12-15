@@ -347,40 +347,87 @@ async def think_node(state: dict, *, generate_fn, config: dict = None, route_too
     todo_context = format_todo_list(state.get("todo_list", []))
 
     # Feed the agent its own recent output so it sees all tool results
-    # Context compaction (A7): compress old history BEFORE it is embedded
-    # into the prompt (recent message slices + summaries below read the
-    # compacted list). The trigger scales with the model's REAL context
-    # window — and the opinion lives ONCE, in compact.resolve_trigger
-    # (rule 4; worker_loop asks the same helper). History since 2026-09-17:
-    # fire at 90% of the window (gauge snaps down, grows again to the next
-    # 90% crossing); local/small models fire early at 70% with a 6-message
-    # keep floor (a 4k window's output+summary headroom is a bigger share).
+    # Context compaction (A7, thread E 2026-12-15): compress old history
+    # BEFORE it is embedded into the prompt (recent message slices +
+    # summaries below read the compacted list). The trigger is the FIXED
+    # 128k-char budget from config (compaction_trigger_chars) and the last
+    # 5 messages stay verbatim (compaction_keep_recent) — the knobs and the
+    # AI-summary/digest-fallback decision live ONCE in compact.compact.
+    # A MODEL SWITCH also compacts here: when this config's model differs
+    # from the one the last think call ran, and prompt+history no longer
+    # fit the NEW model's window, the same path runs before this turn.
+    # The summariser is one bounded generate_fn call (the engagement's own
+    # provider/route, so its max_tokens is honored by every branch).
     try:
-        from suijin.modules.agent.lib.compact import resolve_trigger as _resolve_trigger
         from suijin.modules.agent.lib.compact import resolve_window as _resolve_window
 
         _win_tokens = _resolve_window(config)
-        _win_trigger, _keep_recent = _resolve_trigger(config)
     except Exception:  # noqa: BLE001 — window metadata never breaks thinking
         _win_tokens = 1_000_000
-        _win_trigger = 120_000
-        _keep_recent = None
     try:
+        import concurrent.futures as _futures
+
         from suijin.modules.agent.lib.compact import compact as _compact_messages
-        from suijin.modules.agent.lib.compact import history_chars as _hc
+        from suijin.modules.agent.lib.compact import model_key as _model_key
 
         _msgs = state.get("messages") or []
-        _kw = {"trigger_chars": _win_trigger}
-        if _keep_recent is not None:
-            _kw["keep_recent"] = _keep_recent
-        _compacted = _compact_messages(_msgs, **_kw)
+        _prev_model = state.get("_compaction_model")
+        _cur_model = _model_key(config)
+        _summary_cfg = dict(config or {})
+
+        def _summarize_fn(prompt: str, max_tokens: int) -> str:
+            """The AI summary: one bounded call, run to completion from this
+            async node (a private loop on a worker thread is always safe)."""
+            _prompt = [{"role": "user", "content": prompt}]
+            _coro = generate_fn(_prompt, {**_summary_cfg, "max_tokens_per_request": max_tokens})
+
+            def _run():
+                return asyncio.run(_coro)
+
+            try:
+                with _futures.ThreadPoolExecutor(max_workers=1) as _pool:
+                    return str(_pool.submit(_run).result(timeout=180) or "")
+            except BaseException:
+                with contextlib.suppress(Exception):
+                    _coro.close()  # never leak the coroutine
+                raise
+
+        def _report(info: dict) -> None:
+            # WHICH PATH RAN is never silent: a live engagement's journal gets
+            # a record (an idle run must not litter engagements/_default) and
+            # the strip gets one dim line (the gauge snaps down by itself).
+            with contextlib.suppress(Exception):
+                from suijin.modules.agent.lib.event_log import EventLog
+                from suijin.modules.platform.lib.workspace import current_engagement_slug, engagement_dir
+
+                if current_engagement_slug():
+                    _log = EventLog(engagement_dir() / "events.jsonl")
+                    try:
+                        _log.append(
+                            "assistant.message",
+                            phase="compaction",
+                            content=(
+                                f"context compacted ({info['path']}, {info['reason']}): "
+                                f"{info['before_chars'] // 1000}k → {info['after_chars'] // 1000}k chars, "
+                                f"{info['summarized']} msgs summarized, {info['kept']} kept, {info['pins']} pins"
+                                + (f" — {info['note']}" if info.get("note") else "")
+                            ),
+                            elapsed_ms=info.get("elapsed_ms"),
+                        )
+                    finally:
+                        _log.close()
+            with contextlib.suppress(Exception):
+                print(
+                    f"  [dim]compacted ({info['path']}, {info['reason']}) "
+                    f"{info['before_chars'] // 1000}k → {info['after_chars'] // 1000}k chars[/dim]"
+                )
+
+        _compacted = _compact_messages(
+            _msgs, summarize=_summarize_fn, config=config, previous_model=_prev_model, report=_report
+        )
         if _compacted is not _msgs:
             state["messages"] = _compacted
-            # compaction notice: printed ONCE above the strip — the gauge
-            # snaps down on the next request automatically; no persistent
-            # badge (operator call: not a big deal, the drop is the signal)
-            with contextlib.suppress(Exception):
-                print(f"  [dim]compacted {_hc(_msgs) // 1000}k → {_hc(_compacted) // 1000}k chars[/dim]")
+        state["_compaction_model"] = _cur_model  # the model-switch baseline for the next turn
     except Exception as e:  # noqa: BLE001 — compaction must never break thinking
         # a chronic compaction failure silently grows context forever — log it
         logger.warning(f"compaction skipped (check compact.py): {e}")
@@ -755,7 +802,7 @@ async def think_node(state: dict, *, generate_fn, config: dict = None, route_too
             "- SAME DISCIPLINE EVERYWHERE: a finding on 127.0.0.1, a lab, a staging box, or a production bug bounty is IDENTICAL WORK. Every confirmed finding goes through catalog_exploit with a runnable POC — a finding without a catalog entry does not exist, no matter the target. Never treat local targets as lesser: the chain you build in the lab is the chain you run in production.\n"
             "- LOCAL TASKS ARE REAL WORK: you can read and write the REAL local filesystem (not mirrors) — local absolute paths land where you point them. System internals (/System, /Library, /etc, /usr, /bin) are the only floor. Working locally? Use real paths, real tools, the real OS — box or not.\n"
             "- ONLINE RESOURCES ARE INSTALLABLE: web_search (DuckDuckGo) finds tools/PoCs/wordlists → fetch_resource downloads to a real path (hash reported) → pip_install / execute_terminal installs. Never hand-type a download URL into curl when fetch_resource verifies the hash for you.\n"
-            "- BROWSER WORK GOES THROUGH request_auth: one browser path, self-healing, tested. Do not reach for ad-hoc browser MCP calls — request_auth(browser) is the only supported flow for authenticated sessions.\n"
+            "- NEED A LOGIN? ASK THE OPERATOR IN PLAIN WORDS: they can capture cookies for the site and the session lands in your jar. Never guess passwords or try common credentials.\n"
             "- CHAIN: a CONFIRMED finding is a weapon — check YOU HOLD and test its unlocks before hunting new surface.\n"
         ),
     }

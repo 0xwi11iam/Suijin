@@ -24,5 +24,19 @@
       }
     }
   },
-  "dependencies": []
+  "dependencies": [],
+  "availability": {
+    "cors_check": {
+      "check": "true",
+      "why": "pure python, no external binary"
+    },
+    "vhost_check": {
+      "check": "true",
+      "why": "pure python, no external binary"
+    },
+    "timing_stats": {
+      "check": "true",
+      "why": "pure python, no external binary"
+    }
+  }
 }

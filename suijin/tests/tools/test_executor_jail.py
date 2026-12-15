@@ -4,9 +4,10 @@ Process-level enforcement for shell redirection the tool-layer jail
 cannot see: HOME/TMPDIR confinement always; OS-level write-deny via
 sandbox-exec when installed (macOS) and executor_sandbox enabled.
 
-2026-10-30: these tests pin CONTAINED mode — local_access (the operator
-ruling, default ON) keeps the real HOME and skips the jail; the fixture
-below pins the contained path this suite exercises.
+2026-12-15 (host confinement): HOME/TMPDIR live inside the agent's own
+folder in BOTH access modes, and the jail no longer keys on local_access
+— the fixture below pins contained mode only where a test is about the
+tool-layer mirror.
 """
 
 from __future__ import annotations
@@ -26,6 +27,9 @@ from suijin.server.confinement import (
 
 @pytest.fixture(autouse=True)
 def _contained_mode(monkeypatch):
+    """Contained mode: the tool-layer mirror these tests exercise. HOME and
+    the jail no longer depend on it (2026-12-15) but the write-target
+    assertions above do."""
     import suijin.server.confinement as conf
 
     monkeypatch.setattr(conf, "local_access_enabled", lambda: False)
@@ -199,6 +203,32 @@ class TestExecuteTerminalWiring:
         assert not Path(probe).exists(), "jail failed: wrote outside workspace"
         assert "Operation not permitted" in out or "denied" in out.lower()
 
+    def test_result_says_the_jail_ran(self, eng_ws):
+        """Honest both ways: the result's first line reports the jail state
+        that actually applied (operator 2026-12-15)."""
+        from suijin.modules.tools.lib.terminal import execute_terminal
+
+        out = execute_terminal("echo marker")
+        first = out.splitlines()[0]
+        if sandbox_exec_available():
+            assert first == "[confinement: jailed]"
+        else:
+            assert first == "[confinement: not jailed - env-only]"
+        assert "marker" in out
+
+    def test_env_home_and_cwd_inside_the_agent_folder(self, eng_ws):
+        """HOME, TMPDIR and cwd all land in the agent's own folder, in the
+        default (local access) mode too."""
+        from suijin.modules.tools.lib.terminal import execute_terminal
+
+        out = execute_terminal('printf "%s\\n%s\\n" "$HOME" "$TMPDIR"; pwd')
+        body = out.split("[STDOUT]", 1)[1].strip().splitlines()
+        home, tmpdir, cwd = body[:3]
+        folder = eng_ws / "config" / "engagements" / "_default"  # WORKSPACE_DIR=<tmp>/config → base <tmp>
+        for got in (home, tmpdir, cwd):
+            assert Path(got).resolve().is_relative_to(folder.resolve()), f"{got} escaped {folder}"
+        assert Path(tmpdir).name == "tmp" and Path(home).name == "home"
+
     def test_shell_session_home_confined_send(self, eng_ws):
         from suijin.modules.tools.lib.shell_session import shell_send, shell_start, shell_stop
 
@@ -210,8 +240,8 @@ class TestExecuteTerminalWiring:
             shell_stop(sid)
 
     def test_shell_jailed_marker(self, eng_ws):
-        """When sandbox-exec is present the session banner advertises
-        [jailed] so the model treats it as enforced, not guessed."""
+        """The session banner states the jail that actually applied, both
+        ways: [jailed] when it runs, [not jailed - why] when it cannot."""
         from suijin.modules.tools.lib.shell_session import shell_start, shell_stop
 
         banner = shell_start()
@@ -220,6 +250,23 @@ class TestExecuteTerminalWiring:
             if sandbox_exec_available():
                 from suijin.modules.platform.lib.config_loader import load_config
 
-                assert ("jailed" in banner) == bool(load_config().get("executor_sandbox", True))
+                assert ("[jailed]" in banner) == bool(load_config().get("executor_sandbox", True))
+                if not load_config().get("executor_sandbox", True):
+                    assert "[not jailed - executor_sandbox" in banner
+            else:
+                assert "[not jailed - no OS sandbox" in banner
         finally:
             shell_stop(sid)
+
+    def test_shell_cwd_is_the_agent_folder(self, eng_ws):
+        from suijin.modules.tools.lib.shell_session import shell_send, shell_start, shell_stop
+
+        sid = shell_start().split()[1]
+        try:
+            out = shell_send(sid, 'printf "%s\\n%s" "$HOME" "$(pwd)"', timeout=10)
+        finally:
+            shell_stop(sid)
+        home, cwd = [ln for ln in out.splitlines() if ln.startswith("/")][:2]
+        folder = (eng_ws / "config" / "engagements" / "_default").resolve()
+        assert Path(home).resolve().is_relative_to(folder)
+        assert Path(cwd).resolve().is_relative_to(folder)

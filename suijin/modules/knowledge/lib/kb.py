@@ -32,7 +32,7 @@ def _workspace_caches() -> Path:
     DB_PATH / CACHE_DIR directly — this only feeds the DEFAULTS below."""
     from suijin.modules.platform.lib.workspace import WORKSPACE_DIR
 
-    d = WORKSPACE_DIR / "caches"
+    d = WORKSPACE_DIR / "cache"
     return d
 
 

@@ -10,5 +10,11 @@
       }
     }
   },
-  "dependencies": []
+  "dependencies": [],
+  "availability": {
+    "asn_lookup": {
+      "check": "true",
+      "why": "pure python, no external binary"
+    }
+  }
 }

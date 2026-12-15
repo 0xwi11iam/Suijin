@@ -38,5 +38,23 @@
   "platforms": [
     "linux"
   ],
-  "requires_root": true
+  "requires_root": true,
+  "availability": {
+    "wifi_scan": {
+      "check": "command -v aircrack-ng && command -v airodump-ng",
+      "why": "needs aircrack-ng, airodump-ng"
+    },
+    "wifi_capture": {
+      "check": "command -v aircrack-ng && command -v airodump-ng",
+      "why": "needs aircrack-ng, airodump-ng"
+    },
+    "wifi_crack": {
+      "check": "command -v aircrack-ng && command -v airodump-ng",
+      "why": "needs aircrack-ng, airodump-ng"
+    },
+    "sudo_available": {
+      "check": "command -v aircrack-ng && command -v airodump-ng",
+      "why": "needs aircrack-ng, airodump-ng"
+    }
+  }
 }

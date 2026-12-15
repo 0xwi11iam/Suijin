@@ -48,7 +48,7 @@
     "name": "Object-level IDOR sweep",
     "indicators": ["\"id\"\\s*:\\s*[0-9]+", "/(?:users?|accounts?|orders?|notes?|docs?|objects?)/[0-9]+"],
     "trigger_hint": "Object IDs in responses — cross-user access is the classic win",
-    "preconditions": [{"need": "second_credential", "how": "request_auth — two sessions make IDOR testable"}],
+    "preconditions": [{"need": "second_credential", "how": "ask the operator for a second session — two sessions make IDOR testable"}],
     "steps": [
       {"tool": "web_session", "args": {"action": "summary"}, "note": "the worklist is already built from your request history"},
       {"tool": "http_replay", "args": {"op": "swap-id", "compare": true}, "note": "A's object IDs under B's session; the 3-gate diff decides"},

@@ -12,5 +12,11 @@
   },
   "dependencies": [
     "crackmapexec"
-  ]
+  ],
+  "availability": {
+    "cme_smb": {
+      "check": "command -v nxc || command -v crackmapexec",
+      "why": "needs crackmapexec"
+    }
+  }
 }

@@ -230,7 +230,7 @@ def test_terminal_redirects_literal_tmp():
     from suijin.modules.tools.lib.terminal import execute_terminal
 
     out = execute_terminal("echo /tmp/suijin-probe", timeout=10)
-    command_line = out.split("\n", 1)[0]
+    command_line = next(ln for ln in out.splitlines() if ln.startswith("[COMMAND]"))
     assert " /tmp/suijin-probe" not in command_line, out  # bare /tmp was rewritten
     engagement_tmp = os.path.join("home", "tmp", "suijin-probe")
     assert "suijin-probe" in command_line and engagement_tmp in command_line.replace("\\", "/"), out

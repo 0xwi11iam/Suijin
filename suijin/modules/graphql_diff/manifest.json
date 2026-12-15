@@ -16,5 +16,11 @@
   "platforms": [
     "linux",
     "macos"
-  ]
+  ],
+  "availability": {
+    "graphql_diff": {
+      "check": "true",
+      "why": "pure python, no external binary"
+    }
+  }
 }

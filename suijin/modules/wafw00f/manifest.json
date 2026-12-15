@@ -12,5 +12,11 @@
   },
   "dependencies": [
     "wafw00f"
-  ]
+  ],
+  "availability": {
+    "wafw00f_scan": {
+      "check": "command -v wafw00f",
+      "why": "needs wafw00f"
+    }
+  }
 }

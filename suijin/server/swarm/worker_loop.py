@@ -28,7 +28,7 @@ from suijin.server.agent.lib.compact import (
     compact as _compact_messages,
 )
 from suijin.server.agent.lib.compact import (
-    resolve_trigger as _compaction_trigger,
+    model_key as _model_key,
 )
 from suijin.server.providers.lib import (
     CLASS_ATTEMPT_CAPS as _class_attempt_caps,
@@ -250,14 +250,15 @@ def _session_hint() -> str:
                 f"\n\nJARS WITHOUT A LOGIN (bot cookies only — do NOT treat these "
                 f"as authenticated): {shown}. Cloudflare sets __cf_bm/__cfuvid on "
                 "every site you touch; they are bot-allowlist cookies, not a "
-                "session. To get a real session, fire request_auth."
+                "session. To get a real session, ask the operator in plain words "
+                "to capture cookies for the site."
             )
         mechanics = (
             "\n\nHOW COOKIES WORK FOR YOU (mechanics): every http_request you make "
             "automatically sends the jar's cookies for that domain — you never "
             "read, set, or paste cookie values yourself. Cloudflare bot cookies "
             "ride along on every request and are normal, not a login. When the "
-            "operator completes a request_auth, the session lands IN YOUR JAR — "
+            "operator captures cookies for a site, the session lands IN YOUR JAR — "
             "your next request to that domain is simply authenticated. Verify a "
             "session by requesting an endpoint that returns personal data: 200 "
             "+ user data = live session; a guest page or 401 = still anonymous."
@@ -607,6 +608,7 @@ def _work_intent(
     pending_jobs: dict[str, dict] = {}
     fixated: set[str] = set()       # already-corrected regions
     escalate = False  # tiered routing: CONFIRMED/long results → planner model on the next call
+    last_model: str | None = None  # the previous turn's model: a SWITCH is compacted against the new window
 
     def _fixation_check() -> str | None:
         """THE FIXATION GUARD: if 4+ of the last 6 results touch a region
@@ -753,13 +755,38 @@ def _work_intent(
             # CONTEXT COMPACTION (field 2026-12-06, review): the pass loop
             # appended full replies + results forever with no compaction — a
             # long intent walked into the provider's context window. Same
-            # engine and trigger the think loop uses (one opinion, compact.py).
+            # engine, budget and keep window the think loop uses (one opinion,
+            # compact.py). The summary is AI-written (one bounded call on this
+            # turn's own cfg); the deterministic digest is the fallback and the
+            # line below says which path ran. A model switch that no longer
+            # fits the new model's window compacts here too.
             try:
-                trigger, keep = _compaction_trigger(cfg)
-                compacted = _compact_messages(messages, trigger_chars=trigger, **({"keep_recent": keep} if keep else {}))
+                # Bound once, outside the closures: they run later, and cfg/route
+                # are rebound every turn (a closure over the loop variable would
+                # summarise with a future turn's config).
+                _turn_cfg = dict(cfg)
+                _turn_route = route
+
+                def _summarise(prompt: str, max_tokens: int, _cfg: dict = _turn_cfg) -> str:
+                    # sync on purpose: this loop is sync; generate() is the same
+                    # call the turn makes, so the cap is honored by every branch
+                    return str(
+                        generate([{"role": "user", "content": prompt}], {**_cfg, "max_tokens_per_request": max_tokens}) or ""
+                    )
+
+                def _report(info: dict, _route: str | None = _turn_route) -> None:
+                    print(
+                        f"[{_route or 'worker'}] context compacted ({info['path']}, {info['reason']}) "
+                        f"{info['before_chars'] // 1000}k → {info['after_chars'] // 1000}k chars"
+                        + (f" — {info['note']}" if info.get("note") else "")
+                    )
+
+                compacted = _compact_messages(
+                    messages, summarize=_summarise, config=cfg, previous_model=last_model, report=_report
+                )
                 if compacted is not messages:
                     messages[:] = compacted
-                    print(f"[{route or 'worker'}] context compacted → {sum(len(str(m.get('content',''))) for m in messages) // 1000}k chars")
+                last_model = _model_key(cfg)  # the model-switch baseline for the next turn
             except Exception as compact_error:  # noqa: BLE001 — compaction never breaks the pass
                 print(f"[{route or 'worker'}] compaction skipped: {compact_error}")
             tap = _reasoning_tap(turn, on_reasoning)

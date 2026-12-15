@@ -11,5 +11,11 @@
       }
     }
   },
-  "dependencies": []
+  "dependencies": [],
+  "availability": {
+    "ssl_cert_info": {
+      "check": "true",
+      "why": "pure python, no external binary"
+    }
+  }
 }

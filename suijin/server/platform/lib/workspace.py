@@ -15,11 +15,11 @@ there should only be /config and /engagements"):
     │   │   ├── .notes/ exploits/ audit_trails/ dossiers/
     │   │   ├── toollogs/ reports/ log/ state/ memory/ sessions/
     ├── logs/                       # run-level crash/engage logs
-    ├── caches/                     # models.dev, ms-playwright (machine)
+    ├── cache/                      # models.dev, ms-playwright, KB index (machine)
     └── venv/ keys/ mesh/ repo/     # install-level (not agent content)
 
 No agent or tool writes ANYWHERE at ~/.suijin except config/ and
-engagements/ (logs/ + caches/ are system dirs like venv/). The old
+engagements/ (logs/ + cache/ are system dirs like venv/). The old
 ~/.suijin/workspace layout is retired; a one-time migration folds its
 surviving content in and parks the husk at workspace.retired-<stamp>.
 """
@@ -65,7 +65,7 @@ def _resolve_workspace() -> Path:
 WORKSPACE_DIR = _resolve_workspace()
 
 #: an explicit SUIJIN_WORKSPACE means SELF-CONTAINMENT: everything the
-#: layout needs (engagements/, logs/, caches/) lives UNDER the override
+#: layout needs (engagements/, logs/, cache/) lives UNDER the override
 #: — never scattered into its parent (the distro-run catch: pinning
 #: /opt/suijin-ws created /opt/engagements beside it, and the workspace
 #: dir itself never existed).
@@ -127,7 +127,7 @@ ENGAGEMENT_LAZY = (
 )
 
 #: workspace-global: operator-owned knowledge + persona libraries —
-#: everything else is engagement-scoped or system-level (logs/, caches/)
+#: everything else is engagement-scoped or system-level (logs/, cache/)
 GLOBAL_DIRS = (
     "profiles",  # <name>/{SOUL.md, rules.md, config.json} — operator-owned
     "skills",  # the SKILL.md library (imported knowledge, like profiles)
@@ -154,11 +154,11 @@ def _ensure(path: Path) -> Path:
 def ensure_global_layout() -> None:
     """Create the clean-layout skeleton (idempotent, never raises):
     config/{profiles,skills,packs} + base/engagements, base/logs,
-    base/caches — and fold any pre-v7.2 ~/.suijin/workspace in."""
+    base/cache — and fold any pre-v7.2 ~/.suijin/workspace in."""
     for name in GLOBAL_DIRS:
         _ensure(WORKSPACE_DIR / name)
     _ensure(engagements_root())
-    # logs and caches live in platform dirs (caches_dir/logs_dir create
+    # logs and cache live under the runtime root (caches_dir/logs_dir create
     # themselves on access) — ~/.suijin stays clean
     _migrate_legacy_workspace()
 
@@ -169,11 +169,34 @@ def engagements_root() -> Path:
 
 
 def caches_dir() -> Path:
-    """Machine-level caches (models catalog, downloads) under the runtime
-    root — `~/.suijin/cache`. No platform-cache spill outside the two roots."""
+    """Machine-level caches (models catalog, downloads, browser engines)
+    under the runtime root — `~/.suijin/cache`. ONE owner for every cache
+    dir: the old plural `caches/` (KB index, CVE mirror) is folded in here
+    so nothing has to guess between two look-alike folders."""
     d = runtime_root() / "cache"
     d.mkdir(parents=True, exist_ok=True)
     return d
+
+
+#: the ~/.suijin layout: one owner per folder (operator 2026-12-15). The
+#: layout test (suijin/tests/platform/test_runtime_layout.py) holds this
+#: table to the dirs the code actually resolves, so a new folder must be
+#: declared here with an owner instead of appearing as an orphan.
+LAYOUT = {
+    "Targets": "one folder per target with its swarms/ (swarm/registry.py)",
+    "artifacts": "pre-engagement artifact fallback, owned by workspace.artifact_dir()",
+    "audit": "CLI-verb invocation audits, owned by workspace.audit_dir() (config/audit when idle)",
+    "browser": "the browser daemon's sessions, cookie jars and ports (browser_daemon.py)",
+    "cache": "machine-level caches, owned by workspace.caches_dir(): models catalog, provider icons, playwright engines, KB index, CVE mirror",
+    "config": "the config workspace (WORKSPACE_DIR): settings, profiles, skills, packs, prompts, credentials, authorizations, bugscope, audit, logs for CLI verbs",
+    "engagements": "one folder per engagement/chat, owned by workspace.engagement_dir(); .archive holds ended runs and index.json the rebuilt index",
+    "intel": "accumulated intel (intel.py)",
+    "keys": "install-level keys (agent/lib/mesh.py)",
+    "logs": "run-level logs, owned by workspace.logs_dir()",
+    "mesh": "the mesh bus channels and store (mesh_channels.py, agent/lib/mesh.py)",
+    "swarm": "the swarm layer: swarm.db, coordinator state, swarm definitions' runtime files (coordinator.py, agent.py)",
+    "tmp": "scratch space for running processes, owned by the processes that create subfolders",
+}
 
 
 def audit_dir() -> Path:
@@ -471,7 +494,7 @@ def ensure_workspace_layout(base_dir: Path | None = None, workspace_dir: Path | 
 
     # v7.2: the repo-level suijin_agent symlink is RETIRED — the
     # workspace is no longer a single directory (config/ + engagements/
-    # + logs/ + caches/ under ~/.suijin). Remove a stale symlink from
+    # + logs/ + cache/ under ~/.suijin). Remove a stale symlink from
     # the old layout; never create a new one.
     if inner.is_symlink():
         with contextlib.suppress(OSError):
@@ -504,7 +527,7 @@ def _merge_tree(src: Path, dst: Path) -> None:
 def _migrate_legacy_workspace() -> None:
     """One-time (v7.2): fold the retired ~/.suijin/workspace into the
     clean layout. Survivors: profiles/, skills/, prompts/, SOUL.md,
-    prompt.md, reflex-shadow.jsonl → config/; caches/ → base/caches;
+    prompt.md, reflex-shadow.jsonl → config/; caches/ → base/cache;
     engagements/* (minus _default/state husks) → base/engagements. The
     husk itself is parked at workspace.retired-<stamp> for the operator
     to delete — nothing is destroyed here. Idempotent, never raises,
@@ -529,7 +552,7 @@ def _migrate_legacy_workspace() -> None:
 
     for name in ("profiles", "skills", "prompts", "SOUL.md", "prompt.md", "reflex-shadow.jsonl"):
         _take(name, WORKSPACE_DIR)
-    _take("caches", base_dir())
+    _take("cache", base_dir())
     eng_src = legacy / "engagements"
     if eng_src.is_dir():
         for item in list(eng_src.iterdir()):

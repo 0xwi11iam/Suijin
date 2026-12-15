@@ -11,5 +11,11 @@
       }
     }
   },
-  "dependencies": []
+  "dependencies": [],
+  "availability": {
+    "whois_lookup": {
+      "check": "true",
+      "why": "pure python, no external binary"
+    }
+  }
 }

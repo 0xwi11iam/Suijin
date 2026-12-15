@@ -155,29 +155,24 @@ def register_session_credential(target: str, state: dict, name: str = "") -> str
 
 
 def browser_login_capture(target: str, name: str = "") -> dict:
-    """Visible blank-slate Chromium; the operator logs in by hand and
-    presses Enter in the terminal. Returns the captured storage_state.
+    """Visible browser login; the operator logs in by hand and presses
+    Enter in the terminal. Returns the captured storage_state.
 
-    Needs a display — this is the one flow that cannot run headless
-    (that's the point: the human does 2FA/SSO/captcha in a real
-    browser; the password never touches suijin).
+    Goes through the ONE browser service (the headed launch is legal
+    here: this is the capture flow). Needs a display.
     """
-    from playwright.sync_api import sync_playwright
+    from suijin.server import browser_service
 
-    with sync_playwright() as p:
-        browser = p.chromium.launch(headless=False)
-        ctx = browser.new_context()  # blank slate — no prior state
-        page = ctx.new_page()
+    profile = browser_service.profile_path(target)
+    with browser_service.persistent_context(profile, headless=False) as ctx:
+        page = ctx.pages[0] if ctx.pages else ctx.new_page()
         with contextlib.suppress(Exception):
             page.goto(f"https://{target}", timeout=20000)
         print("\n  browser is open — navigate and log in (2FA/SSO are fine).")
         print("  when you're logged in, come back here and press Enter…")
         with contextlib.suppress(EOFError):
             input()
-        state = ctx.storage_state()
-        ctx.close()
-        browser.close()
-    return state
+        return ctx.storage_state()
 
 
 def check_session(target: str, name: str = "", check_url: str = "") -> str:
@@ -318,54 +313,29 @@ def _capture_localstorage(ctx, announce=print) -> int:
     return captured
 
 
-def _stealth_playwright():
-    """Prefer patchright (protocol-level stealth) over stock playwright.
-
-    Google-class IdPs reject sign-ins from automation-flagged browsers:
-    stock playwright leaks CDP signals (Runtime.enable, webdriver flag,
-    --enable-automation). patchright is a drop-in fork that patches the
-    protocol itself — same API, mac + linux, pip-only. Capability
-    check: absent → stock playwright, and paste mode is always the
-    universal fallback. Returns (sync_playwright, stack_name)."""
-    with contextlib.suppress(Exception):
-        from patchright.sync_api import sync_playwright as _pw
-
-        return _pw, "patchright"
-    from playwright.sync_api import sync_playwright as _pw
-
-    return _pw, "playwright"
-
-
-def _launch_browser_context(p, profile: Path, headless: bool = False, channels=("chrome", None)):
+def _launch_browser_context(profile: Path, headless: bool = False, channels=("chrome", None)):
     """Launch a login context the TARGET will trust, or the best
-    available fallback. Capability CHECK, not platform guess (the
-    cross-environment rule): 'chrome' resolves per-OS (app bundle on
-    macOS, PATH binary on Linux); Google-class IdPs reject sign-ins
-    from automation-flagged Chromium builds ('This browser or app may
-    not be secure'). Automation signals are stripped in BOTH branches.
-    Real Chrome absent (containers, boxes) → bundled Chromium; no
-    browser at all → the caller points at paste mode. Sessions,
-    credentials, and paste mode never depend on this choice.
+    available fallback, through the ONE browser service.
 
-    Returns (context, engine_name)."""
-    common = dict(
-        headless=headless,
-        locale="en-US",
-        args=["--disable-blink-features=AutomationControlled", "--lang=en-US"],
-        ignore_default_args=["--enable-automation"],
-    )
+    Capability CHECK, not platform guess (the cross-environment rule):
+    'chrome' resolves per-OS (app bundle on macOS, PATH binary on Linux);
+    Google-class IdPs reject sign-ins from automation-flagged Chromium
+    builds ('This browser or app may not be secure'). Automation signals
+    are stripped in BOTH branches. Real Chrome absent (containers, boxes)
+    → bundled Chromium; no browser at all → the caller points at paste
+    mode. Sessions, credentials, and paste mode never depend on this
+    choice.
+
+    Returns (playwright_handle, context, engine_name)."""
+    from suijin.server import browser_service
+
     last_err: Exception | None = None
     for channel in channels:
-        if channel is None:
-            try:
-                return p.chromium.launch_persistent_context(str(profile), **common), "chromium"
-            except Exception as e:  # noqa: BLE001
-                last_err = e
-        else:
-            try:
-                return p.chromium.launch_persistent_context(str(profile), channel=channel, **common), channel
-            except Exception as e:  # noqa: BLE001 — probe next engine
-                last_err = e
+        try:
+            pw, ctx = browser_service.open_persistent(profile, headless=headless, channel=channel or "")
+            return pw, ctx, channel or "chromium"
+        except Exception as e:  # noqa: BLE001 — probe next engine
+            last_err = e
     raise last_err or RuntimeError("no browser engine available")
 
 
@@ -387,7 +357,9 @@ def live_session_browser(start_url: str = "", poll_seconds: float = 4.0) -> int:
 
     Ctrl+C (or closing the browser) stops it; sessions stay saved.
     """
-    sync_playwright, stack = _stealth_playwright()
+    from suijin.server import browser_service
+
+    stack = browser_service._stealth()[1]
 
     profile = _browser_root() / "auth-profile"
     profile.mkdir(parents=True, exist_ok=True)
@@ -403,69 +375,70 @@ def live_session_browser(start_url: str = "", poll_seconds: float = 4.0) -> int:
     last: dict = {}
     announced: set[str] = set()
     try:
-        with sync_playwright() as p:
-            try:
-                ctx, engine = _launch_browser_context(p, profile)
-            except Exception as e:  # noqa: BLE001
-                msg = str(e)
-                if "singleton" in msg.lower() or "ProcessSingleton" in msg or "already in use" in msg.lower():
-                    print("  another suijin auth browser is already running (profile is locked).")
-                    print("  use the existing window, or close it first.")
-                    return 1
-                if "display" in msg.lower() or "headless" in msg.lower():
-                    print("  cannot open a browser on this host (no display).")
-                    print("  use paste mode instead: suijin auth <target> --paste")
-                    return 1
-                print(f"  cannot open a browser on this host ({e.__class__.__name__}).")
+        try:
+            pw, ctx, engine = _launch_browser_context(profile)
+        except Exception as e:  # noqa: BLE001
+            msg = str(e)
+            if "singleton" in msg.lower() or "ProcessSingleton" in msg or "already in use" in msg.lower():
+                print("  another suijin auth browser is already running (profile is locked).")
+                print("  use the existing window, or close it first.")
+                return 1
+            if "display" in msg.lower() or "headless" in msg.lower():
+                print("  cannot open a browser on this host (no display).")
                 print("  use paste mode instead: suijin auth <target> --paste")
                 return 1
-            note = (
-                "your real Chrome — providers trust it for sign-ins"
-                if engine == "chrome"
-                else "bundled Chromium — some providers (e.g. Google) may block sign-in;"
-                " if that happens use: suijin auth <target> --paste"
-            )
-            print(f"  engine: {engine} via {stack} ({note})", flush=True)
-            page = ctx.pages[0] if ctx.pages else ctx.new_page()
-            if start:
-                with contextlib.suppress(Exception):
-                    page.goto(start, timeout=15000)
-            print("  type [bold]done[/bold] here (or press Enter, or Ctrl+C) when finished —", flush=True)
-            print("  everything captured so far is ALREADY stored; finishing just closes cleanly.", flush=True)
-
-            done = threading.Event()
-
-            def _watch_stdin():
-                with contextlib.suppress(Exception):
-                    while not done.is_set():
-                        line = sys.stdin.readline()
-                        if not line or line.strip().lower() in ("", "d", "done", "q", "quit", "exit"):
-                            done.set()
-                            return
-
-            threading.Thread(target=_watch_stdin, daemon=True).start()
-
-            def _flush(final: bool = False):
-                for dom, n, authish in snapshot_jars(ctx, last):
-                    tag = "credential registered" if authish else "session saved"
-                    fresh = "" if dom in announced else "  NEW "
-                    announced.add(dom)
-                    latest[dom] = (n, authish)
-                    if not final or dom not in summary_shown:
-                        print(f"  [{tag:>20}] {fresh}{dom} ({n} cookies)", flush=True)
-                        summary_shown.add(dom)
-
-            summary_shown: set = set()
-            latest: dict = {}
-            try:
-                while not done.wait(poll_seconds):
-                    _flush()
-            except KeyboardInterrupt:
-                pass
+            print(f"  cannot open a browser on this host ({e.__class__.__name__}).")
+            print("  use paste mode instead: suijin auth <target> --paste")
+            return 1
+        note = (
+            "your real Chrome — providers trust it for sign-ins"
+            if engine == "chrome"
+            else "bundled Chromium — some providers (e.g. Google) may block sign-in;"
+            " if that happens use: suijin auth <target> --paste"
+        )
+        print(f"  engine: {engine} via {stack} ({note})", flush=True)
+        page = ctx.pages[0] if ctx.pages else ctx.new_page()
+        if start:
             with contextlib.suppress(Exception):
-                _flush(final=True)  # final cookie flush
-                _capture_localstorage(ctx)  # SPA tokens live here
-                ctx.close()
+                page.goto(start, timeout=15000)
+        print("  type [bold]done[/bold] here (or press Enter, or Ctrl+C) when finished —", flush=True)
+        print("  everything captured so far is ALREADY stored; finishing just closes cleanly.", flush=True)
+
+        done = threading.Event()
+
+        def _watch_stdin():
+            with contextlib.suppress(Exception):
+                while not done.is_set():
+                    line = sys.stdin.readline()
+                    if not line or line.strip().lower() in ("", "d", "done", "q", "quit", "exit"):
+                        done.set()
+                        return
+
+        threading.Thread(target=_watch_stdin, daemon=True).start()
+
+        def _flush(final: bool = False):
+            for dom, n, authish in snapshot_jars(ctx, last):
+                tag = "credential registered" if authish else "session saved"
+                fresh = "" if dom in announced else "  NEW "
+                announced.add(dom)
+                latest[dom] = (n, authish)
+                if not final or dom not in summary_shown:
+                    print(f"  [{tag:>20}] {fresh}{dom} ({n} cookies)", flush=True)
+                    summary_shown.add(dom)
+
+        summary_shown: set = set()
+        latest: dict = {}
+        try:
+            while not done.wait(poll_seconds):
+                _flush()
+        except KeyboardInterrupt:
+            pass
+        with contextlib.suppress(Exception):
+            _flush(final=True)  # final cookie flush
+            _capture_localstorage(ctx)  # SPA tokens live here
+            ctx.close()
+        with contextlib.suppress(Exception):
+            pw.stop()
     except KeyboardInterrupt:
         pass
     except Exception as e:  # noqa: BLE001 — browser closed by operator etc.

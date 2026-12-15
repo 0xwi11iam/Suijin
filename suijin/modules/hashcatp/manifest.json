@@ -14,5 +14,11 @@
   },
   "dependencies": [
     "hashcat"
-  ]
+  ],
+  "availability": {
+    "hashcat_crack": {
+      "check": "command -v hashcat",
+      "why": "needs hashcat"
+    }
+  }
 }

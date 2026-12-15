@@ -13,5 +13,11 @@
   },
   "dependencies": [
     "redis-cli"
-  ]
+  ],
+  "availability": {
+    "redis_info": {
+      "check": "command -v redis-cli",
+      "why": "needs redis-cli"
+    }
+  }
 }

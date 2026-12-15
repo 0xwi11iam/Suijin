@@ -10,5 +10,11 @@
       }
     }
   },
-  "dependencies": []
+  "dependencies": [],
+  "availability": {
+    "ipa_info": {
+      "check": "true",
+      "why": "pure python, no external binary"
+    }
+  }
 }

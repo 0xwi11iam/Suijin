@@ -62,10 +62,16 @@ BROWSER_MISSING = "The chromium browser is not downloaded. Fetch it once, then r
 
 
 def _launch_chromium(pw):
-    """Launch with the standard args (shared by every attempt)."""
+    """Launch with the standard args (shared by every attempt).
+
+    HEADLESS always (operator 2026-12-15): agent browsing is headless;
+    the cookie capture window is the one visible exception and it lives
+    in browser_service, not here."""
+    from suijin.server import browser_service
+
     return pw.chromium.launch(
         headless=True,
-        args=["--no-sandbox", "--disable-setuid-sandbox", "--no-proxy-server", "--lang=en-US"],
+        args=[*browser_service._LAUNCH_ARGS, "--no-proxy-server", "--lang=en-US"],
     )
 
 
@@ -152,7 +158,7 @@ def _boot_browser():
     with contextlib.suppress(Exception):
         from suijin.modules.platform.lib.workspace import WORKSPACE_DIR as _WS
 
-        _ws_cache = _WS / "caches" / "ms-playwright"
+        _ws_cache = _WS / "cache" / "ms-playwright"
         if _ws_cache.is_dir() and any(_ws_cache.iterdir()) and not _os.environ.get("PLAYWRIGHT_BROWSERS_PATH"):
             _os.environ["PLAYWRIGHT_BROWSERS_PATH"] = str(_ws_cache)
             override_set = True
@@ -202,23 +208,18 @@ def _inject_session_jar(page, url: str) -> bool:
     host = (_up(u).hostname if "://" in u else _up("//" + u).hostname or "").lower()
     if not host:
         return False
-    labels = host.split(".")
-    candidates = {".".join(labels[-2:])} if len(labels) >= 2 else {host}
+    # THE ONE JAR (browser_service): ~/.suijin/browser/sessions/<target>.json,
+    # parent-domain aware, read per call. This used to read
+    # <workspace>/sessions/ directly — a second opinion on the same jar.
     with contextlib.suppress(Exception):
-        from suijin.modules.platform.lib.workspace import WORKSPACE_DIR
+        from suijin.server import browser_service
 
-        sess_dir = _P(WORKSPACE_DIR) / "sessions"
-        for dom in candidates:
-            f = sess_dir / f"{dom}.json"
-            if not f.exists():
-                continue
-            state = _json.loads(f.read_text())
-            cookies = state.get("cookies") or []
-            if not cookies:
-                continue
-            # playwright-format cookies ride straight in
-            page.context.add_cookies(cookies)
-            return True
+        cookies = (browser_service.load_jar_for(host).get("cookies")) or []
+        if not cookies:
+            return False
+        # playwright-format cookies ride straight in
+        page.context.add_cookies(cookies)
+        return True
     return False
 
 
@@ -546,6 +547,8 @@ def _dispatch(cmd, kw):
         _pages[tab_id] = new_page
         _active_tab = tab_id
         if kw.get("url"):
+            with contextlib.suppress(Exception):
+                _inject_session_jar(new_page, kw["url"])  # a new tab is a new context birth
             new_page.goto(kw["url"], wait_until="domcontentloaded", timeout=15000)
         return f"Tab {tab_id} opened" + (f" → {new_page.url[:100]}" if kw.get("url") else "")
 

@@ -15,5 +15,11 @@
   },
   "dependencies": [
     "medusa"
-  ]
+  ],
+  "availability": {
+    "medusa_brute": {
+      "check": "command -v medusa",
+      "why": "needs medusa"
+    }
+  }
 }

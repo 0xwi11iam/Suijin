@@ -127,7 +127,7 @@
       "parameters": [
         "limit"
       ],
-      "description": "Read captured JS console output \u2014 errors reveal internal service names, stack traces, API endpoints."
+      "description": "Read captured JS console output — errors reveal internal service names, stack traces, API endpoints."
     },
     "mcp_browser_wait": {
       "parameters": [
@@ -148,7 +148,7 @@
       "parameters": [
         "path"
       ],
-      "description": "Restore a previously saved auth state \u2014 login once, test across many pages."
+      "description": "Restore a previously saved auth state — login once, test across many pages."
     },
     "mcp_browser_shadow": {
       "parameters": [
@@ -156,7 +156,7 @@
         "action",
         "text"
       ],
-      "description": "Shadow-DOM-aware element query/click/type \u2014 pierces ALL shadow roots automatically. Actions: text (query), click, type."
+      "description": "Shadow-DOM-aware element query/click/type — pierces ALL shadow roots automatically. Actions: text (query), click, type."
     },
     "mcp_browser_fingerprint": {
       "parameters": [],
@@ -169,5 +169,111 @@
   "platforms": [
     "linux",
     "macos"
-  ]
+  ],
+  "availability": {
+    "mcp_browser_goto": {
+      "check": "python3 -c 'import playwright'",
+      "why": "needs playwright"
+    },
+    "mcp_browser_snapshot": {
+      "check": "python3 -c 'import playwright'",
+      "why": "needs playwright"
+    },
+    "mcp_browser_click": {
+      "check": "python3 -c 'import playwright'",
+      "why": "needs playwright"
+    },
+    "mcp_browser_type": {
+      "check": "python3 -c 'import playwright'",
+      "why": "needs playwright"
+    },
+    "mcp_browser_screenshot": {
+      "check": "python3 -c 'import playwright'",
+      "why": "needs playwright"
+    },
+    "mcp_browser_extract": {
+      "check": "python3 -c 'import playwright'",
+      "why": "needs playwright"
+    },
+    "mcp_browser_exec": {
+      "check": "python3 -c 'import playwright'",
+      "why": "needs playwright"
+    },
+    "mcp_browser_get_html": {
+      "check": "python3 -c 'import playwright'",
+      "why": "needs playwright"
+    },
+    "mcp_browser_close": {
+      "check": "python3 -c 'import playwright'",
+      "why": "needs playwright"
+    },
+    "mcp_browser_requests": {
+      "check": "python3 -c 'import playwright'",
+      "why": "needs playwright"
+    },
+    "mcp_browser_net_start": {
+      "check": "python3 -c 'import playwright'",
+      "why": "needs playwright"
+    },
+    "mcp_browser_net_stop": {
+      "check": "python3 -c 'import playwright'",
+      "why": "needs playwright"
+    },
+    "mcp_browser_cookies": {
+      "check": "python3 -c 'import playwright'",
+      "why": "needs playwright"
+    },
+    "mcp_browser_storage": {
+      "check": "python3 -c 'import playwright'",
+      "why": "needs playwright"
+    },
+    "mcp_browser_intercept": {
+      "check": "python3 -c 'import playwright'",
+      "why": "needs playwright"
+    },
+    "mcp_browser_intercept_clear": {
+      "check": "python3 -c 'import playwright'",
+      "why": "needs playwright"
+    },
+    "mcp_browser_tab_open": {
+      "check": "python3 -c 'import playwright'",
+      "why": "needs playwright"
+    },
+    "mcp_browser_tab_switch": {
+      "check": "python3 -c 'import playwright'",
+      "why": "needs playwright"
+    },
+    "mcp_browser_tab_list": {
+      "check": "python3 -c 'import playwright'",
+      "why": "needs playwright"
+    },
+    "mcp_browser_tab_close": {
+      "check": "python3 -c 'import playwright'",
+      "why": "needs playwright"
+    },
+    "mcp_browser_console": {
+      "check": "python3 -c 'import playwright'",
+      "why": "needs playwright"
+    },
+    "mcp_browser_wait": {
+      "check": "python3 -c 'import playwright'",
+      "why": "needs playwright"
+    },
+    "mcp_browser_auth_save": {
+      "check": "python3 -c 'import playwright'",
+      "why": "needs playwright"
+    },
+    "mcp_browser_auth_restore": {
+      "check": "python3 -c 'import playwright'",
+      "why": "needs playwright"
+    },
+    "mcp_browser_shadow": {
+      "check": "python3 -c 'import playwright'",
+      "why": "needs playwright"
+    },
+    "mcp_browser_fingerprint": {
+      "check": "python3 -c 'import playwright'",
+      "why": "needs playwright"
+    }
+  }
 }

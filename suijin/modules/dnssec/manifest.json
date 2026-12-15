@@ -16,5 +16,15 @@
       }
     }
   },
-  "dependencies": []
+  "dependencies": [],
+  "availability": {
+    "email_security_records": {
+      "check": "true",
+      "why": "pure python, no external binary"
+    },
+    "spf_audit": {
+      "check": "true",
+      "why": "pure python, no external binary"
+    }
+  }
 }

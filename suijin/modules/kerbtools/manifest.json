@@ -17,5 +17,15 @@
       }
     }
   },
-  "dependencies": []
+  "dependencies": [],
+  "availability": {
+    "kerb_hash_format": {
+      "check": "true",
+      "why": "pure python, no external binary"
+    },
+    "spn_candidates": {
+      "check": "true",
+      "why": "pure python, no external binary"
+    }
+  }
 }

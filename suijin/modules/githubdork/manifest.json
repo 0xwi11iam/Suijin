@@ -16,5 +16,15 @@
       }
     }
   },
-  "dependencies": []
+  "dependencies": [],
+  "availability": {
+    "github_dork_urls": {
+      "check": "true",
+      "why": "pure python, no external binary"
+    },
+    "github_gist_scan": {
+      "check": "true",
+      "why": "pure python, no external binary"
+    }
+  }
 }

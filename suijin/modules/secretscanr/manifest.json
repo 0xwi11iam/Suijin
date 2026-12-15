@@ -18,5 +18,15 @@
       }
     }
   },
-  "dependencies": []
+  "dependencies": [],
+  "availability": {
+    "scan_secrets": {
+      "check": "true",
+      "why": "pure python, no external binary"
+    },
+    "entropy_check": {
+      "check": "true",
+      "why": "pure python, no external binary"
+    }
+  }
 }

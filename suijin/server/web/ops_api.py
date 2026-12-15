@@ -1786,6 +1786,18 @@ def ops_boxes_gc():
     return {"ok": True, "removed": result.get("removed", []), "count": result.get("count", 0)}
 
 
+@router.post("/boxes/sandboxes/{name}/start")
+def ops_sandbox_start(name: str):
+    """Start a stopped sandbox again (the inverse of a bare engine stop)."""
+    if not _sandbox_name(name):
+        return JSONResponse({"error": "not a sandbox"}, status_code=400)
+    if not box_status._engine_socket():
+        return JSONResponse({"error": "no container engine is running"}, status_code=409)
+    ok, note = _hyp().sandbox_start(name)
+    box_status.refresh_now()
+    return {"ok": ok, "name": name, "note": note}
+
+
 @router.post("/boxes/sandboxes/{name}/stop")
 def ops_sandbox_stop(name: str):
     if not _sandbox_name(name):

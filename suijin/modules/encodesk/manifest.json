@@ -18,5 +18,15 @@
       }
     }
   },
-  "dependencies": []
+  "dependencies": [],
+  "availability": {
+    "encode_text": {
+      "check": "true",
+      "why": "pure python, no external binary"
+    },
+    "decode_text": {
+      "check": "true",
+      "why": "pure python, no external binary"
+    }
+  }
 }

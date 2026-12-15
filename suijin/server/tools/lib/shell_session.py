@@ -60,7 +60,7 @@ def shell_start(shell: str = "", cwd: str = "") -> str:
             if len(_SESSIONS) >= _MAX_SESSIONS:
                 return f"Error: {_MAX_SESSIONS} shell sessions already open — shell_stop one first (shell_list shows them)."
         exe = shell or ("/bin/zsh" if os.path.exists("/bin/zsh") else "/bin/bash")
-        from suijin.server.confinement import executor_env, wrap_exec
+        from suijin.server.confinement import confinement_status, executor_env, wrap_exec
 
         env = executor_env()
         env.update({"PS1": "", "PROMPT_COMMAND": ""})
@@ -88,7 +88,10 @@ def shell_start(shell: str = "", cwd: str = "") -> str:
         sid = "sh_" + uuid.uuid4().hex[:8]
         with _lock:
             _SESSIONS[sid] = {"proc": proc, "last": time.time(), "shell": exe, "born": time.time()}
-        note = " [jailed]" if jailed else ""
+        # HONEST CONFINEMENT (operator 2026-12-15): the banner states the jail
+        # that actually applied and why when it did not; HOME/cwd are the
+        # agent's own folder either way.
+        note = " [jailed]" if jailed else f" [not jailed - {confinement_status()['reason']}; env-only]"
         return (
             f"session {sid} ({exe}) started{note}. shell_send commands to it — cwd, env and "
             "shell state PERSIST between sends. Non-interactive doctrine only "

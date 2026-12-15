@@ -859,13 +859,6 @@ def _recon_chain_route(target, config, ports=None):
     return recon_chain(target, config=config, ports=ports)
 
 
-def _request_auth_fn():
-    """Lazily import request_auth (boundary rule: no circular imports)."""
-    from suijin.modules.tools.lib.request_auth import request_auth
-
-    return request_auth
-
-
 def _inventory_fn():
     """Lazily import tool_inventory (boundary rule: no circular imports)."""
     from suijin.modules.tool_inventory.main import tool_inventory
@@ -1341,15 +1334,6 @@ def _build_routes(config):
         "surface_verdict": lambda a: _intel.surface_verdict(
             a.get("surface"), a.get("verdict"), defense=a.get("defense", ""), config=config
         ),
-        # AUTH: the agent's authenticated-testing entry point — asks the
-        # operator for credentials, tokens, or a browser login session
-        "request_auth": lambda a: _request_auth_fn()(
-            a.get("target", ""),
-            hint=a.get("hint", ""),
-            login_url=a.get("login_url", ""),
-            credential_name=a.get("credential_name", ""),
-            config=config,
-        ),
         # THE KIT VISIBILITY FIX (2026-10-29): the classic set was routed
         # but INVISIBLE — no catalog entry, so the agent never reached for
         # nmap/gobuster/katana/ffuf. tool_inventory shows everything.
@@ -1377,8 +1361,8 @@ def _build_routes(config):
             str(a.get("query", "")), stage=str(a.get("stage", "")), limit=int(a.get("limit", 8) or 8)
         ),
         # chain_track is STATEFUL (advances the loom via the execute-node
-        # branch, like request_auth's picker); this route is the catalog-
-        # existence fallback for contexts without graph state.
+        # branch); this route is the catalog-existence fallback for
+        # contexts without graph state.
         "chain_track": lambda a: (
             "chain_track advances the chain loom and needs the live engagement state — "
             "call it as a tool inside the engagement loop "
@@ -1516,6 +1500,43 @@ def _build_routes(config):
 def list_route_tools():
     """Return the names of every dispatchable tool (explicit + module tools)."""
     return sorted(_routes_for(None).keys())
+
+
+def route_capabilities() -> dict:
+    """What the route table can decide availability FROM: the candidate
+    names, each tool's declared check command, and its declared platforms.
+
+    The checks/platforms come from pack manifests (`availability` and
+    `platforms` keys); a core route with no declaring pack has no check
+    (nothing to prove) and no platform restriction. Consumed by
+    `capability.available_tools` through the prompt's context builder.
+    """
+    from suijin.modules.loader import discover_modules, get_loaded_modules
+
+    candidates = list_route_tools()
+    checks: dict[str, str] = {}
+    platforms: dict[str, list[str]] = {}
+    discover_modules()  # idempotent scan; pre-boot callers get the real table
+    for _pack, mod in (get_loaded_modules() or {}).items():
+        manifest = mod.get("manifest") or {}
+        plats = [str(p) for p in (manifest.get("platforms") or [])]
+        for tool_name, entry in (manifest.get("availability") or {}).items():
+            if isinstance(entry, dict) and str(entry.get("check") or "").strip():
+                checks[tool_name] = str(entry["check"]).strip()
+        if plats:
+            for tool_name in manifest.get("tools") or {}:
+                platforms.setdefault(tool_name, plats)
+    return {"candidates": candidates, "checks": checks, "platforms": platforms}
+
+
+def available_route_tools(ctx) -> list[str]:
+    """The tools THIS agent may call right now: the route table narrowed by
+    `capability.available_tools` (the one source of truth the prompt
+    builder also reads). The route table stays the executor's answer for
+    names; capability decides which of them this context can use."""
+    from suijin.server.tools.lib import capability
+
+    return [t for t in capability.available_tools(ctx) if t in _routes_for(None)]
 
 
 # ── Self-healing execution (transient failures only) ──────────────────
@@ -1836,7 +1857,34 @@ def route_tool(tool_name, args, config):
     if not allowed:
         return reason
 
-    # ── FREEDOM: no phase gating. All tools always available. ──
+    # CAPABILITY GATE (operator 2026-12-15): a routed tool whose declared
+    # check fails on this host is refused with its install story instead of
+    # dying inside a subprocess. Same source of truth as the prompt builder
+    # (capability.available_tools), so the model is never told about a tool
+    # it does not have and never has one it was not told about. Placed AFTER
+    # mode/perms/policy so those keep their own, more specific messages.
+    if tool_name in routes:
+        with contextlib.suppress(Exception):
+            from suijin.server.tools.lib import capability
+
+            ctx = capability.host_context(
+                candidates=[tool_name],
+                checks=route_capabilities()["checks"],
+                platforms=route_capabilities()["platforms"],
+                policy=dict(config or {}),
+            )
+            if tool_name not in capability.available_tools(ctx):
+                from suijin.modules.tools.lib.availability import install_hint, tool_dependencies
+
+                deps = tool_dependencies().get(tool_name) or []
+                hints = "; ".join(f"{b}: {install_hint(b)}" for b in deps)
+                return (
+                    f"Error: {tool_name} is not available on this host"
+                    + (f" (needs {', '.join(deps)})" if deps else "")
+                    + (f" — install: {hints}" if hints else "")
+                    + " because its check failed; use ensure_tools or the execute_terminal equivalents."
+                )
+
 
     # Track recon actions (for informational purposes only)
     RECON_TOOLS = {

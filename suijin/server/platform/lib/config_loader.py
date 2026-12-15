@@ -77,6 +77,10 @@ def _default_config() -> dict:
         "final_model_id": "deepseek-ai/DeepSeek-V4-Flash",
         "sentinel_model_id": SENTINEL_MODEL,
         "max_tokens_per_request": 8000,
+        # thread E (operator 2026-12-15): a FIXED compaction budget, the kept tail, the summary cap
+        "compaction_trigger_chars": 128_000,
+        "compaction_keep_recent": 5,
+        "compaction_summary_max_tokens": 1024,
         "temperature": 0.4,
         "metasploit_rpc_host": "127.0.0.1",
         "metasploit_rpc_port": METASPLOIT_RPC_PORT,

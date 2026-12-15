@@ -10,5 +10,11 @@
   },
   "dependencies": [
     "az"
-  ]
+  ],
+  "availability": {
+    "az_account_list": {
+      "check": "command -v az",
+      "why": "needs az"
+    }
+  }
 }

@@ -95,10 +95,38 @@ class TestEngineDetect:
 
     def test_docker_exec_gets_minus_i_for_stdin_streams(self, monkeypatch):
         monkeypatch.setattr(bx, "detect_engine", lambda interactive=True: "docker")
+        monkeypatch.setattr(bx, "docker_cli", lambda *a: ["docker", *a])
         argv = bx.box_cmd_argv("tar xzf - -C /opt", stdin_attached=True)
         assert argv[:4] == ["docker", "exec", "-i", "suijin-box"]
         plain = bx.box_cmd_argv("true")
         assert "-i" not in plain
+
+    def test_docker_calls_are_pinned_to_the_live_daemon(self, monkeypatch):
+        """A bare `docker build` resolves its builder through $HOME/.docker; a sandboxed
+        HOME sent it to a stale socket and the build died in `start VM: timed out`
+        (2026-12-15). The daemon URL is pinned on every docker call."""
+        monkeypatch.delenv("SUIJIN_DOCKER_HOST", raising=False)
+        monkeypatch.setattr(bx, "docker_context_pin", lambda: "")
+        monkeypatch.setattr(bx, "docker_host_pin", lambda: "unix:///run/engine.sock")
+        assert bx.docker_argv("build", ".") == ["docker", "--host", "unix:///run/engine.sock", "build", "."]
+        # an explicit context pin wins over the host pin
+        monkeypatch.setattr(bx, "docker_context_pin", lambda: "desktop-linux")
+        assert bx.docker_argv("ps") == ["docker", "--context", "desktop-linux", "ps"]
+
+    def test_no_host_pin_means_plain_docker(self, monkeypatch):
+        monkeypatch.setattr(bx, "docker_context_pin", lambda: "")
+        monkeypatch.setattr(bx, "docker_host_pin", lambda: "")
+        assert bx.docker_argv("ps") == ["docker", "ps"]
+
+    def test_host_pin_env_wins_and_config_is_next(self, monkeypatch):
+        monkeypatch.setenv("SUIJIN_DOCKER_HOST", "unix:///env.sock")
+        assert bx.docker_host_pin() == "unix:///env.sock"
+        monkeypatch.delenv("SUIJIN_DOCKER_HOST")
+        monkeypatch.setattr(bx, "_DAEMON_CACHE", {})
+        monkeypatch.setattr(
+            bx, "_run", lambda cmd, timeout=600: (0, "unix:///ctx.sock\n") if "context" in cmd else (1, "")
+        )
+        assert bx.docker_host_pin() == "unix:///ctx.sock"
 
     def test_docker_create_caps_resources_and_mounts_conditionally(self, monkeypatch):
         captured: dict[str, list] = {}
@@ -304,6 +332,7 @@ class TestAdopt:
         captured: dict[str, list] = {}
         monkeypatch.setattr(eng, "detect_engine", lambda interactive=True: "docker")
         monkeypatch.setattr(eng, "box_name", lambda: "ops-container")
+        monkeypatch.setattr(eng, "docker_argv", lambda *a: ["docker", *a])
         monkeypatch.setattr(eng, "_run", lambda cmd, timeout=600: (captured.setdefault("argv", cmd), (0, ""))[1])
         eng.run_in_box("true")
         assert captured["argv"] == ["docker", "exec", "ops-container", "bash", "-lc", "true"]
@@ -461,6 +490,7 @@ class TestCleanRowsAndCompat:
         import suijin.server.box.engine as eng
 
         monkeypatch.setattr(eng, "box_name", lambda: "suijin-box")
+        monkeypatch.setattr(eng, "docker_argv", lambda *a: ["docker", *a])
         assert eng._enter_argv("suijin", eng.ENGINE_DOCKER) == [
             "docker",
             "exec",
@@ -479,6 +509,7 @@ class TestCleanRowsAndCompat:
         import suijin.server.box.engine as eng
 
         monkeypatch.setattr(eng, "docker_context_pin", lambda: "")
+        monkeypatch.setattr(eng, "docker_host_pin", lambda: "")
         assert eng.docker_argv("ps") == ["docker", "ps"]
         monkeypatch.setattr(eng, "docker_context_pin", lambda: "desktop-linux")
         assert eng.docker_argv("ps") == ["docker", "--context", "desktop-linux", "ps"]

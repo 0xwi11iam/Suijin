@@ -36,29 +36,24 @@ class TestLocalContextWindow:
 
 class TestLocalCompactionBranch:
     def _compact_with(self, win_tokens, msgs):
-        """Drive think_node's compaction seam with a resolved window."""
-        from suijin.modules.agent.lib.compact import compact
+        """Drive the compaction seam with a resolved window."""
+        from suijin.modules.agent.lib.compact import compact, resolve_trigger
 
-        if win_tokens <= 8192:  # the LOCAL branch, mirrored from think_node
-            trigger = int(win_tokens * 4 * 0.70)
-            return compact(msgs, trigger_chars=trigger, keep_recent=6), trigger
-        trigger = max(160_000, int(win_tokens * 4 * 0.90))  # the cloud branch
-        return compact(msgs, trigger_chars=trigger), trigger
+        trig, keep = resolve_trigger({"context_window": win_tokens})
+        return compact(msgs, trigger_chars=trig, keep_recent=keep), trig
 
-    def test_local_window_fires_at_70_percent(self):
-        win = 4096
-        trigger = int(win * 4 * 0.70)  # 11_468 chars
-        big = [{"role": "user", "content": "x" * 900} for _ in range(30)]
-        out, trig = self._compact_with(win, big)
-        assert trig == trigger
+    def test_a_small_window_still_compacts(self):
+        # thread E: the trigger is the FIXED budget, so a small model compacts on
+        # the same 128k-char budget as a big one (the old 70%-of-4k branch is gone)
+        big = [{"role": "user", "content": "x" * 10_000} for _ in range(30)]
+        out, trig = self._compact_with(4096, big)
+        assert trig == 128_000
         assert len(out) < len(big)  # compacted — the loop bug is dead
 
-    def test_cloud_branch_keeps_the_floor(self):
-        # the floor bites below ~44k-token windows; a 1M window uses its own 90%
-        _, trig_floored = self._compact_with(32_768, [])
-        assert trig_floored == 160_000
+    def test_the_trigger_no_longer_scales_with_the_window(self):
+        _, trig_small = self._compact_with(32_768, [])
         _, trig_huge = self._compact_with(1_000_000, [])
-        assert trig_huge == int(1_000_000 * 4 * 0.90)  # unchanged for big models
+        assert trig_small == trig_huge == 128_000
 
 
 class TestFetchAuthPageIdempotency:

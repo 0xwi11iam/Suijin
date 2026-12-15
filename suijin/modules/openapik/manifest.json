@@ -17,5 +17,15 @@
       }
     }
   },
-  "dependencies": []
+  "dependencies": [],
+  "availability": {
+    "openapi_parse": {
+      "check": "true",
+      "why": "pure python, no external binary"
+    },
+    "openapi_find": {
+      "check": "true",
+      "why": "pure python, no external binary"
+    }
+  }
 }

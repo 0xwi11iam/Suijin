@@ -16,5 +16,15 @@
       }
     }
   },
-  "dependencies": []
+  "dependencies": [],
+  "availability": {
+    "resolve_host": {
+      "check": "true",
+      "why": "pure python, no external binary"
+    },
+    "reverse_dns": {
+      "check": "true",
+      "why": "pure python, no external binary"
+    }
+  }
 }

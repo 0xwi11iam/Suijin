@@ -26,5 +26,19 @@
       }
     }
   },
-  "dependencies": []
+  "dependencies": [],
+  "availability": {
+    "json_query": {
+      "check": "true",
+      "why": "pure python, no external binary"
+    },
+    "csv_query": {
+      "check": "true",
+      "why": "pure python, no external binary"
+    },
+    "table_markdown": {
+      "check": "true",
+      "why": "pure python, no external binary"
+    }
+  }
 }

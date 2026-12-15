@@ -12,5 +12,11 @@
   },
   "dependencies": [
     "dnsrecon"
-  ]
+  ],
+  "availability": {
+    "dnsrecon_run": {
+      "check": "command -v dnsrecon",
+      "why": "needs dnsrecon"
+    }
+  }
 }

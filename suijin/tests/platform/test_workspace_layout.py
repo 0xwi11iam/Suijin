@@ -2,7 +2,7 @@
 
 The contract (operator ruling 2026-10-12): ~/.suijin holds config/
 (WORKSPACE_DIR — profiles/skills/packs + operator settings) and
-engagements/ (one folder per run) plus system logs/ and caches/.
+engagements/ (one folder per run) plus system logs/ and cache/.
 Nothing else. The repo-level suijin_agent symlink is RETIRED —
 ensure_workspace_layout removes stale ones and never creates them.
 """
@@ -105,7 +105,7 @@ class TestCanonicalLayout:
     def test_clean_skeleton(self, tmp_path, monkeypatch):
         """ensure_global_layout creates the v7.2 roots. Explicit
         SUIJIN_WORKSPACE = SELF-CONTAINED (everything under the
-        override); prod mode engagements at base, logs/caches in
+        override); prod mode engagements at base, logs/cache in
         platform dirs (the 2026-10-19 clean ~/.suijin ruling)."""
         monkeypatch.setattr(ws, "WORKSPACE_DIR", tmp_path / "config")
         monkeypatch.setattr(ws, "_EXPLICIT_WS", True)
@@ -115,7 +115,7 @@ class TestCanonicalLayout:
             assert (tmp_path / "config" / name).is_dir(), name
         assert not (tmp_path / "outputs").exists()
         assert not (tmp_path / "engagements").exists()  # contained — no parent scatter
-        # prod mode: no override → engagements at base; logs/caches
+        # prod mode: no override → engagements at base; logs/cache
         # live in PLATFORM dirs, not ~/.suijin
         monkeypatch.delenv("SUIJIN_WORKSPACE")
         monkeypatch.setattr(ws, "_EXPLICIT_WS", False)

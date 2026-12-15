@@ -11,5 +11,11 @@
       }
     }
   },
-  "dependencies": []
+  "dependencies": [],
+  "availability": {
+    "encode_payload_context": {
+      "check": "true",
+      "why": "pure python, no external binary"
+    }
+  }
 }

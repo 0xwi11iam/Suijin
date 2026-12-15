@@ -1,14 +1,12 @@
 /**
  * One mesh message (plan section 5, the operator sketch is the pixel contract):
  * sender name ABOVE the bubble; the operator right-aligned and labelled Operator;
- * everyone else left. Each agent and the leader gets its own light hex bubble
- * colour (stable per identity, sender-colors.ts); @mentions stay emphasized,
- * in a deeper ink that reads on the light bubbles. No eyebrow lines.
+ * everyone else left. @mentions and @everyone are the ONE teal ink (`text-primary`)
+ * — no per-agent shades, no eyebrow lines.
  */
 import { memo } from "react";
 import { cn } from "@/lib/utils";
 import { splitMentions } from "./mentions";
-import { BUBBLE_INK, BUBBLE_MENTION_INK, senderColor } from "./sender-colors";
 import { meshSenderLabel, type MeshEnvelope } from "./types";
 
 function formatTime(ts: number | undefined): string {
@@ -37,19 +35,15 @@ export const MeshBubble = memo(function MeshBubble({ envelope }: { envelope: Mes
       {time && <time className="tabular-nums text-muted-foreground/70" dateTime={new Date(Number(envelope.ts_ms)).toISOString()}>{time}</time>}
       {optimistic && <span className="text-muted-foreground/70">sending…</span>}
     </div>
-    <div
-      data-mesh-bubble-body=""
-      style={operator ? undefined : { backgroundColor: senderColor(envelope.from ?? label, envelope.role), color: BUBBLE_INK }}
-      className={cn(
-        "max-w-[min(42rem,85%)] min-w-0 whitespace-pre-wrap break-words rounded-[var(--radius-panel)] px-3.5 py-2 text-[13.5px] leading-6",
-        operator
-          ? "bg-primary/15 text-foreground shadow-[inset_0_0_0_1px_var(--primary-border)]"
-          : "shadow-[inset_0_0_0_1px_rgba(0,0,0,0.18)]",
-      )}
-    >
+    <div className={cn(
+      "max-w-[min(42rem,85%)] min-w-0 whitespace-pre-wrap break-words rounded-[var(--radius-panel)] px-3.5 py-2 text-[13.5px] leading-6",
+      operator
+        ? "bg-primary/15 text-foreground shadow-[inset_0_0_0_1px_var(--primary-border)]"
+        : "bg-[var(--surface-hover)] text-foreground shadow-[inset_0_0_0_1px_var(--border)]",
+    )}>
       {body ? splitMentions(body).map((segment, index) => segment.mention
-        ? <mark key={index} data-mesh-mention="" style={operator ? undefined : { color: BUBBLE_MENTION_INK }} className={cn("rounded bg-transparent font-medium", operator ? "text-primary" : "")}>{segment.text}</mark>
-        : <span key={index}>{segment.text}</span>) : <span className="opacity-60">(empty message)</span>}
+        ? <mark key={index} data-mesh-mention="" className="rounded bg-transparent font-medium text-primary">{segment.text}</mark>
+        : <span key={index}>{segment.text}</span>) : <span className="text-muted-foreground">(empty message)</span>}
     </div>
   </article>;
 });

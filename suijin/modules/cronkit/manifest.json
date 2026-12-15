@@ -17,5 +17,15 @@
       }
     }
   },
-  "dependencies": []
+  "dependencies": [],
+  "availability": {
+    "cron_next": {
+      "check": "true",
+      "why": "pure python, no external binary"
+    },
+    "cron_explain": {
+      "check": "true",
+      "why": "pure python, no external binary"
+    }
+  }
 }

@@ -4,13 +4,17 @@ The old blanket mirror made every outside write land in a fake engagement
 copy ('the directorying is a mess'). Now: absolute non-system paths pass
 through REAL by default; the system floor never opens; contained mode is
 one config key away.
+
+Local access is a TOOL-layer ruling: it never moves HOME/TMPDIR out of the
+agent's own folder (operator 2026-12-15, host confinement) and never turns
+the OS jail off by itself.
 """
 
 from pathlib import Path
 
 import pytest
 
-from suijin.server.confinement import is_system_path, jail_path
+from suijin.server.confinement import confinement_status, is_system_path, jail_path
 
 
 @pytest.fixture()
@@ -56,20 +60,63 @@ class TestLocalAccess:
 
 
 class TestExecutorEnv:
-    def test_local_access_keeps_real_home(self, _eng, monkeypatch):
-        import os
+    """HOME/TMPDIR are the agent's own folder in BOTH access modes."""
 
+    def test_local_access_still_confines_home(self, _eng, monkeypatch):
         from suijin.server.confinement import executor_env
 
         monkeypatch.setattr("suijin.server.confinement.local_access_enabled", lambda: True)
         env = executor_env()
-        assert env["HOME"] == os.environ["HOME"]  # the REAL home
+        assert env["HOME"] == str(_eng / "eng" / "home")
+        assert env["TMPDIR"] == str(_eng / "eng" / "home" / "tmp")
 
     def test_contained_mode_confines_home(self, _eng, monkeypatch):
         from suijin.server.confinement import executor_env
 
         monkeypatch.setattr("suijin.server.confinement.local_access_enabled", lambda: False)
         env = executor_env()
-        assert (
-            "engagements" in env["HOME"] or str(_eng) in env["HOME"] or env["HOME"] != __import__("os").environ["HOME"]
-        )
+        assert env["HOME"] == str(_eng / "eng" / "home")
+
+    def test_both_modes_agree_on_home(self, _eng, monkeypatch):
+        """The ruling changes tool-layer targets, never the process env."""
+        from suijin.server.confinement import executor_env
+
+        monkeypatch.setattr("suijin.server.confinement.local_access_enabled", lambda: True)
+        local = executor_env()["HOME"]
+        monkeypatch.setattr("suijin.server.confinement.local_access_enabled", lambda: False)
+        contained = executor_env()["HOME"]
+        assert local == contained
+
+
+class TestConfinementStatus:
+    """One honest opinion about what is in force, both ways."""
+
+    def test_jailed_when_sandbox_available_and_enabled(self, _eng, monkeypatch):
+        monkeypatch.setattr("suijin.server.confinement.sandbox_exec_available", lambda: True)
+        monkeypatch.setattr("suijin.server.confinement._strict", lambda: True)
+        st = confinement_status()
+        assert st["jailed"] is True and st["reason"] == ""
+        assert st["env_home"].endswith("/eng/home") and st["env_tmpdir"].endswith("/eng/home/tmp")
+
+    def test_not_jailed_says_why_when_sandbox_missing(self, _eng, monkeypatch):
+        monkeypatch.setattr("suijin.server.confinement.sandbox_exec_available", lambda: False)
+        monkeypatch.setattr("suijin.server.confinement._strict", lambda: True)
+        st = confinement_status()
+        assert st["jailed"] is False and "no OS sandbox" in st["reason"]
+
+    def test_not_jailed_says_why_when_disabled(self, _eng, monkeypatch):
+        monkeypatch.setattr("suijin.server.confinement.sandbox_exec_available", lambda: True)
+        monkeypatch.setattr("suijin.server.confinement._strict", lambda: False)
+        st = confinement_status()
+        assert st["jailed"] is False and "executor_sandbox" in st["reason"]
+
+    def test_local_access_does_not_decide_the_jail(self, _eng, monkeypatch):
+        """The 2026-10-30 ruling once skipped the jail; the 2026-12-15 task
+        says the jail runs whenever available and the policy allows."""
+        from suijin.server.confinement import wrap_exec
+
+        monkeypatch.setattr("suijin.server.confinement.sandbox_exec_available", lambda: True)
+        monkeypatch.setattr("suijin.server.confinement._strict", lambda: True)
+        monkeypatch.setattr("suijin.server.confinement.local_access_enabled", lambda: True)
+        argv, jailed = wrap_exec(["ls"])
+        assert jailed is True and argv[0] == "/usr/bin/sandbox-exec"

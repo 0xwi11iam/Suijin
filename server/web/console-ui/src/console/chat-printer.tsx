@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { ArrowUp, Brain, Pause, Play } from "lucide-react";
+import { ArrowUp, Brain, Layers, Pause, Play } from "lucide-react";
 import { Markdown } from "@/console/markdown";
 import { JsonView } from "@/console/json-view";
 import { TerminalOutput } from "@/console/terminal-output";
@@ -33,11 +33,15 @@ export interface PrinterEvent {
   call?: { id?: string; name?: string; arguments?: unknown };
   result?: string;
   ts?: string;
+  /** Compaction: "running" while it works, "done" once the summary is in place. */
+  state?: string;
+  elapsedMs?: number;
 }
 
 type Block =
   | { kind: "user"; text: string; ts: string }
   | { kind: "thinking"; text: string; ts: string; started?: string; ended?: string }
+  | { kind: "compacting"; state: "running" | "done"; elapsedMs?: number; ts: string }
   | { kind: "say"; text: string; ts: string }
   | { kind: "answer"; text: string; ts: string }
   | { kind: "tool"; id: string; name: string; args: unknown; output?: string; ts: string; hidden?: boolean }
@@ -60,6 +64,19 @@ function applyEvents(blocks: Block[], events: PrinterEvent[]): Block[] {
       case "say":
         out.push({ kind: "say", text: String(e.text ?? ""), ts });
         break;
+      case "compaction": {
+        // A running record updates the last compacting block in place; a done record
+        // closes it. The conversation continues right after - nothing else changes.
+        const state = e.state === "done" ? "done" : "running";
+        const elapsedMs = typeof e.elapsedMs === "number" ? e.elapsedMs : undefined;
+        const last = out[out.length - 1];
+        if (last && last.kind === "compacting" && last.state === "running") {
+          out[out.length - 1] = { ...last, state, elapsedMs };
+        } else {
+          out.push({ kind: "compacting", state, elapsedMs, ts });
+        }
+        break;
+      }
       case "reasoning-delta": {
         const last = out[out.length - 1];
         // A RECORD event (it carries started/ended) re-delivers what already streamed
@@ -281,6 +298,13 @@ export function ChatPrinter({ events, sessionKey, working, paused, onSend, onTog
               return <div key={`${sessionKey}-u-${index}`} className="flex justify-end"><div className="max-w-[70%] rounded-2xl border border-line/60 bg-field/60 px-4 py-2 text-[14px] text-foreground">{block.text}</div></div>;
             case "thinking":
               return <ThinkingBlock key={`th-${sessionKey}-${index}`} text={block.text} ended={!working || index !== blocks.length - 1} seconds={thinkingSecs[index] ?? null} />;
+            case "compacting":
+              // Same style as the thinking header: icon at the front, one line.
+              return <div key={`cp-${sessionKey}-${index}`} data-compaction-block="" className="my-1 flex items-center gap-1.5 px-1 text-sm text-foreground/75">
+                {block.state === "running"
+                  ? <><span className="size-3 animate-spin rounded-full border-2 border-muted-foreground/30 border-t-foreground" aria-hidden="true" /><span>Compacting</span></>
+                  : <><Layers aria-hidden="true" strokeWidth={1.5} className="size-3.5 shrink-0 text-muted-foreground/70" /><span className="tabular-nums">{typeof block.elapsedMs === "number" ? `Compacted in ${Math.max(1, Math.round(block.elapsedMs / 1000))}s` : "Compacted"}</span></>}
+              </div>;
             case "say":
               return <div key={`${sessionKey}-s-${index}`} className="px-1 text-[14px] text-foreground/90"><Markdown text={block.text} muted /></div>;
             case "answer":

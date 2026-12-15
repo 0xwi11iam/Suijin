@@ -22,12 +22,24 @@ import type { MeshEnvelope, MeshRail as MeshRailData } from "../src/mesh/types";
 import { BackendClient } from "../src/lib/backend-client";
 import { BackendApiContext } from "../src/backend-context";
 import { MeshPage } from "../src/pages/mesh-page";
+import type { BackendApi } from "../src/api";
 
 afterEach(() => { cleanup(); vi.useRealTimers(); });
 
-const wrap = (node: ReactNode) => {
+/** The rail's swarm rows read the swarm and box boards, so every render is backend-bound. */
+const backend = (webFetchJson: (path: string, init?: RequestInit) => Promise<unknown>) => ({
+  client: new BackendClient("local", async () => new Response("{}")),
+  webFetchJson,
+});
+const quietBackend = backend(async (path: string) => {
+  if (path === "/api/ops/swarms") return { swarms: [] };
+  if (path === "/api/ops/boxes") return { engine: "not running", sandboxes: [], pool: { size: 0, target: 0 } };
+  throw new Error(`unexpected ${path}`);
+});
+
+const wrap = (node: ReactNode, api: unknown = quietBackend) => {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(createElement(QueryClientProvider, { client }, createElement(MemoryRouter, null, node)));
+  return render(createElement(BackendApiContext, { value: api as BackendApi }, createElement(QueryClientProvider, { client }, createElement(MemoryRouter, null, node))));
 };
 
 const RAIL: MeshRailData = {
@@ -108,31 +120,13 @@ describe("bubbles: alignment and mention emphasis", () => {
     expect(bubbles[1]!.querySelector("[data-mesh-sender]")!.textContent).toBe("agent-0001-host");
   });
 
-  it("emphasizes @mentions and @everyone in a readable ink, and nothing else", () => {
+  it("emphasizes @mentions and @everyone in the one teal ink, and nothing else", () => {
     wrap(createElement(MeshBubble, { envelope: envelope({ body: "@agent-0002-box take the API, @everyone heads up. mail ops@acme.com" }) }));
     const marks = [...document.querySelectorAll<HTMLElement>("[data-mesh-mention]")];
     expect(marks.map(node => node.textContent)).toEqual(["@agent-0002-box", "@everyone"]);
-    // On a light sender bubble the mention ink is the deeper teal (contrast), set inline.
-    for (const mark of marks) expect(mark.style.color).toBe("rgb(14, 116, 144)");
+    for (const mark of marks) expect(mark.className).toContain("text-primary");
     // The email stays plain text.
     expect(marks.some(mark => mark.textContent?.includes("acme.com"))).toBe(false);
-  });
-
-  it("gives each sender a stable light hex bubble colour; the leader has its own fixed shade", () => {
-    const seen = new Map<string, string[]>();
-    for (const from of ["agent-0001-host", "agent-0002-box", "agent-0003-host", "agent-0001-host"]) {
-      const { container, unmount } = wrap(createElement(MeshBubble, { envelope: envelope({ from, role: "agent", body: "hi" }) }));
-      const bubble = container.querySelector<HTMLElement>("[data-mesh-bubble-body]")!;
-      const color = bubble.style.backgroundColor;
-      expect(color).toMatch(/^rgb\(/);
-      seen.set(from, [...(seen.get(from) ?? []), color]);
-      unmount();
-    }
-    // Deterministic: the same identity keeps its colour.
-    expect(new Set(seen.get("agent-0001-host")).size).toBe(1);
-    const leader = wrap(createElement(MeshBubble, { envelope: envelope({ from: "Leader", role: "leader", body: "hi" }) }));
-    const leaderBubble = leader.container.querySelector<HTMLElement>("[data-mesh-bubble-body]")!;
-    expect(leaderBubble.style.backgroundColor).toBe("rgb(255, 216, 168)");
   });
 
   it("splits mentions without losing a character", () => {

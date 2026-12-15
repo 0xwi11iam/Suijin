@@ -28,6 +28,24 @@ per-engagement journals under `~/.suijin/`. Python backend in `suijin/`
 - Composer attachments: ONE model (`console-ui/src/console/composer-attachment-model.ts`)
   — the chat composer and the hero both render it; chat accepts images + text/code (they
   ride the message to `validate_attachments`), engagements accept text only (inbox upload).
+- Tool availability (thread D, 2026-12-15): `suijin/server/tools/lib/capability.py`
+  is the ONE source of truth (`available_tools(ToolContext)` = installed check ∧
+  grants ∧ policy ∧ platform ∧ mode ∧ phase). Every pack manifest declares a
+  per-tool `availability: {check, why}` (binary packs: `command -v X` or a python
+  import; pure-python packs: `true` + the explicit why). Consumers: the prompt
+  catalog (`prompts/tool_registry.build_tool_catalog_prompt`), the executor
+  (`dispatch.route_capabilities` / `available_route_tools` + the `route_tool`
+  refusal) and `tool_inventory`. Probe results memoize per (scope, tool, command),
+  the set per context key; `capability.reset_probes()` is the seam.
+- Compaction (thread E, 2026-12-15): `suijin/server/agent/lib/compact.py` is the ONE engine
+  (`plan_for` → `compact` → `apply_compaction`). A FIXED 128k-char budget
+  (`compaction_trigger_chars`), the last 5 messages verbatim (`compaction_keep_recent`),
+  an AI-written summary capped by the request's own max_tokens
+  (`compaction_summary_max_tokens`), the deterministic digest as the honest fallback
+  (the journal record names which path ran), pins verbatim above the summary, and a
+  model-switch trigger when history no longer fits the NEW model's window. Call sites:
+  `think_node.py` (the only place a model switch happens), `worker_loop.py`, and
+  `/compact` in `run_commands.py`.
 - Everything since 2026-12-06 is UNCOMMITTED on `main` — the working
   tree is the truth, not git history.
 - Web console runs on :8790 (`suijin web`); server stdout/stderr land in
@@ -60,13 +78,35 @@ per-engagement journals under `~/.suijin/`. Python backend in `suijin/`
 - `suijin/server/tools/lib/` — dispatch, http_replay (governed + raw,
   scope-gated), transport_guards (scope/rate/identity rails),
   findings, auth_session.
+- `suijin/server/browser_service.py` — the ONE owner of Playwright
+  launches (thread C, 2026-12-15): `launch()` headless by default,
+  `jar_context(target)` (context born with the shared jar's cookies,
+  read per call), `persistent_context`, and capture
+  (`start_capture`/`stop_capture` → auto-saves
+  `~/.suijin/browser/sessions/<target>.json`). The headed launch is
+  capture ONLY; the mcp_playwright pack, browser daemon and watch
+  recorder all route through it. CLI: `suijin capture start|stop <target>`.
 - `suijin/server/providers/lib/__init__.py` — provider transports;
   `zai:`-prefixed models route authoritatively by prefix; retry cadence
   helpers (`is_retryable_transport_error`, `operator_retry_delay`) are
   shared by worker_loop and chat_operator.
-- `suijin/server/confinement.py` — write jail; `jail_path` is
-  resolve-checked; `local_access=true` (default) passes real paths
-  outside the system floor (operator ruling).
+- `suijin/server/confinement.py` — the ONE confinement opinion (thread F,
+  2026-12-15): `jail_path` (tool-layer write targets, resolve-checked;
+  `local_access=true` passes real paths outside the system floor),
+  `executor_env` (HOME/TMPDIR always inside the agent's own engagement
+  folder, both access modes), `wrap_exec` (OS jail when sandbox-exec exists
+  and `executor_sandbox` is on, independent of local_access) and
+  `confinement_status` (jailed + the honest reason when not). The terminal
+  result's first line and the shell banner report the jail state; the
+  agent prompt's host contract renders the live answer.
+- `suijin/server/platform/lib/workspace.py` `LAYOUT` is the documented
+  `~/.suijin` layout (one owner per folder); `tests/platform/test_runtime_layout.py`
+  holds it to the dirs the code resolves. `cache/` is the only cache root.
+- `suijin/server/box/` (hypervisor sandboxes) and `suijin/server/swarm/control_boxes.py`
+  (the curses box manager): docker calls are pinned to the live daemon
+  (`engine.docker_cli` / `engine.docker_host_pin`) so a sandboxed HOME cannot
+  send them to a stale socket; `hypervisor.sandbox_start` restarts a stopped box;
+  sandbox rows carry the owning `swarm` id as a field.
 - Dual namespace: `suijin.modules.*` imports alias `suijin.server.*` via
   the meta-path unifier (`platform/lib/namespace_unifier.py`) — one
   module object per file; do not add new `suijin.modules` imports.

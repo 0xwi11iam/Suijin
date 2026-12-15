@@ -11,6 +11,8 @@ This registry feeds the dynamic system prompt builder. Dict insertion
 order defines tool priority (first = highest).
 """
 
+import contextlib
+
 TOOL_REGISTRY = {
     # ===== Core Execution =====
     "execute_terminal": {
@@ -447,19 +449,6 @@ TOOL_REGISTRY = {
             "That is the whole flow. A shell `echo` cannot satisfy the marker."
         ),
     },
-    "request_auth": {
-        "purpose": "Get authenticated access — the operator provides credentials, tokens, or does a browser login",
-        "when_to_use": "When you hit a login wall (401/403/redirect-to-login) and need authenticated testing.",
-        "args_format": '"target": "api.example.com", "hint": "login form", "login_url": "https://api.example.com/login"',
-        "description": (
-            "request_auth — the operator helps you sign in. When you hit an auth wall "
-            "(401, 403, login redirect), call this instead of guessing credentials. "
-            "The operator provides credentials (user/pass), a token/cookie, or does "
-            "a browser login (2FA/CAPTCHA handled by the human). "
-            "Store the result with creds_add, then use http_request(credential=name). "
-            "Never guess passwords. Never try common credentials. Ask."
-        ),
-    },
     "nmap_scan": {
         "purpose": "Ports/services/versions — the recon first move",
         "when_to_use": "First contact with a host, or when service versions matter for CVE matching.",
@@ -635,7 +624,6 @@ _ALL_TOOLS = {
     "source_map_probe",
     "search_cve",
     "catalog_exploit",
-    "request_auth",
     "nmap_scan",
     "gobuster_dir",
     "gobuster_dns",
@@ -740,7 +728,30 @@ def get_allowed_tools_for_phase(phase: str) -> list[str]:
     return sorted(PHASE_TOOLS.get(phase, set()))
 
 
-def build_tool_catalog_prompt(phase: str = "informational") -> str:
+def available_catalog_context(*, phase: str = "informational", **kw):
+    """The capability context for a prompt build.
+
+    Fills the shipped defaults from the live system: the candidate set is
+    the route table (what the executor can actually call), each tool's
+    availability check comes from its pack manifest, and its platforms from
+    the same manifest. Callers override any field (grants, policy, role,
+    platform, checks, runner inputs).
+    """
+    from suijin.server.tools.lib import capability as _cap
+
+    kw.setdefault("phase", phase)
+    kw.setdefault("phase_tools", PHASE_TOOLS)
+    with contextlib.suppress(Exception):
+        from suijin.server.tools.lib.dispatch import route_capabilities
+
+        caps = route_capabilities()
+        kw.setdefault("candidates", caps["candidates"])
+        kw.setdefault("checks", caps["checks"])
+        kw.setdefault("platforms", caps["platforms"])
+    return _cap.ToolContext(**kw)
+
+
+def build_tool_catalog_prompt(phase: str = "informational", ctx=None, runner=None) -> str:
     """Build the tool catalog section for the system prompt.
 
     The DIET (the 17.6k-char catalog was ~30% of every turn's input):
@@ -748,8 +759,19 @@ def build_tool_catalog_prompt(phase: str = "informational") -> str:
     in only when it adds signal the purpose line doesn't already carry.
     The [warn] long-running marker rides the same line. Strategy doctrine
     lives in base.py, not here (it was duplicated verbatim).
+
+    The tool set comes from `capability.available_tools` — the SAME
+    function the executor's route table resolves against (operator
+    2026-12-15). A tool this agent is not granted, or whose declared check
+    fails on this host, is never advertised. A missing tool is silent by
+    default; with ``ctx.policy["announce_missing"]`` the catalog appends
+    one honest line naming what is not installed.
     """
-    allowed = get_allowed_tools_for_phase(phase)
+    from suijin.server.tools.lib import capability as _cap
+
+    if ctx is None:
+        ctx = available_catalog_context(phase=phase)
+    allowed = _cap.available_tools(ctx, runner=runner)
     lines = ["## Available Tools (phase: {})".format(phase), ""]
     lines.append("name(args) — what it does. Copy arg names EXACTLY.")
     lines.append("")
@@ -779,14 +801,24 @@ def build_tool_catalog_prompt(phase: str = "informational") -> str:
             extra = "  [LONG-RUNNING: background=true]"
         lines.append(f"- {tool_name}({args}) — {purpose}{extra}")
 
+    if (ctx.policy or {}).get("announce_missing"):
+        missing = sorted(
+            t
+            for t in set(ctx.candidates) - set(allowed)
+            if _cap.granted_tools(ctx, [t]) and _cap.mode_allows(t, ctx) and _cap.phase_allows(t, ctx)
+        )
+        if missing:
+            lines.append("")
+            lines.append(
+                "Not installed on this host — do not call these, a call fails before it runs: "
+                + ", ".join(missing[:25])
+                + ("…" if len(missing) > 25 else "")
+            )
+
     lines.append("")
     lines.append(
         "Long-running tools MUST set background:true so the agent keeps working while they run — a blocking tool stalls the whole hunt; collect via job_status/job_wait/job_output. "
         "Doctrine above."
     )
     lines.append("")
-    return "\n".join(lines)
-    lines.append("5. **Log everything** — write_note after every finding, even negatives.")
-    lines.append("6. **One tool per turn** — emit exactly ONE tool call per decision.")
-
     return "\n".join(lines)

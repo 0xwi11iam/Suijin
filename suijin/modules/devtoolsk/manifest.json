@@ -45,5 +45,31 @@
       }
     }
   },
-  "dependencies": []
+  "dependencies": [],
+  "availability": {
+    "json_tool": {
+      "check": "true",
+      "why": "pure python, no external binary"
+    },
+    "text_diff": {
+      "check": "true",
+      "why": "pure python, no external binary"
+    },
+    "convert_base": {
+      "check": "true",
+      "why": "pure python, no external binary"
+    },
+    "ts_convert": {
+      "check": "true",
+      "why": "pure python, no external binary"
+    },
+    "basic_stats": {
+      "check": "true",
+      "why": "pure python, no external binary"
+    },
+    "regex_test": {
+      "check": "true",
+      "why": "pure python, no external binary"
+    }
+  }
 }

@@ -1072,6 +1072,32 @@ def _run_auth_session(args) -> int:
     return run_auth_cmd(args)
 
 
+def run_capture_cmd(action: str, target: str) -> int:
+    """`suijin capture start|stop <target>` — the ONE visible browser.
+
+    start opens Playwright's Chromium on a persistent profile for the
+    target; stop closes it and AUTO-SAVES the session into the shared
+    jar (~/.suijin/browser/sessions/<target>.json). Every engagement
+    reads that jar on its next request, so a capture works live.
+    """
+    from suijin.server import browser_service
+
+    act = str(action or "").strip().lower()
+    tgt = str(target or "").strip()
+    if not tgt:
+        print("usage: suijin capture start|stop <target>")
+        return 1
+    if act == "start":
+        print(browser_service.start_capture(tgt))
+        return 0
+    if act == "stop":
+        msg = browser_service.stop_capture(tgt)
+        print(msg)
+        return 0 if not msg.startswith("no capture") else 1
+    print(f"unknown capture action '{action}' — start | stop")
+    return 1
+
+
 def run_sandbox_cmd(action: str, name: str = "", tail: int = 40, n: int | None = None) -> int:
     """`suijin sandbox …` — the hypervisor verbs."""
     from rich.console import Console
@@ -2808,6 +2834,7 @@ _KNOWN_VERBS = frozenset(
         "install",
         "authorize",
         "auth",
+        "capture",
         "sandbox",
         "browser",
         "ledger",
@@ -3301,6 +3328,13 @@ def main(argv=None):
     sess_p.add_argument("--domain", default="", help="cookie domain override (heuristic default: parent domain)")
     sess_p.add_argument("--list", action="store_true", help="list saved sessions")
     sess_p.set_defaults(func=_run_auth_session)
+
+    # capture: the ONE visible browser, persistent profile, auto-save to the
+    # shared jar on stop (operator 2026-12-15)
+    cap_p = sub.add_parser("capture", help="visible browser capture: log in, stop saves the shared cookie jar")
+    cap_p.add_argument("action", choices=["start", "stop"], help="start opens the window; stop saves the jar and closes it")
+    cap_p.add_argument("target", help="target host or URL (the jar is per target, shared by every engagement)")
+    cap_p.set_defaults(func=lambda a: run_capture_cmd(a.action, a.target))
 
     # bb-scope: bind a bug-bounty program page's scope (advisory) via bugscope
     # ('scope' is taken by the Burp-style target-scope TUI)

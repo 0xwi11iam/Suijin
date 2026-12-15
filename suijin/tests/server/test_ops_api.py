@@ -403,12 +403,29 @@ def test_engagement_events_filter_by_kind_and_mask_secrets(runtime):
 
 
 def test_sandbox_names_say_whose_they_are():
-    assert box_status.classify("suijin-sbx-pool-1700000000-ab12") == {"pooled": True, "engagement": "", "identity": ""}
+    assert box_status.classify("suijin-sbx-pool-1700000000-ab12") == {
+        "pooled": True,
+        "engagement": "",
+        "identity": "",
+        "swarm": "",
+    }
     assert box_status.classify("suijin-sbx-my-target-agent-1490-ab09") == {
         "pooled": False,
         "engagement": "my-target",
         "identity": "agent-1490-ab09",
+        "swarm": "my-target",
     }
+
+
+def test_sandbox_rows_carry_the_owning_swarm_id(monkeypatch):
+    """The board hands the swarm id as a FIELD, so consumers never string-match the name."""
+    row = box_status.classify("suijin-sbx-swarm-1729-agent-1490-ab09")
+    assert row["swarm"] == "swarm-1729" and row["swarm"] == row["engagement"]
+
+    listing = "suijin-sbx-swarm-1729-agent-1490-ab09\tUp 3 minutes\t3 minutes\n"
+    monkeypatch.setattr(hypervisor, "_docker", lambda *a, **k: (0, listing))
+    rows = hypervisor.sandbox_ls()
+    assert rows and rows[0]["swarm"] == "swarm-1729" and rows[0]["status"] == "Up 3 minutes"
 
 
 def test_boxes_refuse_to_act_when_no_engine_is_running(runtime, monkeypatch):
@@ -417,7 +434,49 @@ def test_boxes_refuse_to_act_when_no_engine_is_running(runtime, monkeypatch):
     assert ops_api.ops_boxes_destroy_idle().status_code == 409
     assert ops_api.ops_boxes_gc().status_code == 409
     assert ops_api.ops_sandbox_stop("suijin-sbx-x").status_code == 409
+    assert ops_api.ops_sandbox_start("suijin-sbx-x").status_code == 409
     assert ops_api.ops_boxes()["engine"] == "not running"
+
+
+def test_sandbox_start_restarts_a_stopped_box(runtime, monkeypatch):
+    monkeypatch.setattr(box_status, "_engine_socket", lambda: "/tmp/docker.sock")
+    monkeypatch.setattr(box_status, "refresh_now", lambda: {})
+    calls: list = []
+
+    def fake_start(name):
+        calls.append(name)
+        return True, "started"
+
+    monkeypatch.setattr(hypervisor, "sandbox_start", fake_start)
+    out = ops_api.ops_sandbox_start("suijin-sbx-a-agent-1")
+    assert out == {"ok": True, "name": "suijin-sbx-a-agent-1", "note": "started"}
+    assert calls == ["suijin-sbx-a-agent-1"]
+    assert ops_api.ops_sandbox_start("not-a-box").status_code == 400
+
+
+def test_sandbox_start_is_honest_about_a_missing_box(monkeypatch):
+    """hypervisor.sandbox_start: a missing box is a failure with the reason;
+    an already-running one is a success without a second start call."""
+    from suijin.server.box import hypervisor
+
+    runs: list = []
+
+    def fake_docker(*args, timeout=900, check=False, wake=True):
+        runs.append(args)
+        if args[0] == "inspect":
+            if args[-1] == "running-box":
+                return 0, "true"
+            if args[-1] == "stopped-box":
+                return 0, "false"
+            return 1, "Error: No such object"
+        return 0, "started"
+
+    monkeypatch.setattr(hypervisor, "_docker", fake_docker)
+    assert hypervisor.sandbox_start("running-box") == (True, "already running")
+    assert hypervisor.sandbox_start("stopped-box") == (True, "started")
+    ok, note = hypervisor.sandbox_start("gone-box")
+    assert ok is False and "no such box" in note
+    assert [r[0] for r in runs] == ["inspect", "inspect", "start", "inspect"]
 
 
 def test_summon_targets_the_asked_size_and_only_through_the_hypervisor(runtime, monkeypatch):

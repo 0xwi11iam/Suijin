@@ -23,11 +23,21 @@ class TestClassicToolsInCatalog:
         assert not missing, f"invisible tools: {missing}"
 
     def test_catalog_prompt_renders_the_classics(self):
-        from suijin.modules.agent.lib.prompts.tool_registry import build_tool_catalog_prompt
+        """Capability-derived (2026-12-15): a classic renders exactly when it
+        is available on this host. The catalog never advertises a tool whose
+        declared check fails (that was the phantom-tool bug class), so the
+        pin is both directions against the one source of truth."""
+        from suijin.modules.agent.lib.prompts.tool_registry import (
+            available_catalog_context,
+            build_tool_catalog_prompt,
+        )
+        from suijin.server.tools.lib import capability
 
-        prompt = build_tool_catalog_prompt("informational")
+        ctx = available_catalog_context(phase="informational")
+        available = set(capability.available_tools(ctx))
+        prompt = build_tool_catalog_prompt("informational", ctx=ctx)
         for name in ("nmap_scan", "gobuster_dir", "katana_crawl", "ffuf_fuzz", "tool_inventory"):
-            assert name in prompt, name
+            assert (f"- {name}(" in prompt) == (name in available), name
 
 
 class TestToolInventory:

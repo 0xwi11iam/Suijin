@@ -408,7 +408,7 @@ class TestRepoAnchoredPaths:
     never CWD-dependent, never scattered into $HOME or /tmp."""
 
     def test_paths_anchored_to_workspace_caches(self, monkeypatch):
-        # v4.1: runtime data lives in the agent workspace (caches/), not
+        # v4.1: runtime data lives in the agent workspace (cache/), not
         # the package — a built KB survives reinstalls and, in Docker,
         # container recreation (workspace is the volume)
         from suijin.modules.platform.lib import workspace as _ws
@@ -416,9 +416,9 @@ class TestRepoAnchoredPaths:
         # v5.3: force repo-local AND recomputed kb paths (DB_PATH/CACHE_DIR
         # resolve at kb import; the durable workspace may have won there)
         monkeypatch.setattr(_ws, "WORKSPACE_DIR", _ws.PROJECT_DIR / "suijin_agent")
-        monkeypatch.setattr(kbmod, "DB_PATH", _ws.WORKSPACE_DIR / "caches" / "kb.sqlite3")
-        monkeypatch.setattr(kbmod, "CACHE_DIR", _ws.WORKSPACE_DIR / "caches" / "kb_cache")
-        caches = _ws.WORKSPACE_DIR / "caches"
+        monkeypatch.setattr(kbmod, "DB_PATH", _ws.WORKSPACE_DIR / "cache" / "kb.sqlite3")
+        monkeypatch.setattr(kbmod, "CACHE_DIR", _ws.WORKSPACE_DIR / "cache" / "kb_cache")
+        caches = _ws.WORKSPACE_DIR / "cache"
         assert caches / "kb.sqlite3" == kbmod.DB_PATH
         assert caches / "kb_cache" == kbmod.CACHE_DIR
         assert kbmod.DB_PATH.is_absolute()
@@ -428,7 +428,7 @@ class TestRepoAnchoredPaths:
         monkeypatch.chdir(tmp_path)
         from suijin.modules.platform.lib.workspace import WORKSPACE_DIR
 
-        caches = WORKSPACE_DIR / "caches"
+        caches = WORKSPACE_DIR / "cache"
         assert caches / "kb.sqlite3" == kbmod.DB_PATH
         assert caches / "kb_cache" == kbmod.CACHE_DIR
 
@@ -509,12 +509,12 @@ class TestWorkspaceIntegrity:
         # v5.3: WORKSPACE_DIR may resolve durable (~/.suijin/workspace) on
         # an installed layout — force repo-local and align kb's paths
         monkeypatch.setattr(_ws, "WORKSPACE_DIR", _ws.PROJECT_DIR / "suijin_agent")
-        monkeypatch.setattr(kbmod, "DB_PATH", _ws.WORKSPACE_DIR / "caches" / "kb.sqlite3")
-        monkeypatch.setattr(kbmod, "CACHE_DIR", _ws.WORKSPACE_DIR / "caches" / "kb_cache")
+        monkeypatch.setattr(kbmod, "DB_PATH", _ws.WORKSPACE_DIR / "cache" / "kb.sqlite3")
+        monkeypatch.setattr(kbmod, "CACHE_DIR", _ws.WORKSPACE_DIR / "cache" / "kb_cache")
         WORKSPACE_DIR, PROJECT_DIR = _ws.WORKSPACE_DIR, _ws.PROJECT_DIR
 
         assert WORKSPACE_DIR == PROJECT_DIR / "suijin_agent"
-        caches = WORKSPACE_DIR / "caches"
+        caches = WORKSPACE_DIR / "cache"
         assert kbmod.DB_PATH.parent == caches
         assert kbmod.CACHE_DIR.parent == caches
         assert kbmod.DB_PATH != WORKSPACE_DIR / "kb.sqlite3"  # not at root

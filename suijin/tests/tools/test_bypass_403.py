@@ -147,5 +147,5 @@ def test_zero_wins_names_untried_avenues(monkeypatch):
     )
     out = b.bypass_403("https://example.com/secret")
     assert "NOT PROVEN CLOSED" in out
-    for needle in ("request_auth", "ffuf_fuzz", "chain_suggest"):
+    for needle in ("ask the operator", "ffuf_fuzz", "chain_suggest"):
         assert needle in out, needle

@@ -16,5 +16,15 @@
       }
     }
   },
-  "dependencies": []
+  "dependencies": [],
+  "availability": {
+    "url_parse": {
+      "check": "true",
+      "why": "pure python, no external binary"
+    },
+    "param_table": {
+      "check": "true",
+      "why": "pure python, no external binary"
+    }
+  }
 }

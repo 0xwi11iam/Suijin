@@ -101,6 +101,16 @@ class TestOneOpinionEndToEnd:
         picker = ask.auth_picker_question("need login for http://t.example:6000/x")
         assert "AUTH NEEDED: http://t.example:6000" in picker and "[1]" in picker and "[4]" in picker
 
+    def test_browser_choice_is_a_real_capture_choice(self):
+        """[3] browser login is wired to the capture flow (operator
+        2026-12-15): the picker offers it, parsing yields it, and the note
+        the agent reads names the shared jar in plain words."""
+        picker = ask.auth_picker_question("need login for example.com")
+        assert "[3] Browser login" in picker
+        assert ask.parse_auth_choice("3").kind == "browser"
+        note = ask.capture_note_for("example.com")
+        assert "example.com" in note and "jar" in note.lower()
+
     def test_choice_parsing_every_shape(self):
         assert ask.parse_auth_choice("1 user:pass").kind == "credentials"
         assert ask.parse_auth_choice("1 user:pass").value == "user:pass"

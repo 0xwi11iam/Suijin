@@ -16,5 +16,15 @@
       }
     }
   },
-  "dependencies": []
+  "dependencies": [],
+  "availability": {
+    "tf_scan": {
+      "check": "true",
+      "why": "pure python, no external binary"
+    },
+    "dockerfile_scan": {
+      "check": "true",
+      "why": "pure python, no external binary"
+    }
+  }
 }

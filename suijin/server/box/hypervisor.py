@@ -123,7 +123,12 @@ def _docker(*args: str, timeout: int = 900, check: bool = False, wake: bool = Tr
     listening it answers at once instead of starting one."""
     if not wake and not engine_socket():
         return 1, "no container engine is running"
-    cmd = [_engine_bin(), *args]
+    if _engine_bin() == "docker":
+        from suijin.server.box.engine import docker_cli
+
+        cmd = docker_cli(*args)
+    else:
+        cmd = [_engine_bin(), *args]
     try:
         r = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, stdin=subprocess.DEVNULL)
         out = (r.stdout or "") + (r.stderr or "")
@@ -309,7 +314,10 @@ def sandbox_spec(name: str, coordinator: str, identity: str, engagement: str = "
         # config loader resolves ~/.suijin/config; HOME=/root in image
         "HOME": "/root",
     }
-    argv = ["--coordinator", coordinator, "--identity", identity]
+    # THE SWARM ID REACHES THE AGENT (operator 2026-12-15): without it the
+    # boxed agent runs as swarm "default" and its mesh mail, mission and
+    # journal rows land outside the swarm that spawned it.
+    argv = ["--coordinator", coordinator, "--identity", identity, "--swarm", engagement]
     if mission:
         env["SUIJIN_MISSION"] = mission  # the engagement title — followed when the queue runs dry
         argv += ["--mission", mission]
@@ -487,10 +495,21 @@ def sandbox_ls() -> list[dict]:
     )
     rows = []
     if rc == 0:
+        from suijin.server.web.box_status import classify
+
         for line in out.splitlines():
             parts = line.split("\t")
             if len(parts) >= 2:
-                rows.append({"name": parts[0], "status": parts[1], "age": parts[2] if len(parts) > 2 else ""})
+                rows.append(
+                    {
+                        "name": parts[0],
+                        "status": parts[1],
+                        "age": parts[2] if len(parts) > 2 else "",
+                        # the owning swarm id as a FIELD (operator 2026-12-15):
+                        # consumers filter on it instead of string-matching the name
+                        "swarm": classify(parts[0])["swarm"],
+                    }
+                )
     return rows
 
 
@@ -501,6 +520,27 @@ def sandbox_logs(name: str, tail: int = 40) -> str:
 
 def sandbox_stop(name: str) -> bool:
     return _docker("rm", "-f", name, timeout=60)[0] == 0
+
+
+def sandbox_start(name: str) -> tuple[bool, str]:
+    """Start a STOPPED sandbox again (the inverse of a bare ``docker stop``).
+
+    ``sandbox_stop`` deletes (it is ``rm -f``), so a restartable box is one
+    that was stopped by the engine itself or by another tool; this verb is
+    honest when there is nothing to start: an already-running box is a
+    success, a missing one is a failure with the reason.
+
+    A ``--rm`` sandbox keeps its container after a plain ``docker stop``
+    only until it is started again; once started it is removed on exit, so
+    restart is for inspecting/injecting into a stopped box, not for a
+    long-lived one."""
+    rc, out = _docker("inspect", "-f", "{{.State.Running}}", name, timeout=15)
+    if rc != 0:
+        return False, f"no such box: {name}"
+    if "true" in out.lower():
+        return True, "already running"
+    rc, out = _docker("start", name, timeout=60)
+    return rc == 0, out[-200:]
 
 
 def sandbox_gc() -> dict:

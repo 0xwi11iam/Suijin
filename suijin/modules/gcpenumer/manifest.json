@@ -10,5 +10,11 @@
   },
   "dependencies": [
     "gcloud"
-  ]
+  ],
+  "availability": {
+    "gcp_whoami": {
+      "check": "command -v gcloud",
+      "why": "needs gcloud"
+    }
+  }
 }

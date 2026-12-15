@@ -12,5 +12,11 @@
   },
   "dependencies": [
     "testssl.sh"
-  ]
+  ],
+  "availability": {
+    "testssl_scan": {
+      "check": "command -v testssl",
+      "why": "needs testssl.sh"
+    }
+  }
 }

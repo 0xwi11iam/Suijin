@@ -11,5 +11,11 @@
       }
     }
   },
-  "dependencies": []
+  "dependencies": [],
+  "availability": {
+    "open_redirect_check": {
+      "check": "true",
+      "why": "pure python, no external binary"
+    }
+  }
 }

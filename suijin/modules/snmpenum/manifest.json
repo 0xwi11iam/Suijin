@@ -14,5 +14,11 @@
   },
   "dependencies": [
     "snmpwalk"
-  ]
+  ],
+  "availability": {
+    "snmp_walk": {
+      "check": "command -v snmpwalk",
+      "why": "needs snmpwalk"
+    }
+  }
 }

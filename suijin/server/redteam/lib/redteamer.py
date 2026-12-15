@@ -355,9 +355,9 @@ def resume_seed_messages(messages, limit=200):
     """Dict messages, last `limit`, with STALE system prompts dropped
     (2026-10-27, field-found): the system prompt is rebuilt fresh EVERY
     run (think_node) — seeded system-role messages replay the OLD tool
-    catalog forever. A resumed engagement's agent couldn't see
-    request_auth a full day after it shipped, guessed its arguments, and
-    opened a browser at a dead localhost URL."""
+    catalog forever. A resumed engagement's agent couldn't see a tool a
+    full day after it shipped, guessed its arguments, and popped a
+    browser at a dead localhost URL."""
     return [
         m
         for m in (messages or [])
@@ -1425,178 +1425,32 @@ async def run_red_team_async(config, objective, api_key=None, resume_state=None,
                             answer = fetch_answer(qid, timeout_s=600.0) or ""
                         if not answer:
                             answer = "Continue as you see fit."
+                        # [3] BROWSER LOGIN IS THE CAPTURE FLOW (operator
+                        # 2026-12-15): the picker's third choice opens the one
+                        # visible browser and the session lands in the shared
+                        # jar on stop. Run it BEFORE the answer is pinned, so
+                        # the agent reads what actually happened.
+                        _browser_note = ""
+                        with contextlib.suppress(Exception):
+                            from suijin.modules.agent.lib import ask as _ask_mod
 
-                        # AUTH CHOICE (2026-10-26): when the ask came from
-                        # request_auth, the operator typed a picker choice —
-                        # the PARSE lives in ask.py (one module, one
-                        # opinion); only the side effects (inline prompts,
-                        # browser launch) live here.
-                        if ec == "ask_operator" and "AUTH NEEDED" in out:
-                            from suijin.server.agent.lib.ask import parse_auth_choice
+                            _pick = _ask_mod.parse_auth_choice(answer)
+                            if _pick.kind == "browser":
+                                from suijin.server import browser_service
+                                from suijin.server.agent.lib.ask import capture_note_for
 
-                            try:
-                                _ch = parse_auth_choice(answer)
-                            except Exception as _auth_err:  # noqa: BLE001 — an auth
-                                # hiccup degrades the run to unauthenticated; it
-                                # must never abort the engagement (field bug
-                                # 2026-11-15: a stale import aborted whole runs)
-                                out += "\n\n[AUTH] operator answer couldn't be parsed — continuing without credentials.\n"
-                                _ch = None
-                            # A NON-PICK LINE IS A REDIRECT, NOT A SKIP: when
-                            # the operator types anything that isn't 1-4 ("do
-                            # something that doesn't require auth first", "skip
-                            # this target"), DELIVER it to the agent as an
-                            # operator message and continue unauthenticated —
-                            # never discard operator intent (field bug
-                            # 2026-11-15: redirects were silently swallowed).
-                            if _ch is None:
-                                answer = (
-                                    f"OPERATOR: {str(answer or '').strip()[:400]} — "
-                                    "continuing without credentials for now."
-                                )
-                            elif _ch.kind == "skip" and answer.strip() and answer.strip() != "4":
-                                answer = (
-                                    f"OPERATOR: {str(answer).strip()[:400]} — "
-                                    "continuing without credentials for now."
-                                )
-                            if _ch is not None and _ch.kind == "credentials":
-                                _cred_part = _ch.value
-                                if not _cred_part:
-                                    # they just typed "1" — ask for the creds inline
-                                    ui.stop()
-                                    _cred_part = _operator_input("Credentials (user:password):")
-                                    ui.start()
-                                _user, _, _pass = _cred_part.partition(":")
-                                answer = (
-                                    f"OPERATOR AUTH: credentials provided — username={_user}. "
-                                    f"Login with POST to the login URL using username={_user} password={_pass}. "
-                                    f"Store the session with creds_add after logging in."
-                                )
-                                console.print(f"[green]auth: credentials for {_user}[/green]")
-                            elif _ch is not None and _ch.kind == "token":
-                                _tok = _ch.value
-                                if not _tok:
-                                    ui.stop()
-                                    _tok = _operator_input("Token/cookie value:")
-                                    ui.start()
-                                answer = (
-                                    f"OPERATOR AUTH: token provided. Use it as a Bearer header or cookie: {_tok[:100]}"
-                                )
-                                console.print("[green]auth: token stored[/green]")
-                            elif _ch is not None and _ch.kind == "browser":
-                                # browser login: launch capture, grab the cookies
-                                console.print("[cyan]auth: launching browser for login...[/cyan]")
+                                _cap_target = _ask_mod.derive_target(str(out) or "")
+                                ui.stop()
                                 try:
-                                    import asyncio as _aio_thread
-
-                                    from suijin.modules.tools.lib.browser_auth import browser_capture
-
-                                    _login_url = ""
-                                    for _ln in out.splitlines():
-                                        if "Login URL:" in _ln:
-                                            _login_url = _ln.split("Login URL:")[1].strip()
-                                            break
-                                    _cred_name = "target_session"
-                                    for _ln in out.splitlines():
-                                        if "Credential name:" in _ln:
-                                            _cred_name = _ln.split("Credential name:")[1].strip()
-                                            break
-                                    # NEVER default the browser at a dead localhost
-                                    # URL (2026-10-27, the recurring crash): the old
-                                    # fallback literal 'https://localhost/login' popped
-                                    # a window that instantly died on
-                                    # ERR_CONNECTION_REFUSED. If the agent passed no
-                                    # login URL (or a local one for a remote target),
-                                    # ASK the operator for the real sign-in page —
-                                    # the human knows it; the guess does not.
-                                    _bad_login = not _login_url.startswith(("http://", "https://")) or (
-                                        ("localhost" in _login_url or "127.0.0.1" in _login_url)
-                                        and "localhost" not in (out or "")
-                                    )
-                                    if _bad_login:
-                                        ui.stop()
-                                        _login_url = _operator_input(
-                                            f"Sign-in URL for browser login (credential '{_cred_name}'): "
-                                        ).strip()
-                                        ui.start()
-                                        # lenient repair lives in ask.py (one module)
-                                        from suijin.server.agent.lib.ask import repair_login_url
-
-                                        _login_url = repair_login_url(_login_url)
-                                    _cap = None
-                                    if not _login_url.startswith(("http://", "https://")):
-                                        answer = (
-                                            "OPERATOR AUTH: browser login cancelled — no valid sign-in "
-                                            "URL. Call request_auth again WITH the real login_url "
-                                            '(e.g. request_auth(target="<host>", login_url="https://<host>/login")). '
-                                            "Do not retry without it."
-                                        )
-                                    else:
-                                        # sync_playwright REFUSES to run inside asyncio —
-                                        # it must run in a separate thread
-                                        _cap = await _aio_thread.to_thread(browser_capture, _login_url, _cred_name)
-                                    if _cap and _cap.get("success"):
-                                        _cookies = _cap.get("cookies", [])
-                                        _hdr = "; ".join(f"{c['name']}={c['value']}" for c in _cookies)
-                                        _ls = _cap.get("localStorage") or {}
-                                        _ss = _cap.get("sessionStorage") or {}
-                                        _url = _cap.get("url", "")
-                                        # give the agent EVERYTHING from the browser
-                                        _extras = []
-                                        if _ls:
-                                            _ls_str = json.dumps(_ls)[:500]
-                                            _extras.append(f"localStorage: {_ls_str}")
-                                        if _ss:
-                                            _ss_str = json.dumps(_ss)[:300]
-                                            _extras.append(f"sessionStorage: {_ss_str}")
-                                        _extras_s = ("\n" + "\n".join(_extras)) if _extras else ""
-                                        # SERVER-SIDE STORE (2026-10-27): store the
-                                        # captured cookie directly — the literal never
-                                        # enters the agent's text. It references the
-                                        # exported env var instead.
-                                        _env_var = _cred_name
-                                        with contextlib.suppress(Exception):
-                                            from suijin.modules.credential_store.main import (
-                                                creds_add as _creds_add,
-                                            )
-                                            from suijin.modules.credential_store.main import (
-                                                env_name_for as _env_name_for,
-                                            )
-
-                                            _creds_add(
-                                                service=_cred_name,
-                                                cred_type="cookie",
-                                                value=_hdr,
-                                                notes=f"browser capture: {_url}",
-                                            )
-                                            _env_var = _env_name_for(_cred_name)
-                                        answer = (
-                                            f"OPERATOR AUTH: browser login captured — "
-                                            f"{len(_cookies)} cookies, {len(_ls)} localStorage, "
-                                            f"{len(_ss)} sessionStorage from {_url}\n"
-                                            f"Stored as credential '{_cred_name}' (literal withheld).\n"
-                                            f"Use ${_env_var} in commands (auto-exported), or "
-                                            f'http_request(credential="{_cred_name}")'
-                                            f"{_extras_s}"
-                                        )
-                                        console.print(
-                                            f"[green]auth: {len(_cookies)} cookies, "
-                                            f"{len(_ls)} localStorage, {len(_ss)} sessionStorage[/green]"
-                                        )
-                                    else:
-                                        _err = (_cap or {}).get("error", "cancelled — no valid sign-in URL provided")
-                                        console.print(f"[red]auth: browser failed — {_err}[/red]")
-                                        answer = (
-                                            f"OPERATOR AUTH: browser login failed — {_err}. "
-                                            "Continue unauthenticated or ask for credentials via choice [1]."
-                                        )
-                                except Exception as _be:
-                                    console.print(f"[red]auth: browser error — {_be}[/red]")
-                                    answer = f"OPERATOR AUTH: browser unavailable ({_be}). Continue unauthenticated."
-                            else:
-                                # 4 or anything unrecognized → skip
-                                answer = "OPERATOR AUTH: skipped — test unauthenticated only."
-                                console.print("[yellow]auth: skipped[/yellow]")
+                                    _started = browser_service.start_capture(_cap_target)
+                                    console.print(f"[cyan]{_started}[/cyan]")
+                                    if "capture open" in _started:
+                                        _operator_input("Press Enter when you are logged in (the jar saves on stop):")
+                                        console.print(f"[cyan]{browser_service.stop_capture(_cap_target)}[/cyan]")
+                                finally:
+                                    ui.start()
+                                _browser_note = capture_note_for(_cap_target)
+                                answer = _browser_note
 
                         # URL in the answer = the operator linked a program page:
                         # persist it onto the target's authorize record, and
@@ -1718,12 +1572,7 @@ async def run_red_team_async(config, objective, api_key=None, resume_state=None,
                         # ask turns (BOTH forms): question + Answer prompt only —
                         # no thinking/said sections. The action-form ask carries
                         # tool_name on _current_step, not on the trace step.
-                        _is_ask = (
-                            tool_name == "ask_operator"
-                            or step.get("tool_name") == "ask_operator"
-                            or tool_name == "request_auth"
-                            or step.get("tool_name") == "request_auth"
-                        )
+                        _is_ask = tool_name == "ask_operator" or step.get("tool_name") == "ask_operator"
                         if thought and not _is_ask:
                             ui.thinking(thought)
                         if not _is_ask:

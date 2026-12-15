@@ -59,15 +59,32 @@ def derive_target(text: str) -> str:
 
 
 def auth_picker_question(question: str) -> str:
-    """The numbered auth menu, target derived from the question text."""
+    """The numbered auth menu, target derived from the question text.
+
+    [3] is a real choice again: the operator's browser login IS the
+    capture flow (browser_service: a visible Chromium on a persistent
+    profile; stopping it auto-saves the shared jar).
+    """
     target = derive_target(question)
     return (
         f"AUTH NEEDED: {target} — authentication required\n\n"
         f"[1] Provide credentials (type: 1 user:password)\n"
         f"[2] Paste a token/cookie/API key (type: 2 <value>)\n"
-        f"[3] Browser login (a Chromium window opens, you log in)\n"
+        f"[3] Browser login (a Chromium window opens, you log in; the session saves to the shared jar)\n"
         f"[4] Skip (test unauthenticated only)\n\n"
         f"Type a number (1-4) in the input box. Anything else = skip."
+    )
+
+
+def capture_note_for(target: str) -> str:
+    """What the agent reads after picking [3] browser login: the capture
+    flow's real shape, in plain words (the jar arrives live)."""
+    host = str(target or "").strip() or "the target"
+    return (
+        f"OPERATOR AUTH: the operator opened a browser login for {host}. The session "
+        f"cookies land in the shared jar automatically when the capture stops; your next "
+        f"request or browse to that domain reads the jar and is authenticated. If nothing "
+        f"arrives, ask the operator to capture again in plain words."
     )
 
 

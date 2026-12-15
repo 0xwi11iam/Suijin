@@ -36,5 +36,35 @@
   },
   "dependencies": [
     "aws"
-  ]
+  ],
+  "availability": {
+    "aws_enum": {
+      "check": "command -v aws",
+      "why": "needs aws"
+    },
+    "aws_identity": {
+      "check": "command -v aws",
+      "why": "needs aws"
+    },
+    "aws_s3": {
+      "check": "command -v aws",
+      "why": "needs aws"
+    },
+    "aws_iam": {
+      "check": "command -v aws",
+      "why": "needs aws"
+    },
+    "aws_ec2": {
+      "check": "command -v aws",
+      "why": "needs aws"
+    },
+    "aws_secrets": {
+      "check": "command -v aws",
+      "why": "needs aws"
+    },
+    "aws_lambda": {
+      "check": "command -v aws",
+      "why": "needs aws"
+    }
+  }
 }

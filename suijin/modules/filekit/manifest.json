@@ -31,5 +31,23 @@
       }
     }
   },
-  "dependencies": []
+  "dependencies": [],
+  "availability": {
+    "file_tree": {
+      "check": "true",
+      "why": "pure python, no external binary"
+    },
+    "file_grep": {
+      "check": "true",
+      "why": "pure python, no external binary"
+    },
+    "file_stat": {
+      "check": "true",
+      "why": "pure python, no external binary"
+    },
+    "archive_extract": {
+      "check": "true",
+      "why": "pure python, no external binary"
+    }
+  }
 }

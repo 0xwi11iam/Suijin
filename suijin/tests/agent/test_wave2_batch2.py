@@ -99,7 +99,9 @@ class TestCompaction:
         assert out[0]["role"] == "system"  # system preserved
         assert out[-1] is msgs[-1]  # recent tail verbatim
         assert "CONTEXT COMPACTED" in out[1]["content"]
-        assert "do not repeat blindly" in out[1]["content"]
+        # no summariser wired → the deterministic digest is the honest fallback
+        assert "digest of earlier steps" in out[1]["content"]
+        assert "successful results" in out[1]["content"]
 
     def test_never_mutates_input(self):
         msgs = self._messages(50)

@@ -5,9 +5,23 @@
     "tools": {
         "nmap_scan": {
             "description": "Run an nmap scan with given flags and target. Returns service/version info.",
-            "parameters": {"target": "IP or hostname", "flags": "nmap flags, e.g. -sV -sC -p- (default: -sV -sC)"}
+            "parameters": {
+                "target": "IP or hostname",
+                "flags": "nmap flags, e.g. -sV -sC -p- (default: -sV -sC)"
+            }
         }
     },
-    "dependencies": ["nmap"],
-    "platforms": ["macos", "linux"]
+    "dependencies": [
+        "nmap"
+    ],
+    "platforms": [
+        "macos",
+        "linux"
+    ],
+    "availability": {
+        "nmap_scan": {
+            "check": "command -v nmap",
+            "why": "needs nmap"
+        }
+    }
 }

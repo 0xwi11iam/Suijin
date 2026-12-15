@@ -26,5 +26,19 @@
       }
     }
   },
-  "dependencies": []
+  "dependencies": [],
+  "availability": {
+    "raw_request_parse": {
+      "check": "true",
+      "why": "pure python, no external binary"
+    },
+    "curl_build": {
+      "check": "true",
+      "why": "pure python, no external binary"
+    },
+    "http_download": {
+      "check": "true",
+      "why": "pure python, no external binary"
+    }
+  }
 }

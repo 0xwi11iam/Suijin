@@ -183,3 +183,27 @@ class TestPyVerb:
 
     def test_py_errors_report_as_before(self, fresh_home):
         assert "ZeroDivisionError" in console_api.devconsole_command("py 1/0")
+
+
+# ── capture: the CLI verb is reachable from the dev console ────────────────────────────────
+
+
+class TestCaptureVerb:
+    def test_capture_start_and_stop_run_the_one_browser_service(self, fresh_home, monkeypatch):
+        from suijin.server import browser_service
+
+        seen = []
+        monkeypatch.setattr(browser_service, "start_capture", lambda t: seen.append(("start", t)) or f"capture open for {t}")
+        monkeypatch.setattr(browser_service, "stop_capture", lambda t: seen.append(("stop", t)) or f"capture saved: {t}")
+        out = console_api.devconsole_command("capture start example.com")
+        assert "capture open for example.com" in out
+        out = console_api.devconsole_command("capture stop example.com")
+        assert "capture saved: example.com" in out
+        assert seen == [("start", "example.com"), ("stop", "example.com")]
+
+    def test_capture_without_a_target_says_the_usage(self, fresh_home):
+        out = console_api.devconsole_command("capture start")
+        assert "usage" in out.lower()
+
+    def test_help_names_capture(self, fresh_home):
+        assert "capture" in console_api.devconsole_command("help")

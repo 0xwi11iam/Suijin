@@ -316,8 +316,9 @@ def execute_terminal(cmd, timeout=30, cwd=None):
         except Exception:  # noqa: BLE001 — never block execution
             pass
         # v2 executor jail: run the command under the OS process sandbox
-        # (write-deny outside workspace) when it is installed & enabled.
-        run_cmd, _jailed = wrap_exec(cmd_parts if len(cmd_parts) > 1 else ["/bin/sh", "-c", cmd])
+        # (write-deny outside the agent's folder + /tmp scratch) when it is
+        # installed & enabled. `jailed` is surfaced on the result below.
+        run_cmd, jailed = wrap_exec(cmd_parts if len(cmd_parts) > 1 else ["/bin/sh", "-c", cmd])
         result = run_command(
             run_cmd,
             timeout=timeout,
@@ -328,6 +329,10 @@ def execute_terminal(cmd, timeout=30, cwd=None):
         from suijin.modules.platform.lib.runtime import truncate
 
         out = result.format()
+        # HONEST CONFINEMENT (operator 2026-12-15): the result says whether
+        # the OS jail actually ran. HOME/TMPDIR/cwd are inside the agent's
+        # folder either way (executor_env); the jail is the extra layer.
+        out = ("[confinement: jailed]" if jailed else "[confinement: not jailed - env-only]") + "\n" + out
         # OUTPUT NORMALIZATION (2026-10-29): the model reads RESULTS, not
         # noise — ffuf usage dumps collapse to a diagnosis, -o json parses
         # to a table, progress spam strips, giant JSON extracts to a

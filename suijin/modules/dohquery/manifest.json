@@ -1,7 +1,7 @@
 {
   "name": "Dohquery",
   "version": "1.0",
-  "description": "DNS-over-HTTPS queries (Cloudflare/Google) \u2014 passive, no local resolver.",
+  "description": "DNS-over-HTTPS queries (Cloudflare/Google) — passive, no local resolver.",
   "tools": {
     "doh_resolve": {
       "description": "Resolve A/AAAA/CNAME/TXT/MX via DoH.",
@@ -17,5 +17,15 @@
       }
     }
   },
-  "dependencies": []
+  "dependencies": [],
+  "availability": {
+    "doh_resolve": {
+      "check": "true",
+      "why": "pure python, no external binary"
+    },
+    "dns_compare": {
+      "check": "true",
+      "why": "pure python, no external binary"
+    }
+  }
 }
