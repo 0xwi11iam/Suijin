@@ -371,7 +371,12 @@ def _mesh_send(to: str = "", body: str = "", broadcast: bool = False) -> dict:
     text = str(body or "").strip()
     if not text:
         return {"ok": False, "error": "a body is required"}
-    from suijin.server.swarm import mesh_store, registry
+    from suijin.server.swarm import mesh_channels, mesh_envelope, mesh_mentions, mesh_roles, mesh_store, registry
+
+    try:
+        text = mesh_envelope.check_body(text)  # over the per-message cap → an honest refusal, never a cut
+    except ValueError as exc:
+        return {"ok": False, "error": str(exc)}
 
     definition = registry.load(swarm)
     folder = registry.find_folder(swarm)
@@ -382,6 +387,8 @@ def _mesh_send(to: str = "", body: str = "", broadcast: bool = False) -> dict:
         return {"ok": False, "error": "a recipient is required — an agent id, leader-agent, swarm, or broadcast: true"}
     if not mesh_store.SAFE_ID.match(to):
         return {"ok": False, "error": "bad recipient id"}
+    role = mesh_roles.resolve_role(folder, identity)
+    target = str(definition.get("target") or "general")
     if to == "target":
         perms = registry.leader_permissions(definition)
         if identity != "leader-agent" or not perms.get("mesh_external"):
@@ -391,23 +398,54 @@ def _mesh_send(to: str = "", body: str = "", broadcast: bool = False) -> dict:
                 audit.append(folder, "leader.permission.denied", identity,
                              {"axis": "mesh_external", "attempted": "target channel"})
             return {"ok": False, "error": "not granted: only the leader with mesh_external may speak on the target channel"}
-        slug = str(definition.get("target") or "general")
-        channel = mesh_store.target_channel(registry.targets_root(), slug)
+        allowed, reason = mesh_roles.publish_allowed(
+            swarm_folder=folder, swarm_id=swarm, identity=identity, role=role,
+            kind="target", slug=target, swarm_target=target,
+        )
+        if not allowed:
+            return {"ok": False, "error": reason}
+        channel = mesh_store.target_channel(registry.targets_root(), target)
         envelope = mesh_store.append_channel(channel, {
-            "channel": slug, "from": identity, "swarm": swarm,
-            "body": text[:8000], "ts": _now_iso(),
+            "channel": target, "from": identity, "swarm": swarm,
+            "body": text, "ts": _now_iso(),
         })
-        published = _mesh_publish(f"/mesh/target/{slug}", {"envelope": envelope})
+        published = _mesh_publish(f"/mesh/target/{target}", {"envelope": envelope})
         return {"ok": True, "envelope": envelope, "published": published,
                 "note": "on the target-folder channel — other leaders there can read it"}
-    # swarm-internal: persist to MY out folder, then publish to the recipient's topic
+    # swarm-internal: the gate first (a worker never leaves its swarm; every
+    # denial audited), then persist to MY out folder, then publish to the
+    # recipient's topic. Mentions expand at publish time (@everyone resolves).
+    allowed, reason = mesh_roles.publish_allowed(
+        swarm_folder=folder, swarm_id=swarm, identity=identity, role=role,
+        kind="swarm", slug=swarm, swarm_target=target,
+    )
+    if not allowed:
+        return {"ok": False, "error": reason}
+    members = _swarm_member_ids(folder)
+    mentions = mesh_mentions.expand_mentions(text, members)
     envelope = mesh_store.append(folder / "agents" / identity, "out", to, {
         "swarm": swarm, "from": identity, "to": to, "thread": to,
-        "body": text[:8000], "ts": _now_iso(),
+        "role": role, "mentions": mentions,
+        "body": text, "ts": _now_iso(),
     })
+    for mentioned in mentions:
+        if mentioned in members:
+            mesh_mentions.queue_wake(
+                mesh_channels.node_dir("swarm", swarm, mentioned),
+                msg_id=str(envelope.get("hash") or ""), agent=mentioned,
+                channel=f"swarm:{swarm}", sender=identity,
+            )
     published = _mesh_publish(f"/mesh/{swarm}/{to}", {"envelope": envelope})
     return {"ok": True, "envelope": envelope, "published": published,
             "note": "" if published else "stored; the recipient drains it when next live"}
+
+
+def _swarm_member_ids(folder) -> list[str]:
+    """The swarm's member identities from its folder (the registry's truth)."""
+    agents_dir = folder / "agents"
+    if not agents_dir.is_dir():
+        return []
+    return sorted(p.name for p in agents_dir.iterdir() if p.is_dir())
 
 
 def _mesh_inbox(thread: str = "") -> dict:

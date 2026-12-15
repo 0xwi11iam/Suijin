@@ -24,6 +24,7 @@ import { SkillsPage } from "@/pages/skills-page";
 import { WorkersPage } from "@/pages/workers-page";
 import { WebConsoleControlsPage } from "@/pages/console-controls-page";
 import { ModelsPage } from "@/pages/models-page";
+import { MeshPage } from "@/pages/mesh-page";
 import { canonicalWorkspacePath } from "@/lib/workspace-navigation";
 import { RenderBoundary } from "@/components/render-boundary";
 
@@ -116,6 +117,7 @@ export function OperationsApp() {
           <Route path="/memory" element={<MemoryMindmapPage />} />
           <Route path="/engagements" element={<EngagementsPage />} />
           <Route path="/engagements/:id" element={<EngagementsPage />} />
+          <Route path="/mesh" element={<MeshPage />} />
           <Route path="/scope" element={<Navigate to="/engagements" replace />} />
           <Route path="/scope/:id" element={<Navigate to="/engagements" replace />} />
           <Route path="/data" element={<DataPage />} />

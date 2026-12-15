@@ -438,6 +438,27 @@ def _stopped_by_operator(identity: str) -> bool:
 # decision is classify_provider_error's now; PROVIDER-ERROR-PLAN step 6.)
 
 
+def _call_reads_images(tier: str) -> bool:
+    """Whether the model this call routes to reads pictures (MESH ATTACHMENTS
+    degradation): the model id the tier resolves to, asked of the provider
+    layer's one vision opinion (config ``vision`` override → models.dev). An
+    UNKNOWN model is given the attempt, like everywhere else. Never raises."""
+    try:
+        from suijin.modules.platform.lib.config_loader import load_config
+        from suijin.modules.providers.lib.model_meta import supports_images
+        from suijin.server.tools.lib.model_routing import apply_routing, model_for
+
+        cfg = dict(load_config() or {})
+        routed = apply_routing(cfg, task=tier)
+        model = str(model_for(tier) or cfg.get("model") or routed.get(f"{routed.get('provider')}_model") or "")
+        provider = str(routed.get("provider") or "")
+        if not model:
+            return True
+        return bool(supports_images(provider, model, routed))
+    except Exception:  # noqa: BLE001 — a broken vision probe degrades, never fails the call
+        return True
+
+
 def _generate_with_retry(generate_fn, messages, cfg, tap, max_attempts: int | None = None):
     """Call the provider, retrying on the operator's BOUNDED cadence (2026-12-13:
     5s between the first three attempts, 10s for 4-10, 30s from 11, stop at 100 —
@@ -536,6 +557,24 @@ def _work_intent(
         except Exception:  # noqa: BLE001 — config read must never kill the loop
             max_turns = 100000
 
+    intent_text = str(intent["text"])
+    # MESH ATTACHMENTS (operator 2026-12-15): a mesh message carries files inline
+    # as [attachment: name] blocks in its body. The text is always handed over
+    # (unchanged, whole); an image block rides as picture data ONLY when this
+    # call's model reads pictures, and the block itself stays in the body either
+    # way, so nothing the model could read is ever dropped with it.
+    _image_blocks: list[dict] = []
+    with contextlib.suppress(Exception):
+        from suijin.server.swarm import mesh_attachments
+
+        if mesh_attachments.parse(intent_text):
+            _tier = f"tier:{os.environ.get('SUIJIN_TIER')}" if os.environ.get("SUIJIN_TIER") else "worker"
+            _image_blocks, _ = mesh_attachments.for_model(intent_text, _call_reads_images(_tier))
+    intent_turn = (
+        f"INTENT: {intent_text}\n\nExecute this intent."
+        if not _image_blocks
+        else [{"type": "text", "text": f"INTENT: {intent_text}\n\nExecute this intent."}, *_image_blocks]
+    )
     messages = [
         {"role": "system",
          "content": (SYSTEM_TEMPLATE.format(catalog=_load_catalog())
@@ -545,7 +584,7 @@ def _work_intent(
                        "the target site renders in. Translate anything you read "
                        "before storing or broadcasting it."
                      + _dead_regions_hint(intent.get("engagement") or "_default"))},
-        {"role": "user", "content": f"INTENT: {intent['text']}\n\nExecute this intent."},
+        {"role": "user", "content": intent_turn},
     ]
 
     # THE MESH CONTEXT (operator 2026-12-07): mesh tools need to know WHO is

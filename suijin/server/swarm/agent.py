@@ -367,6 +367,9 @@ class SwarmAgent:
         topic = topic or ""
         # MESH MAIL (drain-first): store into my own folder — the write is the truth,
         # the bus only carried it. Never a control message; never ends this agent.
+        # The mesh-chats channel store gets the same envelope (its per-node in/
+        # is the rail's timeline) and a mention queues a WAKE notice in my
+        # folder for my next turn.
         if topic.startswith("/mesh/"):
             with contextlib.suppress(Exception):
                 envelope = (payload or {}).get("envelope")
@@ -378,6 +381,7 @@ class SwarmAgent:
                         sender = str(envelope.get("from") or "unknown")
                         thread = "swarm" if str(envelope.get("to") or "") == "swarm" else sender
                         mesh_store.append(folder / "agents" / self._identity, "in", thread, envelope)
+                        self._mesh_channel_in(envelope)
             return True
         event = str(payload.get("event") or "")
 
@@ -560,6 +564,23 @@ class SwarmAgent:
             status["state"] = state
             status["since"] = _utc_now()
             mine.write_text(_json.dumps(status, indent=2))
+
+    def _mesh_channel_in(self, envelope: dict) -> None:
+        """Fold one arriving mesh envelope into the channel store's in/ folder
+        and queue a wake when it mentions me. Called from the bus drain; the
+        old mesh_store copy above is untouched (both readers stay served)."""
+        from suijin.server.swarm import mesh_channels, mesh_mentions
+
+        me = mesh_channels.node_dir("swarm", self._swarm, self._identity)
+        mesh_channels.append_line(me, "in", envelope)
+        if self._identity in (envelope.get("mentions") or []):
+            mesh_mentions.queue_wake(
+                me,
+                msg_id=str(envelope.get("msg_id") or ""),
+                agent=self._identity,
+                channel=str(envelope.get("channel") or ""),
+                sender=str(envelope.get("from") or ""),
+            )
 
     def _say_state(self, state: str, text: str, error: str = "") -> None:
         """Tell the journal — and so the console — what this agent is doing. `error` is also an
@@ -826,12 +847,24 @@ class SwarmAgent:
 
         def _on_turn(turn: int) -> str | None:
             self._wait_if_paused()
+            notes: list[str] = []
             with self._notes_lock:
-                if not self._operator_notes:
-                    return None
-                notes = list(self._operator_notes)
-                self._operator_notes.clear()
-                return "; ".join(notes)
+                if self._operator_notes:
+                    notes = list(self._operator_notes)
+                    self._operator_notes.clear()
+            # MESH WAKES (P3): a mention queued since my last turn is delivered
+            # ONCE here. It is a wake-up, never a restriction: the whole channel
+            # stays readable (mesh_inbox lists every thread, not just mentions).
+            with contextlib.suppress(Exception):
+                from suijin.server.swarm import mesh_channels, mesh_mentions
+
+                wakes = mesh_mentions.take_wakes(mesh_channels.node_dir("swarm", self._swarm, self._identity))
+                for wake in wakes[:5]:
+                    notes.append(
+                        f"mesh wake: {wake.get('from')} mentioned you in {wake.get('channel')} "
+                        f"(msg {wake.get('msg_id')}) — read the thread with mesh_inbox"
+                    )
+            return "; ".join(notes) or None
 
         return execute_intent(
             self._identity,

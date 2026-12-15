@@ -690,6 +690,7 @@ button.json-toggle:hover {
    saturation band (~65%), same lightness family, nothing neon. */
 .dark svg.lucide[data-rail-icon="Findings"] { color: #ef6a6a !important; }        /* danger — soft red */
 .dark svg.lucide[data-rail-icon="Engagements"] { color: #7aa2f7 !important; }     /* hunts — Tokyo-night blue */
+.dark svg.lucide[data-rail-icon="Mesh"] { color: #e991bc; }                       /* conversations — soft rose, same family */
 .dark svg.lucide[data-rail-icon="Swarm"] { color: #58c4dc !important; }           /* the swarm — calm cyan */
 .dark svg.lucide[data-rail-icon="Data"] { color: #c8a86a !important; }            /* archives — desaturated brass */
 .dark svg.lucide[data-rail-icon="Files"] { color: #b8b8c0 !important; }           /* filesystem — neutral steel */

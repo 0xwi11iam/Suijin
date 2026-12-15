@@ -1292,8 +1292,12 @@ def ops_swarm_mesh_send(swarm_id: str, body: dict | None = None):
         return JSONResponse({"error": "a valid recipient (an agent id, leader-agent, or swarm) is required"}, status_code=400)
     if not text:
         return JSONResponse({"error": "a message body is required"}, status_code=400)
-    from suijin.server.swarm import mesh_store, registry
+    from suijin.server.swarm import mesh_envelope, mesh_store, registry
 
+    try:
+        text = mesh_envelope.check_body(text)  # over the per-message cap → 400, never a silent cut
+    except ValueError as exc:
+        return JSONResponse({"error": str(exc)}, status_code=400)
     if registry.load(swarm_id) is None:
         return JSONResponse({"error": "no such swarm"}, status_code=404)
     owner_dir = _mesh_identity_dir(swarm_id, "operator")
@@ -1304,7 +1308,7 @@ def ops_swarm_mesh_send(swarm_id: str, body: dict | None = None):
         "from": "operator",
         "to": to,
         "thread": to,
-        "body": text[:8000],
+        "body": text,
         "ts": _now_iso(),
     })
     sent = _publish(f"/mesh/{swarm_id}/{to}", {"envelope": envelope})
@@ -1332,7 +1336,12 @@ def ops_mesh_target_send(body: dict | None = None):
     sender = str(body.get("from") or "operator").strip()
     if not target or not text:
         return JSONResponse({"error": "target and body are required"}, status_code=400)
-    from suijin.server.swarm import mesh_store, registry
+    from suijin.server.swarm import mesh_envelope, mesh_store, registry
+
+    try:
+        text = mesh_envelope.check_body(text)  # over the per-message cap → 400, never a silent cut
+    except ValueError as exc:
+        return JSONResponse({"error": str(exc)}, status_code=400)
 
     clean = registry.slugify(target) if hasattr(registry, "slugify") else target
     swarm_id = str(body.get("swarm") or "").strip()
@@ -1357,7 +1366,7 @@ def ops_mesh_target_send(body: dict | None = None):
         "channel": clean,
         "from": sender,
         "swarm": swarm_id,
-        "body": text[:8000],
+        "body": text,
         "ts": _now_iso(),
     })
     _publish(f"/mesh/target/{clean}", {"envelope": envelope})
@@ -1391,6 +1400,41 @@ def ops_swarm_mesh_verify(swarm_id: str):
     return {"swarm": swarm_id, "ok": ok, "chains": verdicts}
 
 
+
+
+# ── MESH CHATS (plan MESH-CHATS-FULL-PLAN phases P1-P4) ─────────────────────
+# The handlers live in mesh_api.py (this module is past its size guard); the
+# routes are declared HERE so the prefix and auth stay one path.
+
+
+@router.get("/mesh/rail")
+def ops_mesh_rail():
+    """The mesh rail: Engagements (targets with a mesh chat) + Swarms."""
+    from suijin.server.web import mesh_api
+
+    return mesh_api.mesh_rail()
+
+
+@router.get("/mesh/threads/{thread_id:path}")
+def ops_mesh_thread(thread_id: str, limit: int = 50, before: str = ""):
+    """One thread page (thread id ``<kind>:<slug>``); unknown thread → 404."""
+    from suijin.server.web import mesh_api
+
+    result = mesh_api.mesh_thread(thread_id, limit=limit, before=before)
+    if "error" in result:
+        return JSONResponse(result, status_code=404)
+    return result
+
+
+@router.post("/mesh/threads/{thread_id:path}")
+def ops_mesh_inject(thread_id: str, body: dict | None = None):
+    """The operator speaks into a thread (audited as operator)."""
+    from suijin.server.web import mesh_api
+
+    result = mesh_api.mesh_inject(thread_id, str((body or {}).get("body") or ""), publish=_publish)
+    if "error" in result:
+        return JSONResponse(result, status_code=404 if "unknown thread" in result["error"] else 400)
+    return result
 
 
 @router.post("/swarms")

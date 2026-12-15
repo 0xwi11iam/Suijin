@@ -1,10 +1,11 @@
-import { BookOpen, Crosshair, Database, FolderOpen, Library, MessageSquare, Plug, Settings, ShieldCheck, Workflow } from "lucide-react";
+import { BookOpen, Crosshair, Database, FolderOpen, Library, MessageSquare, MessagesSquare, Plug, Settings, ShieldCheck, Workflow } from "lucide-react";
 
 /** One destination inventory for desktop and touch navigation. */
 export const WORKSPACE_DESTINATIONS = [
   { to: "/chats", label: "Chat", icon: MessageSquare },
   { to: "/findings", label: "Findings", icon: ShieldCheck },
   { to: "/engagements", label: "Engagements", icon: Crosshair },
+  { to: "/mesh", label: "Mesh", icon: MessagesSquare },
   { to: "/data", label: "Data", icon: Database },
   { to: "/files", label: "Files", icon: FolderOpen },
   { to: "/plugins/skills", label: "Skills", icon: Library },

@@ -38,12 +38,20 @@ per-engagement journals under `~/.suijin/`. Python backend in `suijin/`
 - `suijin/server/web/` — FastAPI: `server.py` (app + guards + /ws),
   `console_api.py` (chat/engagement monolith — split is queued),
   `ops_api.py` + `data_stores.py` + `data_hub.py` (ops/data APIs; shared
-  helpers live in `ops_common.py`), `box_status.py`.
+  helpers live in `ops_common.py`), `mesh_api.py` (mesh chats: rail,
+  threads, operator inject; routes declared on the ops router),
+  `box_status.py`.
 - `suijin/server/swarm/` — `coordinator.py` (bus broker, sqlite, health
   loop; `_LockedDB` proxy makes the shared connection thread-safe),
   `lifecycle.py` (spawn/stop; `/cmd/**` is the control topic),
   `worker_loop.py` (agent pass loop + retry engine), `agent.py`,
-  `audit.py` (hash-chained per-swarm audit trail).
+  `audit.py` (hash-chained per-swarm audit trail), `mesh_store.py` +
+  `mesh_channels.py` (per-node mesh chat storage, hash-chained) +
+  `mesh_envelope.py` / `mesh_roles.py` / `mesh_mentions.py` /
+  `mesh_attachments.py` (the one envelope + chain rule with the 1 MB
+  per-message body cap, the publish gate, mentions and wake notices,
+  and the inline `[attachment: name]` block parser the thread API
+  exposes as `attachments: [{name, kind}]`).
 - `suijin/server/mesh/bus.py` — TCP pub/sub broker + client; loopback;
   broker stats via `BusBroker.stats`.
 - `suijin/server/agent/lib/` — `supervisor.py` (detectors; production
