@@ -520,7 +520,6 @@ def _cached_diagnostics(provider_id: str, configured: bool) -> dict:
                                      status=entry.get("status"), error=entry.get("error"))
     return _facade._provider_diagnostics(configured)
 
-@router.post("/api/console/connections")
 def _env_write_path():
     """The .env the key writers must touch: config_loader.ENV_PATH (SUIJIN_ENV-aware) —
     the same file env_key() reads. Writers never build their own path (Beta retest5)."""

@@ -34,6 +34,7 @@ def _cfg_save(update: dict) -> dict:
     tmp.replace(path)
     return data
 
+@router.post("/api/console/connections")
 def connections_post(body: dict = Body(default={})):
     """Connect/clear a provider key. Keys live in the workspace .env —
     never in config.json, never in the db, never echoed back."""
