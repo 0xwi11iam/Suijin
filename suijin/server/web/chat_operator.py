@@ -870,6 +870,7 @@ def run_turn(
             on_retry=lambda attempt, delay, error: record(
                 "assistant.message",
                 phase="error",
+                retry=True,
                 content=f"attempt {attempt} failed — retrying in {delay:.0f}s ({type(error).__name__}: {str(error)[:140]})",
             ),
             cancelled=cancelled,
@@ -917,6 +918,7 @@ def run_turn(
                     record(
                         "assistant.message",
                         phase="error",
+                        retry=True,
                         content=f"attempt {transport_retries} failed — retrying in {delay:.0f}s ({str(response)[7:170]})",
                     )
                     for _ in range(max(1, int(delay / 0.5))):
@@ -994,6 +996,7 @@ def run_turn(
         on_retry=lambda attempt, delay, error: record(
             "assistant.message",
             phase="error",
+            retry=True,
             content=f"attempt {attempt} failed — retrying in {delay:.0f}s ({type(error).__name__}: {str(error)[:140]})",
         ),
         cancelled=cancelled,

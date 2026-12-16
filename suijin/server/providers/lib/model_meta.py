@@ -279,15 +279,36 @@ def _find_model_node(catalog: dict, provider: str, model: str) -> dict | None:
         pnode = provs.get(pid)
         if not isinstance(pnode, dict):
             continue
-        models = pnode.get("models") or {}
-        if model in models and isinstance(models[model], dict):
-            return models[model]
-        for mid, m in models.items():
-            if isinstance(m, dict) and model.lower() in str(mid).lower():
-                return m
+        node = _model_in_node(pnode, model)
+        if node:
+            return node
     if "/" in model:
         _p, _m = model.split("/", 1)
-        return _find_model_node(catalog, _p, _m.strip())
+        node = _find_model_node(catalog, _p, _m.strip())
+        if node:
+            return node
+    # A PROVIDER models.dev DOES NOT LIST (a custom gateway, an operator-named
+    # connection): the MODEL's metadata is still the model's own, wherever the
+    # catalog carries it. Without this, a custom provider's effort list was
+    # always empty even for a model models.dev knows (operator 2026-12-15).
+    if str(provider or "").strip().lower() not in provs:
+        for pnode in provs.values():
+            if isinstance(pnode, dict):
+                node = _model_in_node(pnode, model)
+                if node:
+                    return node
+    return None
+
+
+def _model_in_node(pnode: dict, model: str) -> dict | None:
+    """The catalog entry for one model inside one provider node: exact id
+    first, then substring."""
+    models = pnode.get("models") or {}
+    if model in models and isinstance(models[model], dict):
+        return models[model]
+    for mid, m in models.items():
+        if isinstance(m, dict) and model and model.lower() in str(mid).lower():
+            return m
     return None
 
 

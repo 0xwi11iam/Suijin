@@ -5,6 +5,7 @@ import { useBackendApi } from "@/api";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { PageHeader } from "@/components/page-header";
+import { effortOptionsFromMeta, envNameFor, modelMetaFor, sanitizeProviderName, supportsReasoning, type DevCatalog } from "@/lib/model-effort";
 
 /* THE MODELS PAGE — one place: pick provider, enter key/base URL, live-fetch
    models, pick model + effort, see the REAL request JSON, save, test ping.
@@ -33,6 +34,8 @@ function iconUrl(p: { icon?: string; baseUrl?: string; label?: string; key?: str
 export function ModelsPage() {
   const { webFetchJson } = useBackendApi();
   const [selected, setSelected] = useState<string>("zai");
+  // the custom card's provider id: the operator types a name, it becomes the provider
+  const [customName, setCustomName] = useState("");
   const [apiKey, setApiKey] = useState("");
   const [baseUrlEdit, setBaseUrlEdit] = useState<string | null>(null);
   const [apiStyle, setApiStyle] = useState<string>("");
@@ -72,6 +75,9 @@ export function ModelsPage() {
   const providersDev = useQuery<Record<string, unknown>>({ queryKey: ["models-dev"], queryFn: () => webFetchJson<Record<string, unknown>>("/api/console/models-dev"), staleTime: 600_000, retry: 1 });
   const status = useQuery<{ providers: { id: string; configured: boolean }[] }>({ queryKey: ["providers-status"], queryFn: () => webFetchJson<{ providers: { id: string; configured: boolean }[] }>("/api/console/providers"), refetchInterval: 15000 });
 
+  const isCustom = selected === "custom";
+  // the provider id the requests speak: the custom card's typed name, else the selection
+  const providerId = isCustom ? sanitizeProviderName(customName) : selected;
   const spec = useMemo(() => (catalog.data?.providers ?? []).find(p => p.key === selected), [catalog.data, selected]);
   // switching provider invalidates the old model/effort/fetch state and
   // pre-fills the provider's default model (the effort picker needs a model)
@@ -80,13 +86,14 @@ export function ModelsPage() {
     setEffort("medium");
     setModel(spec?.defaultModel ?? "");
   }, [selected, spec]);
+  const devCatalog = providersDev.data as DevCatalog | undefined;
   const devEntry = useMemo(() => {
-    const d = providersDev.data as Record<string, { api?: string; env?: string[]; models?: Record<string, { limit?: { context?: number }; reasoning?: boolean | { options?: unknown[] }; cost?: unknown }> }> | undefined;
+    const d = devCatalog;
     if (!d) return undefined;
     // models.dev keys don't always match our registry keys — try direct, then alias
     const alias: Record<string, string> = { "z-ai": "zai", "xai": "xai", "google": "google" };
     return d[selected] ?? d[alias[selected] ?? ""];
-  }, [providersDev.data, selected]);
+  }, [devCatalog, selected]);
 
   // PRECEDENCE (field 2026-11-17: models.dev's paas URL overrode the
   // operator's coding-plan default — the endpoint select must win when the
@@ -95,36 +102,29 @@ export function ModelsPage() {
     ?? (selected === "zai"
         ? ((extras.endpoint_style ?? "coding plan") === "paas" ? "https://api.z.ai/api/paas/v4" : (spec?.baseUrl ?? devEntry?.api))
         : (devEntry?.api ?? spec?.baseUrl ?? ""));
-  const isCustom = selected === "custom";
-  const urlEditable = isCustom || selected === "cloudflare" || Boolean(spec && spec.local) || (spec && spec.schema.length === 0 && !devEntry?.api);
-  const modelMeta = useMemo(() => {
-    const entries = devEntry?.models ?? {};
-    const hit = entries[model];
-    return hit ?? undefined;
-  }, [devEntry, model]);
-  const supportsReasoning = Boolean(modelMeta?.reasoning);
+  const urlEditable = isCustom || selected === "cloudflare" || Boolean(spec && spec.local) || Boolean(spec && spec.schema.length === 0 && !devEntry?.api);
+  // The effort picker reads the metadata of the TYPED model id, resolved for
+  // whatever provider is selected: for a custom provider models.dev may not
+  // list the provider at all, and the model's own entry still answers.
+  const modelMeta = useMemo(() => modelMetaFor(devCatalog, providerId, model), [devCatalog, providerId, model]);
+  const reasoningCapable = supportsReasoning(modelMeta);
   // ACCURATE EFFORT (field 2026-11-17): models.dev declares the exact
   // effort values per model ("effort::low,high,max", "xhigh,max",
   // "none,low,medium,high,xhigh,max"…). Render THOSE — never invent a
   // generic low/medium/high.
-  const effortOptions = useMemo(() => {
-    const ro = (modelMeta as { reasoning_options?: { type?: string; values?: string[] }[] } | undefined)?.reasoning_options;
-    if (!Array.isArray(ro)) return [];
-    for (const opt of ro) {
-      if (opt.type === "effort" && Array.isArray(opt.values) && opt.values.length) return opt.values;
-    }
-    if (ro.some(opt => opt.type === "toggle")) return ["on", "off"];
-    return [];
-  }, [modelMeta]);
+  const effortOptions = useMemo(() => effortOptionsFromMeta(modelMeta), [modelMeta]);
   useEffect(() => { if (effortOptions.length && !effortOptions.includes(effort)) setEffort(effortOptions.includes("medium") ? "medium" : effortOptions.includes("high") ? "high" : effortOptions[0]); }, [effortOptions]);
+
+  const effectiveApiStyle = apiStyle || spec?.apiStyles?.[0] || "chat";
+  const effectiveKeyEnv = isCustom ? envNameFor(providerId) : (spec?.keyEnv || envNameFor(providerId));
 
   const buildOverride = (): Record<string, unknown> => {
     const base = {
-      provider: selected,
-      label: spec?.label ?? selected,
+      provider: providerId,
+      label: spec?.label ?? providerId,
       baseUrl: effectiveBaseUrl,
-      api: (apiStyle || spec?.apiStyles?.[0] || "chat"),
-      auth: { type: (spec?.local ? "none" : "bearer"), keyEnv: spec?.keyEnv || `CUSTOM_${selected.toUpperCase()}_API_KEY`, extraHeaders: {} as Record<string, string> },
+      api: effectiveApiStyle,
+      auth: { type: (spec?.local ? "none" : "bearer"), keyEnv: effectiveKeyEnv, extraHeaders: {} as Record<string, string> },
       paths: { chat: "/chat/completions", models: selected === "ollama" ? "/api/tags" : "/models" },
       model,
       effort,
@@ -145,23 +145,29 @@ export function ModelsPage() {
   const currentJson = useMemo(() => {
     if (overrideJson !== null) return overrideJson;
     try { return JSON.stringify(buildOverride(), null, 2); } catch { return "{}"; }
-  }, [overrideJson, selected, baseUrlEdit, apiStyle, extras, model, effort, devEntry, spec, apiKey]);
+  }, [overrideJson, selected, baseUrlEdit, apiStyle, extras, model, effort, devCatalog, spec, apiKey, providerId, effectiveApiStyle, effectiveKeyEnv, customName]);
 
   const connect = async () => {
     setConnectMsg("");
+    if (isCustom && !providerId) { setConnectMsg("name the provider first"); return; }
     try {
       const r = await webFetchJson<{ message?: string; error?: string }>("/api/console/connections", {
         method: "POST",
-        body: JSON.stringify({ providerId: selected === "custom" ? "custom" : selected, action: apiKey ? "connect" : "clear", apiKey, baseUrl: effectiveBaseUrl, extras }),
+        body: JSON.stringify({
+          providerId: providerId, action: apiKey ? "connect" : "clear", apiKey,
+          baseUrl: effectiveBaseUrl, apiStyle: effectiveApiStyle, model,
+          label: isCustom ? providerId : (spec?.label ?? ""), extras,
+        }),
       });
       setConnectMsg(r.message ?? "saved");
     } catch (e) { setConnectMsg(e instanceof Error ? e.message : "connect failed"); }
   };
 
   const fetchModels = async () => {
+    if (!providerId) { setFetched({ models: [], note: "name the provider first" }); return; }
     setFetching(true); setFetched(null);
     try {
-      const r = await webFetchJson<{ models: string[]; note?: string }>(`/api/console/providers/${encodeURIComponent(selected)}/models`);
+      const r = await webFetchJson<{ models: string[]; note?: string }>(`/api/console/providers/${encodeURIComponent(providerId)}/models`);
       setFetched({ models: r.models ?? [], note: r.note });
       if (r.models?.length && !model) setModel(r.models.includes(spec?.defaultModel ?? "") ? (spec?.defaultModel as string) : r.models[0]);
     } catch (e) { setFetched({ models: [], note: e instanceof Error ? e.message : "fetch failed" }); }
@@ -172,18 +178,18 @@ export function ModelsPage() {
     setSaveMsg("");
     try {
       const parsed = JSON.parse(currentJson);
-      await webFetchJson(`/api/console/provider-override/${encodeURIComponent(selected)}`, {
+      await webFetchJson(`/api/console/provider-override/${encodeURIComponent(providerId)}`, {
         method: "PUT", body: JSON.stringify({ override: parsed }),
       });
       // persist the runtime pick — reflects everywhere
       if (model) {
         await webFetchJson("/api/console/runtime", {
           method: "PATCH",
-          body: JSON.stringify({ providerId: selected === "custom" ? "custom" : selected, model, effort }),
+          body: JSON.stringify({ providerId, model, effort }),
         });
       }
       setJsonDirty(false); setOverrideJson(null);
-      setSaveMsg(model ? `saved — ${model} on ${selected} is live everywhere` : "saved");
+      setSaveMsg(model ? `saved — ${model} on ${providerId} is live everywhere` : "saved");
     } catch (e) { setSaveMsg(e instanceof Error ? `invalid: ${e.message}` : "save failed"); }
   };
 
@@ -193,13 +199,13 @@ export function ModelsPage() {
       let parsed: unknown = undefined;
       try { parsed = JSON.parse(currentJson); } catch { setTestResult("JSON doesn't parse — fix it first"); return; }
       const r = await webFetchJson<{ ok: boolean; reply?: string; error?: string; status?: number; url?: string }>(
-        `/api/console/provider-override/${encodeURIComponent(selected)}/test`,
+        `/api/console/provider-override/${encodeURIComponent(providerId)}/test`,
         { method: "POST", body: JSON.stringify({ override: parsed, model }) });
       setTestResult(r.ok ? `✓ ${r.status} — replied: ${r.reply}` : `✗ ${r.status ?? ""} ${r.error}`);
     } catch (e) { setTestResult(`✗ ${e instanceof Error ? e.message : "test failed"}`); }
   };
 
-  const statusLine = (status.data?.providers ?? []).find(pr => pr.id === selected || pr.id === "z-ai" && selected === "zai");
+  const statusLine = (status.data?.providers ?? []).find(pr => pr.id === providerId || pr.id === "z-ai" && providerId === "zai");
   const filteredCatalog = useMemo(() => {
     const all = catalog.data?.providers ?? [];
     const q = providerSearch.toLowerCase();
@@ -234,12 +240,20 @@ export function ModelsPage() {
     {/* setup form — schema driven */}
     {spec && <section className="space-y-3 rounded-xl border border-border p-4">
       <div className="flex items-center justify-between">
-        <h2 className="text-sm font-semibold">{spec.label}</h2>
-        {statusLine && <span className="text-xs text-muted-foreground">{statusLine.configured ? "key saved" : "not configured"}</span>}
+        <h2 className="text-sm font-semibold">{isCustom && providerId ? providerId : spec.label}</h2>
+        {/* key saved ONLY when the backend's provider list says so for THIS id */}
+        <span className="text-xs text-muted-foreground">{statusLine ? (statusLine.configured ? "key saved" : "not configured") : ""}</span>
       </div>
 
+      {/* the custom card's provider id: the name the connection is stored under */}
+      {isCustom && <label className="block space-y-1">
+        <span className="text-xs text-muted-foreground">Provider name <span className="opacity-60">(becomes the provider id)</span></span>
+        <Input value={customName} onChange={e => setCustomName(e.target.value)} placeholder="my-stack" />
+        {customName && customName !== providerId && <span className="text-[10px] text-muted-foreground">saved as “{providerId}”</span>}
+      </label>}
+
       <label className="block space-y-1">
-        <span className="text-xs text-muted-foreground">API key {!spec.local && <span className="opacity-60">({spec.keyEnv || "env"})</span>}</span>
+        <span className="text-xs text-muted-foreground">API key {!spec.local && <span className="opacity-60">({effectiveKeyEnv})</span>}</span>
         <Input type="password" value={apiKey} disabled={spec.local} onChange={e => setApiKey(e.target.value)} placeholder={spec.local ? "not needed for local engines" : "paste key — stored in local .env only"} />
       </label>
 
@@ -250,7 +264,7 @@ export function ModelsPage() {
 
       {(spec.apiStyles?.length ?? 1) > 1 && <label className="block space-y-1">
         <span className="text-xs text-muted-foreground">API style</span>
-        <select className="h-9 w-full rounded-lg border border-border bg-background px-2 text-sm" value={apiStyle || spec.apiStyles[0]} onChange={e => setApiStyle(e.target.value)}>
+        <select className="h-9 w-full rounded-lg border border-border bg-background px-2 text-sm" value={effectiveApiStyle} onChange={e => setApiStyle(e.target.value)}>
           {spec.apiStyles.map(s => <option key={s} value={s}>{s === "chat" ? "Chat Completions" : s === "responses" ? "Responses" : s}</option>)}
         </select>
       </label>}
@@ -283,20 +297,25 @@ export function ModelsPage() {
       {fetching && <p className="text-xs text-muted-foreground">fetching the provider's model list…</p>}
       {fetched?.models.length ? <div className="max-h-48 space-y-0.5 overflow-y-auto rounded-lg border border-border p-1">
         {fetched.models.filter(mid => !modelSearch || mid.toLowerCase().includes(modelSearch.toLowerCase())).map(mid => {
-          const meta = devEntry?.models?.[mid];
+          const meta = modelMetaFor(devCatalog, providerId, mid);
           return <button key={mid} className="flex w-full items-center justify-between rounded px-2 py-1.5 text-left text-sm hover:bg-muted" data-ui-selected={model === mid || undefined} onClick={() => { setModel(mid); setModelSearch(""); }}>
             <span className="truncate">{mid}</span>
             <span className="shrink-0 text-[10px] text-muted-foreground">{meta?.limit?.context ? `${Math.round((meta.limit.context) / 1000)}K` : meta?.reasoning ? "reasoning" : ""}</span>
           </button>;
         })}
       </div> : null}
-      {model && !supportsReasoning && <p className="text-xs text-muted-foreground">{modelMeta ? "this model is not reasoning-capable — no effort setting" : ""}</p>}
-      {model && supportsReasoning && effortOptions.length > 0 && <div className="flex items-center gap-2">
+      {/* EFFORT under the model: the selected model's own levels, live from models.dev
+          (for a custom provider the model id is resolved across the catalog). */}
+      {model && <div className="flex flex-wrap items-center gap-2">
         <span className="text-xs text-muted-foreground">Effort</span>
-        <select className="h-8 rounded-lg border border-border bg-background px-2 text-xs" value={effort} onChange={e => setEffort(e.target.value)}>
-          {effortOptions.map(o => <option key={o} value={o}>{o}</option>)}
-        </select>
-        <span className="text-[10px] text-muted-foreground">{modelMeta?.limit?.context ? `context ${modelMeta.limit.context.toLocaleString()} tokens` : ""}</span>
+        {reasoningCapable && effortOptions.length > 0
+          ? <>
+              <select aria-label="Effort" className="h-8 rounded-lg border border-border bg-background px-2 text-xs" value={effort} onChange={e => setEffort(e.target.value)}>
+                {effortOptions.map(o => <option key={o} value={o}>{o}</option>)}
+              </select>
+              <span className="text-[10px] text-muted-foreground">{modelMeta?.limit?.context ? `context ${modelMeta.limit.context.toLocaleString()} tokens` : ""}</span>
+            </>
+          : <span className="text-xs text-muted-foreground">{modelMeta ? "this model is not reasoning-capable — no effort setting" : "no effort list for this model yet"}</span>}
       </div>}
     </section>
 

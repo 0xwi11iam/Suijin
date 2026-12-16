@@ -29,10 +29,16 @@ import threading
 import time
 from datetime import datetime, timezone
 
+# NOTHING UNBOUNDED (operator 2026-12-16: "suijin agents hunting need to be
+# kept way below 1gb like 150mb each tops"). The agent floor is measured: a
+# bare interpreter is ~11 MB and the whole agent stack imports at ~53 MB, so
+# 200 MB leaves ~150 MB for the live conversation, which is already bounded by
+# compaction. A browser bridge or a box container is a SEPARATE process with
+# its own budget - these numbers cover the agent process only.
 _DEFAULT_LIMITS = {
-    "agent": 1800,        # one hunting agent: tools + browser bridges
-    "coordinator": 1200,  # bus + sqlite + pool
-    "web": 1400,          # console API (monitor-only — never killed)
+    "agent": 200,         # one hunting agent process (measured floor ~53 MB)
+    "coordinator": 600,   # bus + sqlite + pool
+    "web": 700,           # console API
 }
 GRACE_SECONDS = 10
 
@@ -113,9 +119,12 @@ def start_guard(role: str, enforce: bool = True) -> bool:
             elif verdict == "ok":
                 warned = False
             elif verdict == "kill":
-                _log(f"{role} pid={pid} RSS={mb:.0f}MB OVER limit {limit}MB — terminating")
                 if not enforce:
+                    # MONITOR ONLY (the console): the limit is still real - say so
+                    # once, and never leave an over-limit process silent.
+                    _log(f"{role} pid={pid} RSS={mb:.0f}MB OVER limit {limit}MB (monitor only, not killed)")
                     continue
+                _log(f"{role} pid={pid} RSS={mb:.0f}MB OVER limit {limit}MB — terminating")
                 with _suppress():
                     os.kill(pid, signal.SIGTERM)
                 time.sleep(GRACE_SECONDS)

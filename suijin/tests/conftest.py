@@ -177,3 +177,64 @@ def sample_http_request():
         "query": {},
         "headers": {"Content-Type": "application/json"},
     }
+
+
+# ── NOTHING UNBOUNDED (operator 2026-12-16) ─────────────────────────────────
+# The suite was seen at 15-19 GB RSS. Two guards: clear the long-lived
+# module-level caches between tests, and kill the run loudly when it crosses a
+# ceiling instead of letting it take the machine down.
+_SUITE_RSS_CEILING_MB = int(os.environ.get("SUIJIN_TEST_RSS_CEILING_MB", "3000"))
+
+
+def _calibrate_rss_divisor() -> float:
+    """ru_maxrss units differ across platforms and Python builds (KB on Linux,
+    bytes on some macOS builds). Calibrate ONCE at import - before any test can
+    monkeypatch subprocess - by comparing it with ps's KB reading of ourselves."""
+    try:
+        import resource
+        import subprocess
+
+        ru = float(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss)
+        ps_kb = float(subprocess.run(
+            ["ps", "-o", "rss=", "-p", str(os.getpid())],
+            capture_output=True, text=True, timeout=3, check=False,
+        ).stdout.strip() or 0)
+        if ru > 0 and ps_kb > 0:
+            return 1048576.0 if ru / ps_kb > 32 else 1024.0   # bytes vs KB, to MB
+    except Exception:  # noqa: BLE001
+        pass
+    return 1024.0
+
+
+_RSS_DIVISOR = _calibrate_rss_divisor()
+
+
+def _suite_rss_mb() -> float:
+    """This process's PEAK resident memory in MB, from getrusage (native, and
+    immune to a test's monkeypatching); units calibrated at import."""
+    try:
+        import resource
+
+        return resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / _RSS_DIVISOR
+    except Exception:  # noqa: BLE001 - a failed sample never fails the suite
+        return 0.0
+
+
+def pytest_runtest_teardown(item, nextitem):
+    """Between tests: drop what a test left behind in the long-lived stores."""
+    try:
+        from suijin.server.web import console_api
+
+        for name in ("_messages_cache", "_chat_queue", "_chat_streamed"):
+            value = getattr(console_api, name, None)
+            if isinstance(value, dict):
+                value.clear()
+    except Exception:  # noqa: BLE001 - console_api may not be imported yet
+        pass
+    rss = _suite_rss_mb()
+    if rss > _SUITE_RSS_CEILING_MB:
+        pytest.exit(
+            f"test suite RSS {rss:.0f} MB over the {_SUITE_RSS_CEILING_MB} MB ceiling "
+            f"after {item.nodeid} - a leak, not a slow test (raise SUIJIN_TEST_RSS_CEILING_MB to override)",
+            returncode=1,
+        )

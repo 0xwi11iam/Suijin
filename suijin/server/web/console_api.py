@@ -1476,7 +1476,9 @@ def _shape_events(session: str, records: list[dict]) -> list[dict]:
         kind = r.get("kind")
         phase = str(r.get("phase") or "")
         if kind == "assistant.message" and phase == "error":
-            shaped.append({"type": "error", "message": str(r.get("content") or "")})
+            # A RETRY attempt is not a new failure (operator 2026-12-15): the record keeps
+            # its audit trail, but the transcript shows ONE red block whose text updates.
+            shaped.append({"type": "error", "message": str(r.get("content") or ""), **({"retry": True} if r.get("retry") else {})})
         elif kind == "assistant.message" and phase == "thought":
             # An agent's thought. The record stays assistant.message (the terminal UIs read it
             # from there); here it is reasoning, shown as such — not as the agent's answer.
@@ -1523,7 +1525,9 @@ def _shape_events(session: str, records: list[dict]) -> list[dict]:
             # THE REAL THINKING SPAN (operator 2026-12-13): the record carries the reasoning's
             # own started/ended stamps when the turn streamed them — the reloaded transcript
             # shows the genuine "Thought for Xs", and a record without stamps shows no number
-            # at all (the frontend never invents one).
+            # at all (the frontend never invents one). The swarm path journals one record per
+            # streamed piece stamped with its arrival time (agent.py): such a record IS the
+            # span's end stamp, so a piece with no started/ended still carries its occurredAt.
             shaped.append({
                 "type": "reasoning-delta",
                 "text": str(r.get("content") or ""),
@@ -4652,6 +4656,29 @@ def _env_write_path():
     return Path(ENV_PATH)
 
 
+def _custom_provider_name(raw: str) -> str:
+    """A provider name as an id: [a-z0-9_-], the sanitization the custom
+    card promises. "custom" is the card's placeholder, not a name; anything
+    that sanitizes to nothing or to "custom" is unnamed."""
+    name = re.sub(r"[^a-z0-9_-]+", "-", str(raw or "").strip().lower()).strip("-")
+    return "" if name == "custom" else name[:64]
+
+
+def _save_custom_provider_entry(name: str, entry: dict) -> None:
+    """Merge one entry into config['custom_providers'] (replacing the entry
+    with the same name) and write config.json. The list is what
+    resolve_dynamic_provider reads at call time, so a connect is live."""
+    import json as _jx
+
+    from suijin.modules.platform.lib.config_loader import CONFIG_PATH
+
+    cfg = load_config_safe()
+    entries = [e for e in (cfg.get("custom_providers") or []) if str(e.get("name", "")).strip() != name]
+    entries.append({"name": name, **{k: v for k, v in entry.items() if str(v).strip()}})
+    cfg["custom_providers"] = entries
+    CONFIG_PATH.write_text(_jx.dumps(cfg, indent=2))
+
+
 def connections_post(body: dict = Body(default={})):
     """Connect/clear a provider key. Keys live in the workspace .env —
     never in config.json, never in the db, never echoed back."""
@@ -4671,7 +4698,17 @@ def connections_post(body: dict = Body(default={})):
             if spec and spec.key_envs:
                 env_name = spec.key_envs[0]
     if not env_name:
-        return JSONResponse({"error": f"unknown provider '{provider}'"}, status_code=400)
+        # A DYNAMIC PROVIDER (operator 2026-12-15: the custom card answered
+        # "unknown provider 'custom'"): a named provider the registry does not
+        # list gets its key env derived from the name (<NAME>_API_KEY) and its
+        # entry stored in custom_providers. "custom" alone is only the UI's
+        # placeholder id for the card, never a provider.
+        from suijin.server.providers.lib.registry import dynamic_provider_env_name
+
+        name = _custom_provider_name(provider)
+        if not name:
+            return JSONResponse({"error": "name the provider first"}, status_code=400)
+        provider, env_name = name, dynamic_provider_env_name(name)
     env_path = _env_write_path()
     lines = []
     with contextlib.suppress(OSError):
@@ -4697,6 +4734,19 @@ def connections_post(body: dict = Body(default={})):
                 from suijin.modules.platform.lib.config_loader import CONFIG_PATH
 
                 CONFIG_PATH.write_text(_jx.dumps(cfgx, indent=2))
+        # A provider the REGISTRY does not list keeps its own entry: name,
+        # base URL, api style and model, so models listing, effort metadata
+        # and the wire call all resolve it later (resolve_dynamic_provider).
+        with contextlib.suppress(Exception):
+            from suijin.server.providers.lib.registry import PROVIDER_REGISTRY
+
+            if provider not in PROVIDER_REGISTRY:
+                _save_custom_provider_entry(provider, {
+                    "base_url": base_url,
+                    "api_style": str(body.get("apiStyle") or ""),
+                    "model": str(body.get("model") or ""),
+                    "label": str(body.get("label") or ""),
+                })
         message = f"{provider} connected."
     elif action in ("clear", "disconnect"):
         message = f"{provider} credential removed."
@@ -6144,7 +6194,7 @@ def provider_catalog():
     key — native branches (anthropic/google/cloudflare) merge with any
     registry plumbing; domains feed the live logo fetch."""
     from suijin.server.platform.lib.constants import DEFAULT_MODEL  # deepseek's default model — ONE home (constants)
-    from suijin.server.providers.lib.registry import PROVIDER_REGISTRY
+    from suijin.server.providers.lib.registry import PROVIDER_REGISTRY, dynamic_provider_env_name
 
     domains = {
         "openai": "openai.com", "xai": "x.ai", "mistral": "mistral.ai",
@@ -6229,6 +6279,21 @@ def provider_catalog():
         "configured": False, "local": False, "schema": [],
         "apiStyles": ["chat", "responses"],
     })
+
+    # CONNECTED DYNAMIC PROVIDERS (operator 2026-12-15): every saved
+    # custom_providers entry is a real provider row, so the Connect page's
+    # status line and the model picker know it by name.
+    for entry in load_config_safe().get("custom_providers") or []:
+        name = _custom_provider_name(str(entry.get("name") or ""))
+        if not name or name in merged:
+            continue
+        _add(name, {
+            "key": name, "label": str(entry.get("label") or name),
+            "baseUrl": str(entry.get("base_url") or ""), "keyEnv": dynamic_provider_env_name(name),
+            "defaultModel": str(entry.get("model") or ""),
+            "configured": _env_key_value(dynamic_provider_env_name(name)), "local": False,
+            "schema": [], "apiStyles": [str(entry.get("api_style") or "chat")],
+        })
 
     for key, spec in PROVIDER_REGISTRY.items():
         if key in merged:
@@ -6319,9 +6384,16 @@ def provider_live_models(key: str):
     entry = next((p for p in catalog["providers"] if p["key"] == key), None)
     override = _get_override(key)
     spec = PROVIDER_REGISTRY.get(key)
+    if spec is None:
+        # A DYNAMIC PROVIDER: the connect saved its entry (base URL, model)
+        # in custom_providers and its key in <NAME>_API_KEY. The stored
+        # entry is the source here, exactly like the wire call reads it.
+        from suijin.server.providers.lib.registry import resolve_dynamic_provider
+
+        spec = resolve_dynamic_provider(key, load_config_safe())
     key_env = (entry or {}).get("keyEnv") or (spec.key_envs[0] if spec and spec.key_envs else "")
     api_key = _key_value_for(key, key_env, override)
-    base = str(override.get("baseUrl") or (entry or {}).get("baseUrl") or "")
+    base = str(override.get("baseUrl") or (entry or {}).get("baseUrl") or (spec.base_url if spec else "") or "")
     if "{account_id}" in base:
         account = str((override.get("extras") or {}).get("account_id")
                       or (load_config_safe().get("provider_extras") or {}).get(key, {}).get("account_id") or "")

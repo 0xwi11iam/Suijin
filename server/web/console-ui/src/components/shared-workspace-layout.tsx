@@ -44,8 +44,8 @@ export function SharedWorkspaceLayout({ children, onNew }: {
   return <div className="console-page-workspace flex h-full min-h-0 min-w-0 flex-1 overflow-hidden text-foreground">
     <div className="flex min-h-0 min-w-0 flex-1 flex-col">
       <MobileNavigation onNew={onNew} />
-      <main className="m-2 min-h-0 flex-1 overflow-y-auto rounded-[var(--radius-panel)] bg-card shadow-[inset_0_0_0_1px_var(--border)]">
-        <div className="w-full min-w-0 px-5 py-5 sm:px-8">{children}</div>
+      <main className="m-2 flex min-h-0 flex-1 flex-col overflow-y-auto rounded-[var(--radius-panel)] bg-card shadow-[inset_0_0_0_1px_var(--border)]">
+        <div className="w-full min-w-0 flex-1 px-5 py-5 sm:px-8">{children}</div>
       </main>
     </div>
   </div>;

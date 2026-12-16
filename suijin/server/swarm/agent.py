@@ -672,9 +672,19 @@ class SwarmAgent:
         def _call_id(turn: int, tool_name: str) -> str:
             return f"{self._identity[:14]}-{turn}-{str(tool_name)[:10]}"
 
+        # THE THOUGHT'S REAL SPAN (operator 2026-12-15): one record per streamed piece, each
+        # carrying the span so far — started = the first piece's arrival, ended = this one's.
+        # The console reads the record's started/ended like the chat path's, so a thought
+        # that streamed shows its genuine seconds instead of a per-record 0.0s.
+        reasoning_span: dict = {"started": None, "ended": None}
+
         def _on_reasoning(turn: int, text: str) -> None:
             """The model's own reasoning, as it streams."""
             self._reasoned.add(_key(turn))
+            now = _utc_now()
+            if reasoning_span["started"] is None:
+                reasoning_span["started"] = now
+            reasoning_span["ended"] = now
             self._journal(
                 intent,
                 [
@@ -683,7 +693,9 @@ class SwarmAgent:
                         "content": str(text),
                         "agent": self._identity,
                         "seq": turn,
-                        "ts": _utc_now(),
+                        "ts": now,
+                        "started": reasoning_span["started"],
+                        "ended": reasoning_span["ended"],
                         **({"model": self._model} if self._model else {}),
                     }
                 ],

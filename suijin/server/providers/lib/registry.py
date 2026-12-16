@@ -16,6 +16,7 @@ Three families:
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 
 
@@ -628,6 +629,57 @@ def active_pricing(spec: ProviderSpec, selection: str = "auto", now=None) -> tup
     if off and spec.off_peak_hours and _in_window(spec.off_peak_hours, now):
         return off
     return base
+
+
+def dynamic_provider_env_name(name: str) -> str:
+    """The env var a dynamically connected provider's key lives in:
+    "my-stack" → "MY_STACK_API_KEY". Sanitized, so a name is always a legal
+    env prefix; empty for an empty name."""
+    clean = re.sub(r"[^A-Za-z0-9]+", "_", str(name or "").strip()).strip("_")
+    return f"{clean.upper()}_API_KEY" if clean else ""
+
+
+def resolve_dynamic_provider(name: str, config: dict | None) -> ProviderSpec | None:
+    """<name> (a provider the REGISTRY does not list) → ProviderSpec from the
+    operator's saved connections.
+
+    The Connect page's custom card saves into config['custom_providers']:
+        {"name": "my-stack", "base_url": "https://gw.example/v1",
+         "model": "…", "note": "…", "api_style": "chat"}
+    and the key into <NAME>_API_KEY in .env (never config.json). This is the
+    registry's answer for ANY such name, so nothing downstream ever has to
+    say "unknown provider" about one the operator connected. None when the
+    name has no saved entry.
+    """
+    wanted = str(name or "").strip()
+    if not wanted:
+        return None
+    for entry in (config or {}).get("custom_providers") or []:
+        if str(entry.get("name", "")).strip() != wanted:
+            continue
+        base = str(entry.get("base_url", "")).strip().rstrip("/")
+        if not base:
+            return None
+        key_env = dynamic_provider_env_name(wanted)
+        return ProviderSpec(
+            key=wanted,
+            label=str(entry.get("label") or wanted),
+            base_url=base,
+            key_envs=(key_env,) if key_env else (),
+            default_model=str(entry.get("model", "") or ""),
+            local=base.startswith(
+                (
+                    "http://localhost",
+                    "http://127.",
+                    "http://0.0.0.0",
+                    "http://192.168.",
+                    "http://10.",
+                    "http://172.",
+                )
+            ),
+            note=str(entry.get("note", "") or "operator-declared endpoint"),
+        )
+    return None
 
 
 def resolve_custom_provider(name: str, config: dict | None) -> ProviderSpec | None:

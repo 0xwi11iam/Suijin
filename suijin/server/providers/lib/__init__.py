@@ -1083,6 +1083,14 @@ def provider_key_env(provider) -> str:
         spec = PROVIDER_REGISTRY.get(provider)
         if spec is not None:
             return str(spec.key_envs[0]) if spec.key_envs else ""
+    with contextlib.suppress(Exception):
+        # a connected dynamic provider's key: <NAME>_API_KEY (the Connect page
+        # writes exactly this name into .env)
+        from suijin.modules.platform.lib.config_loader import load_config
+        from suijin.modules.providers.lib.registry import dynamic_provider_env_name
+
+        if any(str(e.get("name", "")).strip() == provider for e in (load_config() or {}).get("custom_providers") or []):
+            return dynamic_provider_env_name(provider)
     return {
         "zai": "ZAI_API_KEY",
         "deepseek": "DEEPSEEK_API_KEY",
@@ -1156,8 +1164,9 @@ def ensure_provider_ready(provider: str, config=None) -> str | None:
         return None if get_provider_key(p) else _MISSING_KEY_TEXTS[p]
     try:
         from suijin.server.providers.lib.registry import PROVIDER_REGISTRY as _REG
+        from suijin.server.providers.lib.registry import resolve_dynamic_provider as _dynamic
 
-        spec = _REG.get(p)
+        spec = _REG.get(p) or _dynamic(p, config)
     except Exception:
         spec = None
     if spec is not None:
@@ -1718,11 +1727,20 @@ def generate(
         return _run_provider_attempts(_zai_attempt, retries, _zai_exhaustion)
 
     # ---------- Registry providers (OpenAI-compatible table rows) ----------
-    from suijin.modules.providers.lib.registry import PROVIDER_REGISTRY, ProviderSpec, resolve_custom_provider
+    from suijin.modules.providers.lib.registry import (
+        PROVIDER_REGISTRY,
+        ProviderSpec,
+        resolve_custom_provider,
+        resolve_dynamic_provider,
+    )
 
     spec = PROVIDER_REGISTRY.get(provider)
     if spec is None and provider.startswith("custom:"):
         spec = resolve_custom_provider(provider.split(":", 1)[1], config)
+    if spec is None:
+        # a name the operator connected from the Connect page's custom card:
+        # saved in custom_providers, key in <NAME>_API_KEY (.env)
+        spec = resolve_dynamic_provider(provider, config)
     if isinstance(spec, ProviderSpec):
         return _compat_call(
             spec,

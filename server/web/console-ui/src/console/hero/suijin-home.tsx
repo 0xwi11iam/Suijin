@@ -17,10 +17,9 @@
  *   - submit hands the prompt to the console's create-at-submit path; it creates nothing itself
  *   - the composer is larger; the copy, the palette and the suggestions are Suijin's
  */
-import { forwardRef, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type DragEvent, type KeyboardEvent } from "react";
+import { forwardRef, useEffect, useImperativeHandle, useRef, useState, type DragEvent, type KeyboardEvent } from "react";
 import {
   Activity,
-  ArrowUp,
   Bug,
   ChevronDown,
   ClipboardCheck,
@@ -30,7 +29,6 @@ import {
   Flame,
   History,
   MessageSquare,
-  Plus,
   Radar,
   Settings,
   ShieldCheck,
@@ -42,12 +40,11 @@ import { policyRefusalMessage } from "../composer-attachment-model";
 import { Button } from "@/ui/components/button";
 import { Tooltip } from "@/ui/components/tooltip";
 import { DropdownMenu } from "@/ui/components/dropdown-menu";
-import { ModelCatalog, type CatalogModel, type CatalogProvider } from "./model-picker";
+import { ChatInput } from "@/components/ui/chat-input";
+import { type CatalogProvider } from "./model-picker";
 import { unconfiguredModelHint } from "../model-key-hint";
 import { stripProvider } from "../model-source";
-import { EffortPicker, ModelChip } from "../model-effort-picker";
 import { registerSuijinBrandImages } from "./brand-art";
-import { LoadingDots } from "@/console/loading-state";
 import { mountStudioBackground, type StudioBackgroundOptions } from "./studio-background";
 import { heroQuote } from "./hero-quotes";
 import {
@@ -126,8 +123,6 @@ function StudioBackdrop() {
  *  upload rule). Acceptance itself is the shared model's: text-only policy for engagements,
  *  the full set for chats. */
 const ACCEPT = ".md,.txt,.json,.yaml,.yml,.xml,.csv,.html,.conf,.ini,.log,.scope,text/*";
-const MIN_COMPOSER_HEIGHT = 128;
-const MAX_COMPOSER_HEIGHT = 360;
 /** How long the console has to confirm a session before the text is handed back (creation can take a few seconds). */
 const ACCEPT_TIMEOUT_MS = 30_000;
 
@@ -218,7 +213,7 @@ interface AvailableModelsResponse {
   icons?: Record<string, string>;
 }
 interface Catalog {
-  models: CatalogModel[];
+  models: { id: string; provider: string }[];
   providers: CatalogProvider[];
   /** `provider:model` → display label, from the model list. */
   labels: Map<string, string>;
@@ -405,18 +400,18 @@ export const SuijinHome = forwardRef<HeroBridge, SuijinHomeProps>(function Suiji
     };
   }, []);
 
-  const pickModel = async (model: CatalogModel) => {
+  const pickModel = async (option: { id: string; providerId: string }) => {
     setModelError(undefined);
     try {
       const next = await requestJson<RuntimePatchResponse>("/api/console/runtime", {
         method: "PATCH",
-        body: JSON.stringify({ providerId: model.provider, model: model.id }),
+        body: JSON.stringify({ providerId: option.providerId, model: option.id }),
       });
       if (next.ok === false || !next.runtime) throw new Error("runtime not switched");
       setRuntime((previous) => ({ runtime: next.runtime ?? null, effort: next.effort || previous?.effort }));
       refocusComposer();
     } catch {
-      setModelError(`Couldn't switch to ${model.id}. It stays on the previous model.`);
+      setModelError(`Couldn't switch to ${option.id}. It stays on the previous model.`);
     }
   };
 
@@ -430,16 +425,6 @@ export const SuijinHome = forwardRef<HeroBridge, SuijinHomeProps>(function Suiji
     window.addEventListener("focus", focus);
     return () => window.removeEventListener("focus", focus);
   }, []);
-
-  // suijin: 0's composer autosizes between 64 and 224px; Suijin's composer is larger, so it sizes itself.
-  useLayoutEffect(() => {
-    const node = textarea.current;
-    if (!node) return;
-    node.style.height = "auto";
-    const height = Math.min(Math.max(node.scrollHeight, MIN_COMPOSER_HEIGHT), MAX_COMPOSER_HEIGHT);
-    node.style.height = `${height}px`;
-    node.style.overflowY = node.scrollHeight > MAX_COMPOSER_HEIGHT ? "auto" : "hidden";
-  }, [draft]);
 
   /** After a menu choice, typing should just continue: Base UI returns focus to the trigger button. */
   const refocusComposer = () => {
@@ -529,7 +514,7 @@ export const SuijinHome = forwardRef<HeroBridge, SuijinHomeProps>(function Suiji
   };
   const openHistory = () => onHistory();
 
-  const onDrop = (event: DragEvent<HTMLDivElement>) => {
+  const onDrop = (event: DragEvent<HTMLElement>) => {
     setDragging(false);
     attach.onDrop(event);
   };
@@ -582,143 +567,90 @@ export const SuijinHome = forwardRef<HeroBridge, SuijinHomeProps>(function Suiji
                 if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDragging(false);
               }}
               data-dragging={dragging || undefined}
-              className="@container/composer relative flex flex-col rounded-[var(--radius-card,8px)] bg-card p-4 shadow-[var(--shadow-composer)]"
+              className="@container/composer relative flex flex-col"
             >
-              <span
-                aria-hidden="true"
-                className="pointer-events-none absolute inset-0 rounded-[inherit] border-[0.5px] border-transparent [background:linear-gradient(180deg,var(--border-2),var(--border-1))] [mask:linear-gradient(#000,#000)_padding-box_exclude,linear-gradient(#000,#000)_border-box]"
-              />
               {dragging && (
                 <div
                   role="status"
-                  className="pointer-events-none absolute inset-0 z-40 flex items-center justify-center rounded-[inherit] border border-primary bg-card/90 text-[13px] font-[450] text-foreground"
+                  className="pointer-events-none absolute inset-0 z-40 flex items-center justify-center rounded-[var(--radius-composer)] border border-primary bg-card/90 text-[13px] font-[450] text-foreground"
                 >
                   <FileText aria-hidden="true" strokeWidth={1.5} className="mr-2 size-3.5 text-primary-ink" />
                   Drop files to attach
                 </div>
               )}
-              {/* THE SHARED ATTACHMENT ROW (operator 2026-12-13): the chat composer's cards —
-                  thumbnails for images, kind glyphs for text, the cross at each card's TOP-LEFT,
-                  the live count. The hidden input rides inside; policy refusals print here too. */}
-              {attach.controls}
-              <div className="relative">
-                <textarea
-                  data-composer-textarea=""
-                  data-suijin-home-textarea=""
-                  autoFocus
-                  rows={4}
-                  autoComplete="off"
-                  data-1p-ignore
-                  data-lpignore="true"
-                  ref={textarea}
-                  aria-label={isEngagement ? "What should we hack today?" : "Ask Suijin anything"}
-                  className="block w-full resize-none overscroll-contain scroll-fade-y bg-transparent p-1 text-[16px] font-[450] leading-[1.35] tracking-[-0.014em] [--sf-size:32px] outline-none focus:outline-none focus-visible:outline-none supports-[animation-timeline:scroll()]:[scrollbar-width:none] placeholder:text-muted-foreground/60"
-                  style={{ minHeight: MIN_COMPOSER_HEIGHT, maxHeight: MAX_COMPOSER_HEIGHT }}
-                  value={draft}
-                  disabled={closed}
-                  onChange={(event) => {
-                    setDraft(event.target.value.slice(0, HERO_MAX_TEXT));
-                    setNotice(null);
-                  }}
-                  onKeyDown={onKeyDown}
-                  onPaste={attach.onPaste}
-                />
-                {!draft && !closed && (
-                  <span
-                    aria-hidden="true"
-                    className="pointer-events-none absolute left-1 top-1 text-[16px] font-[450] leading-[1.35] tracking-[-0.014em] text-muted-foreground"
-                  >
-                    {isEngagement ? "What should we hack today?" : "Ask Suijin anything"}
-                    <span className="text-muted-foreground-3 @max-md/composer:hidden">{isEngagement ? ", or drop a scope file" : ", or drop a file for context"}</span>
-                  </span>
-                )}
-              </div>
-
-              {/* 0's controls row: + · autonomy · model · send */}
-              <div className="-mx-1 -mb-1 flex items-center gap-2 pt-1">
-                <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1">
-                  <Tooltip content="Attach files">
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon-sm"
-                      aria-label="Attach files"
-                      data-suijin-home-attach=""
-                      disabled={closed}
-                      onClick={attach.open}
-                      className="text-icon-muted"
-                    >
-                      <Plus className="size-4" strokeWidth={1.5} />
-                    </Button>
-                  </Tooltip>
-                  {isEngagement && (
-                    <DropdownMenu>
-                      <Tooltip content="Permissions">
-                        <DropdownMenu.Trigger aria-label="Permissions" data-suijin-home-permissions="" disabled={closed}>
-                          <Button type="button" variant="ghost" size="sm" className={CONTROL_TRIGGER}>
-                            <PermissionsIcon aria-hidden="true" strokeWidth={1.5} className="size-3.5 shrink-0" />
-                            <span className="truncate">{(PERMISSIONS.find((option) => option.id === permissions) ?? PERMISSIONS[0]).label}</span>
-                            <ChevronDown className="size-4 shrink-0 text-icon-muted" strokeWidth={1.5} />
-                          </Button>
-                        </DropdownMenu.Trigger>
-                      </Tooltip>
-                      <Choices label="Permissions" value={permissions} options={PERMISSIONS} onChange={choosePermissions} disabled={closed} />
-                    </DropdownMenu>
-                  )}
-                  {/* READ-ONLY M1, AND A DOOR TO ITS SETTINGS (operator 2026-12-04): the chip shows what
-                      Settings says and takes you to the M1/M2/M3 configuration when clicked. The chip
-                      and the effort dropdown are the ONE shared picker pieces (rule 4). */}
-                  <ModelChip
-                    providerId={current?.providerId}
-                    model={current?.model}
-                    label={displayName(modelLabel)}
-                    hint={modelHint}
-                    loading={catalogPending}
-                    onClick={() => onNavigate("/settings?section=conversation")}
-                    ariaLabel={`Model ${modelLabel}. Open M1 M2 M3 settings.`}
-                  />
-                  <EffortPicker model={current?.model} effort={effort} disabled={closed} onPick={level => void pickEffort(level)} triggerClassName={CONTROL_TRIGGER} />
-                </div>
-                <div className="flex shrink-0 items-center gap-2">
-                  <span hidden={draft.length < 30000} className={`text-xs ${draft.length >= HERO_MAX_TEXT ? "text-destructive" : "text-muted-foreground"}`}>
-                    {draft.length.toLocaleString()} / {HERO_MAX_TEXT.toLocaleString()}
-                  </span>
-                  <Tooltip content="Past chats">
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      data-suijin-home-history=""
-                      onClick={openHistory}
-                      className="h-8 gap-1.5 px-2 text-[13px] font-[450] text-muted-foreground-1 hover:text-foreground"
-                    >
-                      <History className="size-3.5" strokeWidth={1.5} />
-                      <span>History</span>
-                    </Button>
-                  </Tooltip>
-                  <Tooltip content={`${sendLabel}. Shift+Enter for a new line.`} shortcut="Enter">
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="outline"
-                      data-suijin-home-submit=""
-                      aria-label={sendLabel}
-                      aria-busy={Boolean(submitting)}
-                      disabled={!canSend}
-                      onClick={submit}
-                      className="h-8 gap-1.5 px-3 text-[13px] font-[450] border-[rgba(34,211,238,.45)] bg-black/60 text-[#22d3ee] hover:border-[#22d3ee] hover:bg-black/80 aria-expanded:bg-black/80 aria-expanded:text-[#22d3ee]"
-                    >
-                      {submitting ? <LoadingDots className="scale-75" /> : <span>{sendLabel}</span>}
-                      <ArrowUp className="size-3.5 text-white" strokeWidth={2} />
-                    </Button>
-                  </Tooltip>
-                </div>
-              </div>
-              {modelHint && (
-                <p role="status" className="px-4 pt-1 text-xs text-warning">
-                  {modelHint}
-                </p>
-              )}
+              {/* THE ONE CHAT INPUT (operator 2026-12-15): the same shared ChatInput as the chat
+                  thread's composer. It is the card now: dark, white border, attach · model+effort
+                  · send. The shared attachment row rides inside it (operator 2026-12-13). */}
+              <ChatInput
+                autoFocus
+                className="hero-chat-input"
+                value={draft}
+                maxLength={HERO_MAX_TEXT}
+                onChange={(value) => { setDraft(value); setNotice(null); }}
+                onSubmit={submit}
+                placeholder={isEngagement ? "What should we hack today?" : "Ask Suijin anything"}
+                placeholders={isEngagement ? ["Name the target, or drop a scope file…", "Describe the program and its scope…"] : ["Drop a file for context…", "Ask about a target, a finding, a plan…"]}
+                ariaLabel={isEngagement ? "What should we hack today?" : "Ask Suijin anything"}
+                disabled={closed}
+                canSend={canSend}
+                sending={Boolean(submitting)}
+                sendLabel={sendLabel}
+                attachLabel="Attach files"
+                onAttach={attach.open}
+                attachDisabled={closed}
+                onPaste={attach.onPaste}
+                onDrop={onDrop}
+                onDragOver={(event) => { event.preventDefault(); if (!dragging) setDragging(true); }}
+                attachments={attach.controls}
+                textareaRef={textarea}
+                textareaData={{ "data-suijin-home-textarea": "" }}
+                sendData={{ "data-suijin-home-submit": "" }}
+                onKeyDown={onKeyDown}
+                status={draft.length >= 30000 ? <span className={`text-xs ${draft.length >= HERO_MAX_TEXT ? "text-destructive" : "text-muted-foreground"}`}>{draft.length.toLocaleString()} / {HERO_MAX_TEXT.toLocaleString()}</span> : undefined}
+                model={{
+                  providerId: current?.providerId,
+                  model: current?.model,
+                  label: displayName(modelLabel),
+                  efforts: [],
+                  effort,
+                  hint: modelHint,
+                  pending: catalogPending,
+                  options: catalog.models.map((item) => ({ id: item.id, providerId: item.provider, label: item.id })),
+                }}
+                onModelChange={(option) => void pickModel(option)}
+                onEffortChange={(level) => void pickEffort(level)}
+                trailing={
+                  <>
+                    {isEngagement && (
+                      <DropdownMenu>
+                        <Tooltip content="Permissions">
+                          <DropdownMenu.Trigger aria-label="Permissions" data-suijin-home-permissions="" disabled={closed}>
+                            <Button type="button" variant="ghost" size="sm" className={CONTROL_TRIGGER}>
+                              <PermissionsIcon aria-hidden="true" strokeWidth={1.5} className="size-3.5 shrink-0" />
+                              <span className="truncate">{(PERMISSIONS.find((option) => option.id === permissions) ?? PERMISSIONS[0]).label}</span>
+                              <ChevronDown className="size-4 shrink-0 text-icon-muted" strokeWidth={1.5} />
+                            </Button>
+                          </DropdownMenu.Trigger>
+                        </Tooltip>
+                        <Choices label="Permissions" value={permissions} options={PERMISSIONS} onChange={choosePermissions} disabled={closed} />
+                      </DropdownMenu>
+                    )}
+                    <Tooltip content="Past chats">
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        data-suijin-home-history=""
+                        onClick={openHistory}
+                        className="h-8 gap-1.5 px-2 text-[13px] font-[450] text-muted-foreground-1 hover:text-foreground"
+                      >
+                        <History className="size-3.5" strokeWidth={1.5} />
+                        <span>History</span>
+                      </Button>
+                    </Tooltip>
+                  </>
+                }
+              />
             </div>
 
             {/* 0's suggestion row */}

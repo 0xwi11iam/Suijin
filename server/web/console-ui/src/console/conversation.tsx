@@ -1,15 +1,12 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { consoleErrorMessage } from "./provider-error";
-import { ArrowDown, ArrowUp, Box, Monitor, Pause, ChevronDown, Plus, FolderSearch, ListChecks, ShieldCheck, TriangleAlert, Wrench, Play } from "lucide-react";
+import { ArrowDown, Box, Monitor, Pause, FolderSearch, ListChecks, ShieldCheck, Play } from "lucide-react";
 import type { ConsoleSessionSnapshot, ConsoleWorker, DesktopConsoleDecisionResponse } from "@/engine/shared";
 import { SLASH_COMMANDS } from "@/engine/shared/slash-commands.js";
 import { Tooltip } from "@/components/ui/tooltip";
 import { Button } from "@/components/ui/button";
-import { ModelIcon, ProviderIcon } from "@/components/provider-icon";
-import { ModelCatalog } from "@/components/model-picker";
-import { AccessProgramPicker } from "./access-program-picker";
-import { ReasoningPicker, REASONING_LABELS } from "./reasoning-picker";
+import { ChatInput } from "@/components/ui/chat-input";
 import { BackendConnectionPicker } from "@/components/backend-connection-picker";
 import { FilePathPicker } from "./file-path-picker";
 import { QueuedMessages } from "./queued-messages";
@@ -32,7 +29,6 @@ import type { ProjectResponse } from "@/components/console-control/contracts";
 import { TranscriptTurns, useTranscriptControls } from "./transcript-turns";
 import { ForceStopControl } from "./force-stop-control";
 import { usePersistentState } from "@/lib/use-persistent-state";
-import { useComposerAutosize } from "./use-composer-autosize";
 import { useComposerAttachments } from "./composer-attachments";
 import { workersForTurn } from "./worker-turns";
 import { reduceConversation } from "./transcript";
@@ -279,7 +275,6 @@ export function Composer({ onOpenAgents, detailsControl, placeholder, workspace:
   const readOnlyTeam = team.enabled && team.user?.role === "viewer";
   const navigate = useNavigate();
   const textarea = useRef<HTMLTextAreaElement>(null);
-  const composing = useRef(false);
   const [caret, setCaret] = useState(workspace.draft.length);
   const integrations = useIntegrationPicker({ draft: workspace.draft, caret, onSelect: (_plugin, replacement) => {
     workspace.setDraft(workspace.draft.slice(0, replacement.start) + replacement.text + workspace.draft.slice(replacement.end));
@@ -329,7 +324,6 @@ export function Composer({ onOpenAgents, detailsControl, placeholder, workspace:
   const resume = () => { void controlConsoleSession(snapshot.session.id, "resume"); };
   const submitAction = showResume ? "Resume agents" : showStop ? stopping ? "Stopping response" : "Pause agents" : active && !worker ? sendBehavior === "queue" ? "Queue message" : "Interrupt and send" : "Send message";
   const canSend = canWrite && !attachmentUI.loading && Boolean(workspace.draft.trim() || workspace.attachments.length) && workspace.draft.length <= 32000 && !workspace.busy && !closed && !workerReadOnly;
-  const textareaStyle = useComposerAutosize(textarea, workspace.draft, !workerReadOnly);
   if (workerReadOnly) return <div className="flex items-center justify-between gap-3 px-1 py-2 text-xs text-muted-foreground"><span>{worker?.status === "completed" ? "Complete" : "Stopped"}</span><Button variant="ghost" size="sm" onClick={() => navigate(`/chats/${snapshot.session.id}`)}>Main chat</Button></div>;
   return <div className={`shrink-0 bg-background ${worker ? "p-0" : "p-3 sm:px-6"}`}>
     <div className="mx-auto max-w-3xl">
@@ -338,30 +332,61 @@ export function Composer({ onOpenAgents, detailsControl, placeholder, workspace:
         <div className="min-w-0 flex-1"><span className="break-words">{feedback.label}</span>{feedback.detail && <p className="mt-1 leading-5">{feedback.detail}</p>}{feedback.cancellationTimedOut && <div className="mt-2 flex flex-wrap gap-2"><Button size="sm" variant="outline" onClick={() => navigate(`/chats?new=1&host=${encodeURIComponent(client.backendId)}`)}>New chat</Button><ForceStopControl cancellation={snapshot.session.cancellation} canWrite={canWrite} busy={workspace.busy} onForceStop={() => { void workspace.perform(() => chatApi.controlConsoleSession(snapshot.session.id, "force-stop")).then(() => workspace.refresh()); }} />{onOpenAgents && snapshot.workers.length > 0 && <Button size="sm" variant="ghost" onClick={onOpenAgents}>Inspect agents</Button>}</div>}</div>
       </div>}
       <div className="console-composer-stack">
-      {/* THE LAYER IS GONE ENTIRELY (operator 2026-12-02, final: "delete the layer entirely").
-          No workspace bar, no todo chip, no environment line, no stop spinner above the input.
-          The composer is the composer: the text field and its two buttons. */}
-      <div onDrop={attachmentUI.onDrop} onDragOver={attachmentUI.onDragOver} className="relative console-composer flex flex-col gap-2 p-3 focus-within:ring-2 focus-within:ring-primary/10">
-        {attachmentUI.controls}
-        <IntegrationPicker picker={integrations} />
-        <ComposerPickerSurface open={commandsOpen} label="Commands" className="w-80 max-w-full">
+      {/* THE ONE CHAT INPUT (operator 2026-12-15): the shared ChatInput carries the field,
+          attach, model+effort and send; this surface supplies its pickers and its data. */}
+      <ChatInput
+        className="console-composer"
+        value={workspace.draft}
+        onChange={(value) => { workspace.dismissQueuedShortcut(); setComposerFocused(true); workspace.setDraft(value); }}
+        onSubmit={onSubmit}
+        placeholder={closed ? "This conversation is closed." : worker ? "Message agent…" : active ? "Add a message…" : placeholder ?? "Message Suijin…"}
+        placeholders={!worker && !active && !closed ? ["Ask about a target…", "Paste a scope or a finding…", "Start a hunt…"] : []}
+        ariaLabel={worker ? `Message ${worker.name}` : "Message Suijin"}
+        disabled={closed || readOnlyTeam}
+        canSend={canSend}
+        sending={workspace.busy}
+        sendLabel={submitAction}
+        attachLabel="Attach images or text files"
+        onAttach={!worker ? attachmentUI.open : undefined}
+        attachDisabled={!canWrite || closed || workspace.busy || workerReadOnly || attachmentUI.loading}
+        onPaste={attachmentUI.onPaste}
+        onDrop={attachmentUI.onDrop}
+        onDragOver={attachmentUI.onDragOver}
+        attachments={<>{attachmentUI.controls}{modelHint && <p role="status" className="px-3 pb-1 text-xs text-warning">{modelHint}</p>}</>}
+        popup={<><IntegrationPicker picker={integrations} /><ComposerPickerSurface open={commandsOpen} label="Commands" className="w-80 max-w-full">
           <div id="composer-command-list" role="listbox" aria-label="Slash commands" className="max-h-[280px] overflow-y-auto overscroll-contain">
             {commands.length ? commands.map((command, index) => <button key={command.name} id={`composer-command-${index}`} type="button" role="option" aria-selected={index === commandIndex} className={`ui-menu-item ui-menu-item--detail flex w-full items-center text-left focus-visible:outline-2 focus-visible:outline-ring ${index === commandIndex ? "bg-muted" : "hover:bg-muted/60"}`} onMouseDown={(event) => event.preventDefault()} onMouseEnter={() => setCommandIndex(index)} onClick={() => selectCommand(command.name)}>
               <span className="min-w-28 shrink-0 font-medium">/{command.name}</span><span className="truncate text-muted-foreground">{COMMAND_SUMMARIES[command.name] ?? command.description.replace(/ \(TUI:.*\)/, "")}</span>
             </button>) : <p className="px-3 py-3 text-sm text-muted-foreground">No matching commands. Try /help.</p>}
           </div>
-        </ComposerPickerSurface>
-        <textarea style={textareaStyle} autoFocus rows={1} autoComplete="off" data-1p-ignore data-lpignore="true" ref={textarea} aria-autocomplete="list" aria-controls={integrations.open ? integrations.textareaProps["aria-controls"] : commandsOpen ? "composer-command-list" : undefined} aria-expanded={commandsOpen || integrations.open} aria-activedescendant={integrations.open ? integrations.textareaProps["aria-activedescendant"] : commandsOpen && commands.length ? `composer-command-${commandIndex}` : undefined} aria-label={worker ? `Message ${worker.name}` : "Message Suijin"} className="block min-h-9 max-h-60 w-full resize-none bg-transparent px-1 py-1 text-sm leading-6 outline-none placeholder:text-muted-foreground" value={workspace.draft} disabled={closed || readOnlyTeam} placeholder={closed ? "This conversation is closed." : worker ? "Message agent…" : active ? "Add a message…" : placeholder ?? "Message Suijin…"} onSelect={(event) => setCaret(event.currentTarget.selectionStart)} onFocus={() => setComposerFocused(true)} onBlur={() => { setComposerFocused(false); workspace.dismissQueuedShortcut(); }} onChange={(event) => { workspace.dismissQueuedShortcut(); setCaret(event.target.selectionStart); workspace.setDraft(event.target.value); }} onCompositionStart={() => { composing.current = true; }} onCompositionEnd={() => { composing.current = false; }} onKeyDown={(event) => { if (composing.current || event.nativeEvent.isComposing || event.keyCode === 229) return; if (integrations.onKeyDown(event)) return; if (commandsOpen) { if (event.key === "Escape") { event.preventDefault(); setCommandsDismissed(true); return; } if (commands.length && (event.key === "ArrowDown" || event.key === "ArrowUp")) { event.preventDefault(); setCommandIndex((index) => (index + (event.key === "ArrowDown" ? 1 : -1) + commands.length) % commands.length); return; } if (commands.length && (event.key === "Tab" || (event.key === "Enter" && !event.shiftKey))) { event.preventDefault(); selectCommand(commands[commandIndex]!.name); return; } } if (event.key === "Enter" && !event.shiftKey && !composing.current && !event.nativeEvent.isComposing && event.keyCode !== 229) { event.preventDefault(); if (canSend) onSubmit(); } }} onPaste={attachmentUI.onPaste} />
-        {modelHint && <p role="status" className="px-1 text-xs text-warning">{modelHint}</p>}
-        <div className="flex flex-wrap items-center gap-1">{!worker && <Tooltip content="Attach images or text files"><Button type="button" size="icon-sm" variant="ghost" aria-label="Attach images or text files" disabled={!canWrite || closed || workspace.busy || workerReadOnly || attachmentUI.loading} onClick={attachmentUI.open}><Plus className="size-4" /></Button></Tooltip>}<div className="ml-auto flex flex-wrap items-center justify-end gap-1">{detailsControl}{!worker && <DropdownMenu onOpenChange={open => { if (open) modelCatalog.refreshIfStale(); }}><Tooltip content={localRelay ? "Choose a model from local accounts" : "Choose model"}><DropdownMenu.Trigger aria-label="Choose model and thinking effort" disabled={active || workspace.busy || closed || !canWrite} ><Button type="button" variant="ghost" size="sm" className="max-w-44 gap-2 px-2 text-xs text-muted-foreground sm:max-w-64">{snapshot.runtime?.providerId && <ModelIcon modelId={snapshot.runtime.model} providerId={snapshot.runtime.providerId} className="size-4 shrink-0" />}<span className="truncate">{snapshot.runtime?.model || "Model"}</span>{snapshot.runtime?.providerId === "openrouter" && <span title="Via OpenRouter" className="inline-flex"><ProviderIcon providerId="openrouter" className="size-3 shrink-0" /><span className="sr-only">via OpenRouter</span></span>}{snapshot.runtime?.reasoning && snapshot.runtime.reasoning.options.length > 1 && <span className="shrink-0 text-muted-foreground/75">· {REASONING_LABELS[snapshot.runtime.reasoning.effort] ?? snapshot.runtime.reasoning.effort}</span>}{modelHint && <TriangleAlert aria-hidden="true" className="size-3 shrink-0 text-warning" />}<ChevronDown className="size-3 shrink-0" /></Button></DropdownMenu.Trigger></Tooltip><DropdownMenu.Content side="top" align="end" sideOffset={10} collisionPadding={12} className="console-model-picker ui-menu-surface flex w-[min(400px,calc(100vw-24px))] min-w-0 flex-col overflow-hidden font-sans"><ReasoningPicker inline workspace={workspace} sessionId={snapshot.session.id} reasoning={snapshot.runtime?.reasoning} disabled={active || workspace.busy || closed || !canWrite} /><AccessProgramPicker workspace={workspace} sessionId={snapshot.session.id} runtime={snapshot.runtime} disabled={active || workspace.busy || closed || !canWrite} /><ModelCatalog models={catalogModels} selected={snapshot.runtime ?? undefined} onSelect={model => void workspace.perform(() => configureChatRuntime(chatApi, snapshot.session.id, { providerId: model.provider, model: model.id }, snapshot.runtime))} pending={modelCatalog.isLoading} error={modelCatalog.error ? consoleErrorMessage(modelCatalog.error instanceof Error ? modelCatalog.error.message : "Could not load models") : undefined} diagnostics={modelDiagnostics} emptyMessage={localRelay ? "Connect ChatGPT locally to use models on this host." : "No models available. Manage connections below."} footer={<>
-          <DropdownMenu.Item icon={<Wrench className="size-4 shrink-0" />} className="ui-menu-item" onClick={() => {if(localRelay)window.location.assign(backendRouteHref("local","/models"));else navigate(`/models?session=${snapshot.session.id}&return=${encodeURIComponent(`/chats/${snapshot.session.id}`)}`);}}>Manage models</DropdownMenu.Item>
-        </>} /></DropdownMenu.Content></DropdownMenu>}<span hidden={workspace.draft.length < 30000} className={`text-xs ${workspace.draft.length > 32000 ? "text-destructive" : "text-muted-foreground"}`}>{workspace.draft.length.toLocaleString()} / 32,000</span>{snapshot.queuedMessages.length > 0 && !worker && <QueuedMessages workspace={workspace} snapshot={snapshot} />}{/* TWO BUTTONS, NEVER MORPHING (operator 2026-11-30): the arrow ALWAYS sends — typed
-       while the agent works, the message queues and is read next turn. Pause/Resume is its
-       own outline button beside it, present only while the agent is live. White lines,
-       no fill, no cyan. */}
-      {(showResume || showStop) && <Tooltip content={showResume ? "Resume agents" : stopping ? "Stopping…" : "Pause agents"}><Button variant="ghost" size="icon-sm" className="text-foreground hover:text-foreground" aria-label={showResume ? "Resume agents" : "Pause agents"} aria-busy={stopping} disabled={workspace.busy || stopping || !canWrite} onClick={showResume ? resume : onStop}>{stopping ? <LoadingDots className="scale-75" /> : showResume ? <Play className="size-4" /> : <Pause className="size-4" />}</Button></Tooltip>}
-      <Tooltip content={`Send message. Shift+Enter for a new line.`} shortcut={commandsOpen || integrations.open ? undefined : "Enter"}><Button variant="ghost" size="icon-sm" className="text-foreground hover:text-foreground" aria-label={workspace.busy ? "Sending message" : "Send message"} aria-busy={workspace.busy} disabled={!canSend} onClick={onSubmit}>{workspace.busy ? <LoadingDots className="scale-75" /> : <ArrowUp className="size-4" />}</Button></Tooltip></div></div>
-      </div>
+        </ComposerPickerSurface></>}
+        model={!worker ? {
+          providerId: snapshot.session.runtimePick?.providerId ?? snapshot.runtime?.providerId,
+          model: snapshot.session.runtimePick?.model ?? snapshot.runtime?.model,
+          label: snapshot.session.runtimePick?.model ?? snapshot.runtime?.model ?? "Model",
+          efforts: snapshot.runtime?.reasoning?.options ?? [],
+          effort: snapshot.session.runtimePick?.effort ?? snapshot.runtime?.reasoning?.effort ?? "",
+          runningEffort: snapshot.runtime?.reasoning?.effort ?? "",
+          hint: modelHint,
+          pending: modelCatalog.isLoading,
+          options: catalogModels.map(model => ({ id: model.id, providerId: model.provider, label: model.id })),
+        } : undefined}
+        onEffortChange={(level) => void workspace.perform(() => configureChatRuntime(chatApi, snapshot.session.id, { reasoningEffort: level }, snapshot.runtime), snapshot.session.id)}
+        onModelChange={(option) => void workspace.perform(() => configureChatRuntime(chatApi, snapshot.session.id, { providerId: option.providerId, model: option.id }, snapshot.runtime), snapshot.session.id)}
+        trailing={<>{detailsControl}{snapshot.queuedMessages.length > 0 && !worker && <QueuedMessages workspace={workspace} snapshot={snapshot} />}{(showResume || showStop) && <Tooltip content={showResume ? "Resume agents" : stopping ? "Stopping…" : "Pause agents"}><Button variant="ghost" size="icon-sm" className="text-foreground hover:text-foreground" aria-label={showResume ? "Resume agents" : "Pause agents"} aria-busy={stopping} disabled={workspace.busy || stopping || !canWrite} onClick={showResume ? resume : onStop}>{stopping ? <LoadingDots className="scale-75" /> : showResume ? <Play className="size-4" /> : <Pause className="size-4" />}</Button></Tooltip>}</>}
+        status={workspace.draft.length >= 30000 ? <span className={`text-xs ${workspace.draft.length > 32000 ? "text-destructive" : "text-muted-foreground"}`}>{workspace.draft.length.toLocaleString()} / 32,000</span> : undefined}
+        onKeyDown={(event) => {
+          if (integrations.onKeyDown(event)) return true;
+          // The caret feeds the @mention picker; the draft effect re-reads it on change.
+          if (event.currentTarget) setCaret(event.currentTarget.selectionStart);
+          if (!commandsOpen) return false;
+          if (event.key === "Escape") { event.preventDefault(); setCommandsDismissed(true); return true; }
+          if (commands.length && (event.key === "ArrowDown" || event.key === "ArrowUp")) { event.preventDefault(); setCommandIndex((index) => (index + (event.key === "ArrowDown" ? 1 : -1) + commands.length) % commands.length); return true; }
+          if (commands.length && (event.key === "Tab" || (event.key === "Enter" && !event.shiftKey))) { event.preventDefault(); selectCommand(commands[commandIndex]!.name); return true; }
+          return false;
+        }}
+        textareaRef={textarea}
+      />
       </div>
       {queuedShortcut && <p role="status" className="mt-2 px-1 text-xs text-muted-foreground">Message queued. Current work and agents will continue; your message will send after this response.</p>}
       {workerReadOnly && <p role="status" className="mt-2 text-xs text-muted-foreground">This sub-agent is done. Switch to the main chat to continue.</p>}

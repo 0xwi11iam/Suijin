@@ -69,15 +69,7 @@ export function HostSidebarChatHistory(props: HostHistoryProps) {
   }, [creatingHost, navigate, select]);
   return <div className="session-rail flex h-full min-h-0 flex-col">
     {creationError && <p role="alert" className="px-2 py-1 text-xs text-destructive">{creationError}</p>}
-    {/* SEARCH LIVES IN THE REAL SIDEBAR (Beta 2026-12-14: the "Search anything" row sat
-        in ConsoleSessionRail, imported but never rendered). Chats mode: the palette
-        opens straight on the chat search. Same entry at every width. */}
-    <div className="shrink-0 p-1 pb-0">
-      <Button variant="ghost" type="button" onClick={event => { select(); openAppSearch("chats", event.currentTarget); }} className="relative flex h-8 w-full justify-start items-center rounded-[var(--radius-control)] pl-8 pr-3 text-left text-sm font-normal text-muted-foreground transition-colors hover:bg-muted/50 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40" aria-keyshortcuts="Meta+K Control+K">
-        <Search aria-hidden="true" className="pointer-events-none absolute left-2.5 top-2 size-4" />Search anything
-        <kbd className="ml-auto rounded-[var(--radius-control)] px-1 text-[10px] text-muted-foreground/70">⌘K</kbd>
-      </Button>
-    </div>
+    {/* No "Search anything" row (operator 2026-12-16): Cmd+K opens the palette. */}
     <div className="min-h-0 flex-1 overflow-y-auto p-1" aria-label="Chats by host">
       {(selection?.backends ?? []).map(host => <HostChatGroup key={host.id} host={host} navigationVersion={navigationVersion} {...props} selectedBackendId={hostId} onCreate={create} onSelect={select} onPendingChatChange={pendingChatChange} isPendingChatCurrent={pendingChatCurrent} onOpenDockChat={props.onOpenDockChat ? openDockChat : undefined} sort={sort} filter="" />)}
     </div>

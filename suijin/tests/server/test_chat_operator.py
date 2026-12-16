@@ -591,3 +591,34 @@ def test_the_chat_cap_stops_at_100_attempts(monkeypatch):
     assert "retrying in 10s" in announced[3] and "retrying in 10s" in announced[9]
     assert "retrying in 30s" in announced[10] and "retrying in 30s" in announced[-1]
     assert sum(seen_delays) == 5.0 * 3 + 10.0 * 7 + 30.0 * 89
+
+
+# ── retries are one episode, not a stack of errors ──────────────────────────────────────────
+
+
+def test_a_retry_attempt_is_journalled_as_retryable():
+    """The record stays (audit), but marked retry so the transcript updates ONE red block
+    instead of stacking a new one per attempt (operator 2026-12-15)."""
+    attempts = {"n": 0}
+
+    def flaky(on_delta):
+        attempts["n"] += 1
+        if attempts["n"] < 3:
+            raise RuntimeError("provider hiccup")
+        return '{"thought": "back", "reply": "Done.", "action": "done"}'
+
+    import time as _time
+
+    events, _, _, _, run = _harness([flaky, flaky, flaky])  # two failures, then it answers
+    # the retry wait is real time: shrink it to nothing for the test (restored after)
+    real_time = chat.time
+    chat.time = type("T", (), {"sleep": staticmethod(lambda _s: None), "strftime": _time.strftime, "time": _time.time, "gmtime": _time.gmtime})
+    try:
+        run()
+    finally:
+        chat.time = real_time
+    retries = [e for e in events if e.get("phase") == "error" and "retrying in" in str(e.get("content"))]
+    assert len(retries) == 2 and all(e.get("retry") is True for e in retries)
+    assert "attempt 1 failed" in retries[0]["content"] and "attempt 2 failed" in retries[1]["content"]
+    # the turn resolved afterwards: the final answer is recorded after the retries
+    assert events[-1]["phase"] == "final"

@@ -221,6 +221,22 @@ def test_the_models_reasoning_is_journalled_as_it_streams(rig, monkeypatch):
     # the thought is the model's summary of reasoning it already showed: not repeated
 
 
+def test_each_reasoning_record_carries_the_thoughts_span_so_far(rig, monkeypatch):
+    """The chat path stamps its reasoning record started/ended; the swarm path must too,
+    or every thought reads 0.0s (operator 2026-12-15)."""
+
+    def body(intent, on_event, on_decision, on_reasoning):
+        on_reasoning(1, "first piece ")
+        on_reasoning(1, "second piece")
+        return {"state": "done", "facts": [], "note": ""}
+
+    _drive(rig, monkeypatch, body)
+    first, second = [r for r in rig.records() if r["kind"] == "assistant.reasoning"]
+    assert first["started"] and first["ended"] == first["ts"]  # one piece: a stamp, no span yet
+    assert second["started"] == first["started"]  # the span opens at the FIRST piece
+    assert second["ended"] == second["ts"] and second["ended"] >= second["started"]
+
+
 def test_a_tool_error_is_still_a_result_the_operator_sees(rig, monkeypatch):
     def body(intent, on_event, on_decision, on_reasoning):
         on_decision(1, "", "http_get", {"url": "https://example.com/"})

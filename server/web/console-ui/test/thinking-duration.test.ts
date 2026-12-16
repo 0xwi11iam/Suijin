@@ -17,8 +17,8 @@ describe("thinkingSeconds", () => {
   it("returns null when the end precedes the start (clock nonsense is not a number)", () => {
     expect(thinkingSeconds("2026-12-13T22:00:07.500", "2026-12-13T22:00:00.000")).toBeNull();
   });
-  it("a real zero-length span is a real zero, not an invented floor", () => {
-    expect(thinkingSeconds("2026-12-13T22:00:00.000", "2026-12-13T22:00:00.000")).toBe(0);
+  it("equal stamps are no span: a one-chunk thought shows no number", () => {
+    expect(thinkingSeconds("2026-12-13T22:00:00.000", "2026-12-13T22:00:00.000")).toBeNull();
   });
 });
 

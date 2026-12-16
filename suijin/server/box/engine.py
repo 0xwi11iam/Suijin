@@ -294,6 +294,26 @@ def _docker_mount_path(host_path: str) -> str:
     return host_path
 
 
+def box_memory_mib() -> int:
+    """The box container's memory cap: config ``container.memory_mb`` when set,
+    else a QUARTER of host RAM (min 2 GiB, max 8 GiB) - a box is a share of the
+    machine, not a fixed slab (operator 2026-12-16: nothing unbounded, budgets
+    are shares)."""
+    with contextlib.suppress(Exception):
+        from suijin.modules.platform.lib.config_loader import load_config
+
+        configured = int((load_config() or {}).get("container", {}).get("memory_mb") or 0)
+        if configured > 0:
+            return configured
+    try:
+        page = os.sysconf("SC_PAGE_SIZE")
+        pages = os.sysconf("SC_PHYS_PAGES")
+        host_mib = page * pages // (1024 * 1024)
+    except (ValueError, OSError, AttributeError):
+        host_mib = 16384
+    return max(2048, min(8192, host_mib // 4))
+
+
 def box_create(engine: str | None = None) -> tuple[bool, str]:
     eng = _engine_binary(engine or detect_engine())
     if not eng:
@@ -309,7 +329,7 @@ def box_create(engine: str | None = None) -> tuple[bool, str]:
         # cap prevents toolchain balloon — trim container.tools in
         # config.json for a smaller footprint.
         rc, out = _run(
-            ["orb", "create", "--memory", "4G", "--cpus", "2", "--disk", "25G", "kali", box_name()],
+            ["orb", "create", "--memory", f"{box_memory_mib()}M", "--cpus", "2", "--disk", "25G", "kali", box_name()],
             timeout=1800,
         )
         return rc == 0, out.strip()[-400:]
@@ -324,7 +344,7 @@ def box_create(engine: str | None = None) -> tuple[bool, str]:
         "--name",
         box_name(),
         "--memory",
-        "4g",
+        f"{box_memory_mib()}m",
         "--cpus",
         "2",
     )
