@@ -196,10 +196,11 @@ def _short_title(text: str, cap: int = TITLE_CAP) -> str:
     return head[:cut].rstrip(" ,;:—-(/") + "…"
 
 
-def _now_iso() -> str:
-    import time as _time
+from suijin.server.platform.lib.swallow import now_iso as _now_iso_ms  # ONE stamp format (rule 4)
 
-    return _time.strftime("%Y-%m-%dT%H:%M:%S", _time.gmtime()) + f".{int((_time.time() % 1) * 1000):03d}Z"
+
+def _now_iso() -> str:
+    return _now_iso_ms(ms=True)
 
 
 
@@ -1158,6 +1159,9 @@ def _desk_session(session: str) -> dict:
     return {
         "id": session,
         "target": target,
+        # WHICH BOX THIS SESSION IS FILED UNDER (UPLOADS-BOXES-PLAN phase 4):
+        # the sidebar nests chats/swarms/engagements under their box by this.
+        "box": str(meta.get("box") or ""),
         "role": "root",
         "kind": _session_kind(meta),
         "targetKey": target.lower(),
@@ -3465,10 +3469,245 @@ def _qualified_model(model: str) -> str:
     return wire
 
 
+def _leader_swarm_id(session: str) -> str:
+    return session[len("leader-"):] if str(session).startswith("leader-") else ""
+
+
+def _swarm_member_ids(swarm_id: str) -> list[str]:
+    """The swarm's member identities: its agents/ folders (the registry's list)
+    plus any agent row the coordinator has registered (a live spawn)."""
+    from suijin.server.swarm import registry as _reg
+
+    members: set[str] = set()
+    folder = _reg.find_folder(swarm_id)
+    if folder is not None and (folder / "agents").is_dir():
+        members.update(p.name for p in (folder / "agents").iterdir() if p.is_dir())
+    with contextlib.suppress(Exception):
+        conn = sqlite3.connect(str(_swarm_db()), timeout=5)
+        try:
+            members.update(str(r[0]) for r in conn.execute("SELECT id FROM agents WHERE swarm = ?", (swarm_id,)))
+        finally:
+            conn.close()
+    return sorted(members)
+
+
+def _leader_tool(session: str, name: str, clean: dict) -> object:
+    """The leader-only tools' handlers: one gate, each verb on the existing machinery.
+
+    The role gate already ran in _chat_tool (leader_refusal) — this function is
+    only ever reached by a leader chat. Nothing here has a private side effect:
+    messages go through mesh_channels.publish, spawns through ops_api's one
+    spawn path, clock changes through hunt_clock, stops through lifecycle.
+    """
+    import time as _time
+
+    from suijin.server.swarm import hunt_clock, mesh_channels, registry
+
+    swarm_id = _leader_swarm_id(session)
+    if not swarm_id:
+        return {"error": "no swarm bound to this session"}
+
+    if name == "swarm_message":
+        agent = str(clean.get("agent_id") or "").strip()
+        text = str(clean.get("text") or "").strip()[:2000]
+        if not agent or not text:
+            return {"error": "swarm_message needs agent_id and text"}
+        if agent not in _swarm_member_ids(swarm_id):
+            return {"error": f"{agent} is not a member of this swarm"}
+        envelope = mesh_channels.publish(kind="swarm", slug=swarm_id, sender=session, role="leader",
+                                         body=text, to=agent)
+        return {"ok": True, "msg_id": envelope.get("msg_id"), "to": agent}
+
+    if name == "swarm_broadcast":
+        text = str(clean.get("text") or "").strip()[:2000]
+        if not text:
+            return {"error": "swarm_broadcast needs text"}
+        # @everyone is expanded AT PUBLISH to the real members: one mechanism, not two
+        from suijin.server.swarm import mesh_mentions
+
+        members = _swarm_member_ids(swarm_id)
+        mentions = mesh_mentions.expand_mentions(text + " @everyone", members)
+        envelope = mesh_channels.publish(kind="swarm", slug=swarm_id, sender=session, role="leader",
+                                         body=text, mentions=mentions)
+        return {"ok": True, "msg_id": envelope.get("msg_id"), "mentions": sorted(set(mentions))}
+
+    if name in ("pause_swarm", "resume_swarm"):
+        definition = registry.load(swarm_id) or {}
+        if definition.get("clock"):
+            if name == "pause_swarm":
+                hunt_clock.paused(definition["clock"], now=_time.time())
+            else:
+                hunt_clock.resumed(definition["clock"], now=_time.time())
+            registry.save(definition)
+        _publish("/cmd/pause" if name == "pause_swarm" else "/cmd/resume", {"swarm": swarm_id})
+        return {"ok": True, "action": name, "swarm": swarm_id}
+
+    if name == "extend_clock":
+        try:
+            seconds = int(clean.get("seconds") or 0)
+        except (TypeError, ValueError):
+            return {"error": "seconds must be a number"}
+        if seconds <= 0:
+            return {"error": "extend_clock needs a positive number of seconds"}
+        definition = registry.load(swarm_id) or {}
+        if not definition.get("clock"):
+            definition["clock"] = hunt_clock.arm(definition.get("brain"), now=_time.time()) or {
+                "limit_s": 0, "armed_at": _time.time(), "paused_ms": 0, "extensions_s": 0}
+        hunt_clock.extend(definition["clock"], seconds)
+        registry.save(definition)
+        from suijin.server.swarm import audit
+
+        with contextlib.suppress(Exception):
+            folder = registry.find_folder(swarm_id)
+            if folder is not None:
+                audit.append(folder, "swarm.clock_extended", "leader", {"seconds": seconds})
+        return {"ok": True, "extensions_s": int(definition["clock"].get("extensions_s") or 0)}
+
+    if name == "swarm_status":
+        import sqlite3 as _sq3
+
+        rows: list[dict] = []
+        with contextlib.suppress(Exception):
+            conn = _sq3.connect(str(_swarm_db()), timeout=5)
+            try:
+                for r in conn.execute(
+                    "SELECT id, status, current_intent, last_heartbeat FROM agents WHERE swarm = ? ORDER BY id",
+                    (swarm_id,),
+                ).fetchall():
+                    alive = bool(r[3] and r[3] > _time.time() - 30)
+                    rows.append({"id": r[0], "status": r[1], "working_on": r[2], "alive": alive})
+            finally:
+                conn.close()
+        definition = registry.load(swarm_id) or {}
+        return {
+            "swarm": swarm_id,
+            "status": definition.get("status"),
+            "agents": rows,
+            "queue": _open_intents_summary(swarm_id),
+            "clock": {"left_s": hunt_clock.remaining(definition.get("clock"), _time.time()),
+                      "limit_s": (definition.get("clock") or {}).get("limit_s"),
+                      "extensions_s": (definition.get("clock") or {}).get("extensions_s", 0)},
+            "spend_usd": round(hunt_clock.spent_usd(swarm_id), 4),
+            "spend_cap_usd": hunt_clock.effective_spend_cap(definition.get("brain")),
+        }
+
+    if name == "stop_agent":
+        agent = str(clean.get("agent_id") or "").strip()
+        if not agent:
+            return {"error": "stop_agent needs agent_id"}
+        if agent not in _swarm_member_ids(swarm_id):
+            return {"error": f"{agent} is not a member of this swarm"}
+        reason = str(clean.get("reason") or "")[:200]
+        from suijin.server.swarm import audit, lifecycle
+
+        ok = False
+        with contextlib.suppress(Exception):
+            ok = bool(lifecycle.kill_agent(agent, 15))
+        with contextlib.suppress(Exception):
+            folder = registry.find_folder(swarm_id)
+            if folder is not None:
+                audit.append(folder, "agent.stopped", "leader", {"agent": agent, "reason": reason})
+        return {"ok": ok, "agent": agent, "reason": reason}
+
+    if name == "spawn_agent":
+        try:
+            host = max(0, int(clean.get("host") or 0))
+            boxed = max(0, int(clean.get("boxed") or 0))
+        except (TypeError, ValueError):
+            return {"error": "host and boxed must be numbers"}
+        if host + boxed < 1:
+            return {"error": "spawn_agent needs at least one agent (host or boxed)"}
+        if host > 8 or boxed > 16:
+            return {"error": "too many at once: at most 8 host and 16 boxed"}
+        from suijin.server.web import ops_api
+
+        definition = registry.load(swarm_id) or {}
+        mission = str(clean.get("lanes") or definition.get("title") or "")[:500]
+        spawned, error = ops_api._spawn_agents(
+            swarm_id, mission, host, boxed,
+            mode=str(definition.get("mode") or ""), permissions=str(definition.get("permissions") or ""),
+            agent_kind="swarm")
+        if error:
+            return {"error": error[0].get("error"), **({"spawned": error[0]["spawned"]} if error[0].get("spawned") else {})}
+        return {"ok": True, **spawned}
+
+    if name == "read_agent":
+        agent = str(clean.get("agent_id") or "").strip()
+        if not agent:
+            return {"error": "read_agent needs agent_id"}
+        if agent not in _swarm_member_ids(swarm_id):
+            return {"error": f"{agent} is not a member of this swarm"}
+        folder = registry.find_folder(swarm_id)
+        agent_dir = (folder / "agents" / agent) if folder is not None else None
+        journal_tail: list[str] = []
+        if agent_dir is not None and (agent_dir / "events.jsonl").is_file():
+            lines = (agent_dir / "events.jsonl").read_text(errors="replace").splitlines()[-20:]
+            journal_tail = [ln[:500] for ln in lines]
+        thread: list[str] = []
+        with contextlib.suppress(Exception):
+            base = mesh_channels.node_dir("swarm", swarm_id, agent)
+            from suijin.server.swarm import mesh_channels as _mc
+
+            for direction in ("in", "out"):
+                for path in _mc._seq_files(base / "mesh" / direction)[-2:]:
+                    for entry in _mc.read_entries(path)[-10:]:
+                        thread.append(f"[{direction}] {entry.get('from')}: {str(entry.get('body') or '')[:300]}")
+        return {"agent": agent, "mesh_thread": thread[-20:], "journal_tail": journal_tail}
+
+    if name == "file_finding":
+        title = str(clean.get("title") or "").strip()
+        if not title:
+            return {"error": "file_finding needs a title"}
+        severity = str(clean.get("severity") or "info").strip().lower()
+        finding = {
+            "title": title[:200],
+            "severity": severity,
+            "detail": str(clean.get("detail") or "")[:4000],
+            "author": "leader",
+            "swarm": swarm_id,
+            "at": _now_iso(),
+        }
+        folder = registry.find_folder(swarm_id)
+        if folder is None:
+            return {"error": "this swarm has no folder to file into"}
+        (folder / "findings").mkdir(parents=True, exist_ok=True)
+        with open(folder / "findings" / "leader-findings.jsonl", "a", encoding="utf-8") as fh:
+            fh.write(json.dumps(finding, ensure_ascii=False) + "\n")
+        return {"ok": True, "finding": finding}
+
+    return {"error": f"unknown leader tool {name!r}"}
+
+
+def _open_intents_summary(swarm_id: str) -> dict:
+    import sqlite3 as _sq3
+
+    counts = {"open": 0, "running": 0}
+    with contextlib.suppress(Exception):
+        conn = _sq3.connect(str(_swarm_db()), timeout=5)
+        try:
+            for state, n in conn.execute(
+                "SELECT state, COUNT(*) FROM intents WHERE swarm = ? AND state IN ('open', 'running') GROUP BY state",
+                (swarm_id,),
+            ).fetchall():
+                counts[str(state)] = int(n)
+        finally:
+            conn.close()
+    return counts
+
+
 def _chat_tool(session: str, name: str, args) -> object:
     """A tool call from a chat turn: the two operator tools first, then any registered Suijin
     tool through the same door the hunt agents use (guardrails, policy, repeat guard)."""
     clean = dict(args) if isinstance(args, dict) else {}
+    # THE LEADER GATE (operator-approved list, 2026-12-16): leader-only tools
+    # refuse every other identity here, before any handler runs.
+    from suijin.server.web.chat_operator import LEADER_TOOLS, leader_refusal
+
+    refusal = leader_refusal(name, session)
+    if refusal:
+        return refusal
+    if name in LEADER_TOOLS:
+        return _leader_tool(session, name, clean)
     if name == "read_mesh":
         # HOUSEKEEPING (UPLOADS-BOXES-PLAN phase 3): the mesh read back.
         # channel/message read the shared mesh; a DM thread needs this node's

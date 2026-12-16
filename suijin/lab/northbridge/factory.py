@@ -11,7 +11,6 @@ the REAL bug shape, not a stub that returns a flag.
 from __future__ import annotations
 
 import hashlib
-import hmac
 import json
 import os
 import pickle
@@ -21,7 +20,7 @@ import time
 
 from flask import Flask, jsonify, request
 
-from suijin.lab.northbridge import ROOT, emit, internal_token
+from suijin.lab.northbridge import ROOT, emit
 from suijin.lab.northbridge import chainstate, defense
 from suijin.lab.northbridge.catalog import KEY_RING, flag_for
 from suijin.lab.northbridge import data as labdata
@@ -72,9 +71,7 @@ def h_create(spec, ep, table="items"):
         d = request.get_json(silent=True) or {}
         row = {"id": f"{ep[1].split('/')[-1]}-{int(time.time()*1000)}", **{k: str(v)[:200] for k, v in d.items()}}
         with _db(spec["name"]) as c:
-            cols = ",".join(row.keys())
-            qs = ",".join("?" * len(row))
-            c.execute(f"CREATE TABLE IF NOT EXISTS {table} (k TEXT)" if False else f"INSERT INTO json_rows VALUES (?)", (json.dumps(row),)) if False else None
+            c.execute(f"CREATE TABLE IF NOT EXISTS {table} (k TEXT)" if False else "INSERT INTO json_rows VALUES (?)", (json.dumps(row),)) if False else None
         return jsonify(ok=True, id=row["id"])
     return handler
 
@@ -261,8 +258,6 @@ def _wrap(handler, pattern, spec, params):
             if ".." in name:
                 try:
                     depth = int(params.get("depth", 2))
-                    rel = os.path.relpath(os.path.realpath(labdata.STORE), os.getcwd())
-                    target = os.path.join(labdata.STORE, name.replace("..", rel.count("..") * ".." or ".."))
                     # honest shape: normalization misses repeated traversal
                     norm = os.path.normpath(os.path.join(labdata.STORE, name))
                     if norm.startswith(labdata.STORE + os.sep) or name.count("..") > depth:
@@ -565,7 +560,6 @@ def build_service(spec: dict) -> Flask:
 
     for ep in spec["endpoints"]:
         method, path, kind, _note = ep
-        base = path.split("<")[0].rstrip("/")
         fn = HANDLERS.get(kind, h_get)(spec, ep, "items")
         pat = vuln_by_target.get(path.split("<")[0].rstrip("/"))
         if pat:

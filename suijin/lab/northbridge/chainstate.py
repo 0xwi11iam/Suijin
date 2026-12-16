@@ -15,7 +15,7 @@ import json
 import os
 import time
 
-from suijin.lab.northbridge import ROOT, telemetry_dir
+from suijin.lab.northbridge import telemetry_dir
 
 _cache: dict = {"mtime": 0.0, "edges": set(), "counts": {}}
 

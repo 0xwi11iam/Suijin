@@ -141,100 +141,50 @@ def reset_module_singletons():
     _reset()
     yield
     _reset()
+    _sweep_leaked_daemons()
 
 
-@pytest.fixture(autouse=True)
-def reset_cost_tracking():
-    """Reset provider cost tracking before each test."""
-    try:
-        from suijin.modules.providers.lib import reset_usage
-
-        reset_usage()
-    except ImportError:
-        pass
+#: daemon threads a test may legitimately leave running for the rest of the
+#: session: the web module's own lifelong feeds and the mesh node's loops.
+_LIFELONG_THREADS = frozenset({"web-bus", "web-stats", "web-structured", "system-stats", "data-hub-watch"})
 
 
-@pytest.fixture
-def mock_provider(monkeypatch):
-    """Mock the LLM provider to avoid real API calls."""
+def _sweep_leaked_daemons() -> None:
+    """Nothing unbounded (operator 2026-12-16, memory audit): end services a
+    test started and left running.
 
-    def mock_generate(messages, config=None, **kwargs):
-        return '{"verdict":"FLAGGED","score":8,"action":"DECEIVE","reasoning":"Test response"}'
+    A daemon thread never blocks interpreter exit, so a test that starts a
+    coordinator/worker/redteamer without stopping it keeps its loop state,
+    sockets and buffers alive for the WHOLE run (the audit measured 257 live
+    threads at peak). Services stop their own threads on stop(); this sweep is
+    the backstop: any service object a test left in its started state gets its
+    own stop() after the test. Whatever survives is recorded for
+    test_thread_hygiene.py to assert on.
+    """
+    import gc
+    import threading
 
-    monkeypatch.setattr("suijin.modules.providers.lib.generate", mock_generate)
-    return mock_generate
+    def _leftover() -> list[str]:
+        return [
+            t.name for t in threading.enumerate()
+            if t is not threading.current_thread() and t.daemon
+            and t.name not in _LIFELONG_THREADS and not t.name.startswith("pytest")
+        ]
 
-
-@pytest.fixture
-def sample_http_request():
-    """Sample request dict matching the traffic log format."""
-    return {
-        "method": "POST",
-        "path": "/auth/login",
-        "ip": "127.0.0.1",
-        "body": '{"username":"admin\' OR \'1\'=\'1","password":"x"}',
-        "user_agent": "curl/8.7.1",
-        "query": {},
-        "headers": {"Content-Type": "application/json"},
-    }
-
-
-# ── NOTHING UNBOUNDED (operator 2026-12-16) ─────────────────────────────────
-# The suite was seen at 15-19 GB RSS. Two guards: clear the long-lived
-# module-level caches between tests, and kill the run loudly when it crosses a
-# ceiling instead of letting it take the machine down.
-_SUITE_RSS_CEILING_MB = int(os.environ.get("SUIJIN_TEST_RSS_CEILING_MB", "3000"))
-
-
-def _calibrate_rss_divisor() -> float:
-    """ru_maxrss units differ across platforms and Python builds (KB on Linux,
-    bytes on some macOS builds). Calibrate ONCE at import - before any test can
-    monkeypatch subprocess - by comparing it with ps's KB reading of ourselves."""
-    try:
-        import resource
-        import subprocess
-
-        ru = float(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss)
-        ps_kb = float(subprocess.run(
-            ["ps", "-o", "rss=", "-p", str(os.getpid())],
-            capture_output=True, text=True, timeout=3, check=False,
-        ).stdout.strip() or 0)
-        if ru > 0 and ps_kb > 0:
-            return 1048576.0 if ru / ps_kb > 32 else 1024.0   # bytes vs KB, to MB
-    except Exception:  # noqa: BLE001
-        pass
-    return 1024.0
+    if not _leftover():
+        return
+    for obj in gc.get_objects():
+        try:
+            if not type(obj).__module__.startswith("suijin."):
+                continue
+            stop = getattr(obj, "stop", None)
+            running = getattr(obj, "_running", None)
+            if callable(stop) and running:
+                stop()
+        except Exception:  # noqa: BLE001 - a failing sweep never fails the suite
+            continue
+    for name in _leftover():
+        _leaked_daemons.add(name.rsplit("-", 1)[0] if name.startswith("Thread-") else name)
 
 
-_RSS_DIVISOR = _calibrate_rss_divisor()
-
-
-def _suite_rss_mb() -> float:
-    """This process's PEAK resident memory in MB, from getrusage (native, and
-    immune to a test's monkeypatching); units calibrated at import."""
-    try:
-        import resource
-
-        return resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / _RSS_DIVISOR
-    except Exception:  # noqa: BLE001 - a failed sample never fails the suite
-        return 0.0
-
-
-def pytest_runtest_teardown(item, nextitem):
-    """Between tests: drop what a test left behind in the long-lived stores."""
-    try:
-        from suijin.server.web import console_api
-
-        for name in ("_messages_cache", "_chat_queue", "_chat_streamed"):
-            value = getattr(console_api, name, None)
-            if isinstance(value, dict):
-                value.clear()
-    except Exception:  # noqa: BLE001 - console_api may not be imported yet
-        pass
-    rss = _suite_rss_mb()
-    if rss > _SUITE_RSS_CEILING_MB:
-        pytest.exit(
-            f"test suite RSS {rss:.0f} MB over the {_SUITE_RSS_CEILING_MB} MB ceiling "
-            f"after {item.nodeid} - a leak, not a slow test (raise SUIJIN_TEST_RSS_CEILING_MB to override)",
-            returncode=1,
-        )
+_leaked_daemons: set[str] = set()

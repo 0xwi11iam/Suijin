@@ -337,10 +337,7 @@ def _mesh_context() -> dict:
         return {}
 
 
-def _now_iso() -> str:
-    import time as _time
-
-    return _time.strftime("%Y-%m-%dT%H:%M:%SZ", _time.gmtime())
+from suijin.server.platform.lib.swallow import now_iso as _now_iso  # ONE stamp format (rule 4)
 
 
 def _mesh_publish(topic: str, payload: dict) -> bool:
@@ -729,8 +726,10 @@ def _obs_record_result(args: dict, result: str) -> None:
             status=status,
             resp_size=size,
         )
-    except Exception:
-        pass
+    except Exception:  # noqa: BLE001 - traffic bookkeeping is best-effort, never a failed tool call
+        import logging
+
+        logging.getLogger("suijin").debug("traffic log entry not recorded", exc_info=True)
 
 
 def _obs_wrap(args: dict, result) -> str:

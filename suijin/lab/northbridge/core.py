@@ -32,7 +32,6 @@ from fastapi.responses import JSONResponse
 from suijin.lab.northbridge import (
     DEMO_TENANT,
     K,
-    PORT_AUTH,
     PORT_CORE,
     ROOT,
     emit,

@@ -298,16 +298,34 @@ def _wait_for_schema_safe() -> None:
         _wait_for_schema()
 
 
+#: slug -> the watchdog's stop event. stop_structured_watchdog(slug) ends the
+#: loop; the registry survives restarts, so a re-arm reuses the same entry.
+_WATCHDOGS: dict[str, threading.Event] = {}
+
+
+def stop_structured_watchdog(slug: str) -> bool:
+    """End one structured watchdog (memory audit 2026-12-16: it looped forever).
+    Returns True when a live watchdog was asked to stop."""
+    ev = _WATCHDOGS.pop(slug, None)
+    if ev is None:
+        return False
+    ev.set()
+    return True
+
+
 def _watchdog(slug: str, port: int, topology: dict) -> None:
     """Force the ~3-minute supervisor report: any supervisor silent for
     a full cycle gets steered to report now (the timer forces it even
-    when the supervisor's own judgment doesn't)."""
+    when the supervisor's own judgment doesn't). Runs until its stop event
+    is set (stop_structured_watchdog)."""
     leader = topology["leader"]
     sups = {s for ids in topology["supervisors"].values() for s in ids}
     last_report: dict[str, float] = {s: time.time() for s in sups}
     events = _root() / "engagements" / (slug if slug != "default" else "_default") / "events.jsonl"
-    while True:
-        time.sleep(60)
+    stop_ev = _WATCHDOGS.setdefault(slug, threading.Event())
+    while not stop_ev.is_set():
+        if stop_ev.wait(60):
+            break
         # re-assert the hierarchy rows (registration must never flatten them)
         with contextlib.suppress(Exception):
             db = sqlite3.connect(str(_root() / "swarm" / "swarm.db"), timeout=5)

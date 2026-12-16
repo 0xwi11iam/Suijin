@@ -1,10 +1,12 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { ChevronDown, Monitor } from "lucide-react";
 import { DropdownMenu } from "@/ui/components/dropdown-menu";
 import { Button } from "@/components/ui/button";
+import { LoadingDots } from "@/console/loading-state";
 import { useBackendApi } from "@/api";
 import type { OpsBoxes } from "@/ops/api";
+import { BOX_POLL_INTERVAL_MS, nextBoxState, pollErrorState, type BoxStartState } from "../box-starting-model";
 
 /**
  * WHERE THE SWARM RUNS (operator 2026-12-16): the hero selector next to Start a /
@@ -25,6 +27,9 @@ export function BoxSelector({ disabled, onBoxChange }: { disabled?: boolean; onB
   const [overlay, setOverlay] = useState<string | null>(null);
   const [answer, setAnswer] = useState<{ text: string; failed: boolean } | null>(null);
   const [pending, setPending] = useState(false);
+  /** The Starting Box screen's state: set once a summon is accepted, cleared when running. */
+  const [starting, setStarting] = useState<BoxStartState | null>(null);
+  const [startAttempt, setStartAttempt] = useState(0);
   const sandboxes = boxes.data?.sandboxes ?? [];
   const label = selected === "this-computer" ? "This Computer" : selected === "new" ? DEFAULT_BOX_NAME : selected;
 
@@ -52,15 +57,47 @@ export function BoxSelector({ disabled, onBoxChange }: { disabled?: boolean; onB
         body: JSON.stringify({ n: sandboxes.length + 1, engagement: name }),
       });
       if (result.error) { setAnswer({ text: result.error, failed: true }); return; }
-      setSelected(name);
-      onBoxChange?.(name);
+      // THE STARTING BOX SCREEN (operator 2026-12-16): the summon is accepted → a
+      // fullscreen spinner with the box's name, then the normal UI once the box runs.
       setOverlay(null);
+      setStarting({ phase: "starting", name, polls: 0 });
+      setStartAttempt(attempt => attempt + 1);
     } catch (cause) {
       setAnswer({ text: cause instanceof Error ? cause.message : String(cause), failed: true });
     } finally {
       setPending(false);
     }
   };
+
+  // THE BOUNDED WAIT (no fake progress): the box route is polled every 2s; running ends
+  // the wait, the poll limit or a fetch error ends it with the exact reason + a retry.
+  // The summon fills the WARM POOL and the backend names the box itself, so the poll
+  // reads pool members AND sandboxes (the real names), never a name we guessed.
+  useEffect(() => {
+    if (starting?.phase !== "starting") return;
+    let alive = true;
+    const timer = window.setTimeout(() => {
+      webFetchJson<OpsBoxes>("/api/ops/boxes")
+        .then(next => {
+          if (!alive) return;
+          const boxes = [...(next.pool?.members ?? []), ...(next.sandboxes ?? [])];
+          const box = boxes.find(item => item.name === starting.name) ?? boxes[0];
+          setStarting(current => (current ? nextBoxState(current, box ? { found: true, running: Boolean(box.running), name: box.name } : { found: false }) : current));
+        })
+        .catch((cause: unknown) => {
+          if (!alive) return;
+          setStarting(current => (current ? pollErrorState(current, cause instanceof Error ? cause.message : String(cause)) : current));
+        });
+    }, BOX_POLL_INTERVAL_MS);
+    return () => { alive = false; window.clearTimeout(timer); };
+  }, [starting, startAttempt, webFetchJson]);
+  useEffect(() => {
+    if (starting?.phase !== "running") return;
+    setSelected(starting.name);
+    onBoxChange?.(starting.name);
+    const done = window.setTimeout(() => setStarting(null), 600);
+    return () => window.clearTimeout(done);
+  }, [starting]);
 
   return <>
     <div className="flex min-w-0 shrink-0 items-center gap-1">
@@ -86,10 +123,12 @@ export function BoxSelector({ disabled, onBoxChange }: { disabled?: boolean; onB
     </div>
     {overlay !== null && <div role="dialog" aria-modal="true" aria-label="New box" data-box-overlay className="fixed inset-0 z-[9998] grid place-items-center bg-background/60 backdrop-blur-md">
       <div className="w-[min(560px,calc(100vw-32px))] rounded-[var(--radius-panel)] border border-border bg-card p-6 shadow-2xl">
-        <h2 className="text-sm font-medium text-muted-foreground">Name the box</h2>
+        <h2 className="text-sm font-medium text-muted-foreground">New box</h2>
+        {/* The engagement label rides the summon; the BOX name is the backend's own
+            (suijin-sbx-…), which the Starting screen then shows as it appears. */}
         <input
           autoFocus
-          aria-label="Box name"
+          aria-label="Box label"
           className="mt-3 h-14 w-full rounded-[var(--radius-control)] border border-[var(--field-border)] bg-[var(--field-surface)] px-4 text-center text-2xl font-semibold tracking-[-0.01em] text-foreground outline-none focus:border-primary"
           value={overlay}
           spellCheck={false}
@@ -104,6 +143,24 @@ export function BoxSelector({ disabled, onBoxChange }: { disabled?: boolean; onB
           <Button type="button" variant="outline" size="sm" onClick={() => setOverlay(null)}>Cancel</Button>
           <Button type="button" size="sm" disabled={pending || !overlay.trim()} onClick={() => void createBox()}>{pending ? "Creating…" : "Create"}</Button>
         </div>
+      </div>
+    </div>}
+    {starting && <div role="status" aria-live="polite" aria-label="Starting box" data-box-starting className="fixed inset-0 z-[9999] grid place-items-center bg-background">
+      <div className="flex flex-col items-center gap-4 text-center">
+        {starting.phase === "failed"
+          ? <>
+            <p className="text-lg font-medium">The box did not start</p>
+            <p role="alert" className="max-w-96 text-sm text-destructive">{starting.reason}</p>
+            <div className="flex gap-2">
+              <Button type="button" variant="outline" size="sm" onClick={() => setStarting(null)}>Close</Button>
+              <Button type="button" size="sm" onClick={() => { setStarting({ phase: "starting", name: starting.name, polls: 0 }); setStartAttempt(attempt => attempt + 1); }}>Retry</Button>
+            </div>
+          </>
+          : <>
+            <LoadingDots />
+            <p className="text-lg font-medium">Starting Box</p>
+            <p className="font-mono text-sm text-muted-foreground">{starting.name}</p>
+          </>}
       </div>
     </div>}
   </>;

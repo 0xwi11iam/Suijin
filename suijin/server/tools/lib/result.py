@@ -156,8 +156,10 @@ def _run_streaming(cmd, *, timeout, cwd, env, shell, display, sink) -> CommandRe
                 chunks.append(line)
                 with contextlib.suppress(Exception):
                     sink(line)
-        except Exception:
-            pass
+        except Exception:  # noqa: BLE001 - a broken stream read still returns what was collected
+            import logging
+
+            logging.getLogger("suijin").debug("output stream read ended early", exc_info=True)
 
     reader = threading.Thread(target=_read, daemon=True)
     reader.start()

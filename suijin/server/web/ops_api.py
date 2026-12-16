@@ -1130,8 +1130,7 @@ def ops_swarm_divert(swarm_id: str, body: dict | None = None):
     return {"ok": True, "leader_session": leader_session, "prompt": prompt, "chat": result}
 
 
-def _now_iso() -> str:
-    return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+from suijin.server.platform.lib.swallow import now_iso as _now_iso  # ONE stamp format (rule 4)
 
 
 @router.post("/swarm/{swarm_id}/rename")
@@ -1841,7 +1840,12 @@ def refresh_boxes() -> dict:
 
 @router.post("/boxes/summon")
 def ops_boxes_summon(body: dict | None = None):
-    """Summon idle boxes into the warm pile. ``n`` is the target size (0–32); it only ever adds."""
+    """Summon idle boxes into the warm pile. ``n`` is the target size (0–32); it only ever adds.
+
+    READY-TO-USE CONTRACT (2026-12-16, the Starting Box screen timed out): the boxes are
+    STARTED, and the response carries each one's real engine state plus ``ready`` (True
+    only when every requested box runs) so the screen can resolve or say it is still
+    starting instead of polling forever."""
     body = body or {}
     try:
         n = max(0, min(32, int(body.get("n", 4))))
@@ -1851,9 +1855,12 @@ def ops_boxes_summon(body: dict | None = None):
         return JSONResponse({"error": "no container engine is running"}, status_code=409)
     hyp = _hyp()
     log: list[str] = []
-    created = hyp.pool_refill_to(n, on_log=log.append, engagement=str(body.get("engagement") or "default"))
+    created, boxes = hyp.pool_summon(n, on_log=log.append, engagement=str(body.get("engagement") or "default"))
     box_status.refresh_now()
-    return {"ok": True, "created": created, "target": n, "log": log}
+    ready = bool(boxes) and all(b.get("running") for b in boxes) and len(boxes) >= n
+    return {"ok": True, "created": created, "target": n, "boxes": boxes, "ready": ready,
+            "note": "ready to use" if ready else "still starting — boxes not yet running",
+            "log": log}
 
 @router.post("/boxes/destroy-idle")
 def ops_boxes_destroy_idle():
@@ -1907,6 +1914,62 @@ def ops_sandbox_logs(name: str, tail: int = 80):
     if not box_status._engine_socket():
         return JSONResponse({"error": "no container engine is running"}, status_code=409)
     return {"name": name, "lines": _hyp().sandbox_logs(name, max(1, min(tail, 500))).splitlines()}
+
+
+@router.get("/boxes/registry")
+def ops_box_registry_list() -> dict:
+    """Every registered box (the named entries under boxes/), archived included."""
+    from suijin.server.box import box_registry
+
+    return {"boxes": box_registry.listing()}
+
+
+def _box_error(error: Exception):
+    return JSONResponse({"error": str(error)}, status_code=400 if isinstance(error, ValueError) else 500)
+
+
+@router.post("/boxes/registry")
+def ops_box_registry_create(body: dict | None = None):
+    from suijin.server.box import box_registry
+
+    body = body or {}
+    try:
+        return {"box": box_registry.create(str(body.get("name") or ""), engine=str(body.get("engine") or "auto"),
+                                           image=str(body.get("image") or ""))}
+    except box_registry.BoxError as error:
+        return _box_error(error)
+
+
+@router.post("/boxes/registry/{box_id}/{verb}")
+def ops_box_registry_verb(box_id: str, verb: str, body: dict | None = None):
+    """The lifecycle verbs on the registry: start · stop · rename · duplicate ·
+    archive · export · delete · file. Every one audited; every failure a sentence."""
+    from suijin.server.box import box_registry
+
+    body = body or {}
+    try:
+        if verb == "start":
+            return {"box": box_registry.start(box_id)}
+        if verb == "stop":
+            return {"box": box_registry.stop(box_id)}
+        if verb == "rename":
+            return {"box": box_registry.rename(box_id, str(body.get("name") or ""))}
+        if verb == "duplicate":
+            return {"box": box_registry.duplicate(box_id)}
+        if verb == "archive":
+            return {"box": box_registry.archive(box_id)}
+        if verb == "export":
+            destination = str(body.get("path") or "").strip()
+            if not destination:
+                return JSONResponse({"error": "export needs a path"}, status_code=400)
+            return {"ok": True, "path": str(box_registry.export(box_id, destination))}
+        if verb == "delete":
+            return {"ok": True, "box": box_registry.delete(box_id)}
+        if verb == "file":
+            return {"session": box_registry.file_session(str(body.get("session") or ""), box_id)}
+    except box_registry.BoxError as error:
+        return _box_error(error)
+    return JSONResponse({"error": f"unknown box verb {verb!r}"}, status_code=404)
 
 
 @router.get("/boxes/image-build")

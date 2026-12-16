@@ -35,6 +35,7 @@ class ProcessPool:
         self._queue: queue.PriorityQueue = queue.PriorityQueue()
         self._workers: list[threading.Thread] = []
         self._running = False
+        self._stop_ev = threading.Event()  # the reaper's interruptible wait (memory audit 2026-12-16)
         self._active = 0
         self._lock = threading.Lock()
         self._zombie_reaper: threading.Thread | None = None
@@ -50,6 +51,7 @@ class ProcessPool:
 
     def stop(self):
         self._running = False
+        self._stop_ev.set()
 
     def execute(self, cmd: list[str], priority: int = 1, timeout: int | None = None) -> subprocess.CompletedProcess:
         """Submit a command. Blocks until complete (or timeout).
@@ -90,7 +92,11 @@ class ProcessPool:
     def _reap_zombies(self):
         """Kill orphaned processes every 60s (children of dead workers)."""
         while self._running:
-            time.sleep(60)
+            # a wait on a stop event, not a blind sleep: stop() ends the thread
+            # at once instead of leaving it asleep for up to a minute
+            # (memory audit 2026-12-16)
+            if self._stop_ev.wait(60):
+                break
             with contextlib.suppress(Exception):
                 subprocess.run(
                     ["pkill", "-f", "suijin.*defunct"],

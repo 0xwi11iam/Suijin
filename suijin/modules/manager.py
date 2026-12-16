@@ -12,6 +12,7 @@ space. Stdlib only.
 
 from __future__ import annotations
 
+import contextlib
 import json
 import shutil
 import subprocess
@@ -20,7 +21,27 @@ from pathlib import Path
 
 from suijin.kernel.registry import Registry
 
-STATE_DIR = Path.home() / ".suijin"
+
+def _state_dir() -> Path:
+    """The runtime root that holds installed modules (~/.suijin in production).
+
+    THE WORKSPACE OPINION (QA isolation, 2026-12-16): base_dir() follows
+    SUIJIN_WORKSPACE, so an override instance lists and installs its OWN
+    modules instead of the operator's real ~/.suijin/modules. The env var
+    is the same explicit escape the swarm registry offers.
+    """
+    import os
+
+    if os.environ.get("SUIJIN_MODULES_ROOT"):
+        return Path(os.environ["SUIJIN_MODULES_ROOT"])
+    with contextlib.suppress(Exception):
+        from suijin.server.platform.lib.workspace import base_dir
+
+        return base_dir()
+    return Path.home() / ".suijin"
+
+
+STATE_DIR = _state_dir()
 USER_MODULES = STATE_DIR / "modules"
 _STATE_FILE = "modules.json"
 

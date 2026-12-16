@@ -416,15 +416,39 @@ def pool_refill_to(n: int, on_log=print, engagement: str = "default") -> int:
     pre-created containers sleeping until the next engagement needs
     them (operator design: 'summoned and used in the next engagement
     if required')."""
+    created, _ready = pool_summon(n, on_log=on_log, engagement=engagement)
+    return created
+
+
+def pool_summon(n: int, on_log=print, engagement: str = "default") -> tuple[int, list[dict]]:
+    """Summon boxes and hand back ones READY to use (the Starting Box contract).
+
+    The old summon only CREATEd containers, so a summoned box was never
+    actually running and the UI polled forever. Now each pooled container is
+    started as it is created, and the result reports every member's REAL
+    engine state: a box is "running" only when docker says running.
+    Returns (created, [{name, status, running}]).
+    """
     n = max(0, min(32, int(n)))
     have = len(pool_members())
     created = 0
     for _ in range(n - have):
         name = f"{POOL_PREFIX}-{int(time.time())}-{os.urandom(2).hex()}"
-        if create_sandbox(name, "127.0.0.1:1", "pooled", engagement):
-            created += 1
-    on_log(f"  ✓ warm pile: {have} → {have + created} idle box(es) (target {n})")
-    return created
+        if create_sandbox(name, "127.0.0.1:1", "pooled", engagement, sleeping=True):
+            rc, _out = _docker("start", name, timeout=60)
+            if rc == 0:
+                created += 1
+    members = pool_members()
+    states = [{"name": name, **sandbox_state(name)} for name in members]
+    on_log(f"  ✓ warm pile: {have} → {len(members)} idle box(es) (target {n}), {created} started now")
+    return created, states
+
+
+def sandbox_state(name: str) -> dict:
+    """One sandbox's REAL engine state: running only when docker says so."""
+    rc, out = _docker("inspect", "-f", "{{.State.Running}}", name, timeout=15)
+    running = rc == 0 and "true" in out.lower()
+    return {"status": "running" if running else "stopped", "running": running}
 
 
 def destroy_idle_boxes(on_log=print) -> int:
@@ -439,7 +463,7 @@ def destroy_idle_boxes(on_log=print) -> int:
     return n
 
 
-def create_sandbox(name: str, coordinator: str, identity: str, engagement: str = "default", mission: str = "") -> bool:
+def create_sandbox(name: str, coordinator: str, identity: str, engagement: str = "default", mission: str = "", sleeping: bool = False) -> bool:
     spec = sandbox_spec(name, coordinator, identity, engagement, mission=mission)
     if not image_exists():
         return False
@@ -452,7 +476,14 @@ def create_sandbox(name: str, coordinator: str, identity: str, engagement: str =
         argv += ["-v", m]
     for k, v in spec["env"].items():
         argv += ["-e", f"{k}={v}"]
-    argv += [spec["image"]] + spec["args"]
+    if sleeping:
+        # A POOLED BOX MUST ACTUALLY HOLD (2026-12-16, the Starting Box timeout):
+        # the image's entrypoint is the agent, which exits at once with no
+        # coordinator to talk to — and --rm then deleted the "idle" box. A pool
+        # member is a warm sleeping container, so its entrypoint is sleep.
+        argv += ["--entrypoint", "sleep", spec["image"], "infinity"]
+    else:
+        argv += [spec["image"]] + spec["args"]
     rc, out = _docker(*argv, timeout=60)
     return rc == 0
 

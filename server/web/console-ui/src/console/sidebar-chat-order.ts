@@ -1,6 +1,12 @@
 import type { SessionRailRow } from "./session-rail-order";
 
+import { leaderSwarmOf } from "./chat-label";
+
 export function sidebarChatTitle(row: SessionRailRow): string {
+  // THE LEADER CHAT READS "Leader" (operator 2026-12-16): the one label difference a
+  // leader has from an ordinary chat; everything else about it is a chat.
+  const leader = leaderSwarmOf(row.session.id);
+  if (leader) return "Leader";
   return row.kind === "live" ? row.session.title || row.session.target || "Untitled chat" : row.session.summary || row.session.target || row.session.preview || "Past chat";
 }
 

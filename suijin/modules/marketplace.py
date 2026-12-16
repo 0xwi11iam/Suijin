@@ -62,9 +62,10 @@ def search(query: str = "", url: str = DEFAULT_INDEX) -> list[dict]:
 
 
 def _user_modules_dir() -> Path:
-    d = Path.home() / ".suijin" / "modules"
-    d.mkdir(parents=True, exist_ok=True)
-    return d
+    from suijin.modules.manager import USER_MODULES  # ONE root opinion (QA isolation, 2026-12-16)
+
+    USER_MODULES.mkdir(parents=True, exist_ok=True)
+    return USER_MODULES
 
 
 def install_pack(pack_id: str, url: str = DEFAULT_INDEX, into: Path | None = None) -> str:

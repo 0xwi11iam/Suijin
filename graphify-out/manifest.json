@@ -978,9 +978,9 @@
     "semantic_hash": ""
   },
   "server/web/console-ui/src/console/sidebar-chat-order.ts": {
-    "mtime": 1797084609.2149985,
-    "seen": 1797159453.961751,
-    "ast_hash": "452f19ba535a423ff94b5abee3fccfcc",
+    "mtime": 1797403238.7238944,
+    "seen": 1797404509.213364,
+    "ast_hash": "acdce20a216aca8760bd083d2b484e88",
     "semantic_hash": ""
   },
   "server/web/console-ui/src/console/source-context.tsx": {
@@ -1242,9 +1242,9 @@
     "semantic_hash": ""
   },
   "server/web/console-ui/src/pages/console-page.tsx": {
-    "mtime": 1797259538.453738,
-    "seen": 1797307517.158606,
-    "ast_hash": "1dc592c9049b59a4f3f11d18094ee1c9",
+    "mtime": 1797403296.9524906,
+    "seen": 1797404509.213415,
+    "ast_hash": "ddf67e1064bb70c24d811951e8b22ed5",
     "semantic_hash": ""
   },
   "server/web/console-ui/src/pages/data-page.tsx": {
@@ -7134,9 +7134,9 @@
     "semantic_hash": ""
   },
   "suijin/server/box/hypervisor.py": {
-    "mtime": 1797321447.3695655,
-    "seen": 1797321886.79235,
-    "ast_hash": "bc928c9c6187d5b0656844e274dc0008",
+    "mtime": 1797404361.1188364,
+    "seen": 1797404509.213984,
+    "ast_hash": "a04a8ae81c36761a7cc5f4edb2f60483",
     "semantic_hash": ""
   },
   "suijin/server/box/provision.py": {
@@ -7650,9 +7650,9 @@
     "semantic_hash": ""
   },
   "suijin/server/redteam/lib/redteamer.py": {
-    "mtime": 1797321264.619485,
-    "seen": 1797321886.792403,
-    "ast_hash": "4f9ee75a212ff4be883464f1e4e4cc8c",
+    "mtime": 1797403056.702384,
+    "seen": 1797403136.868941,
+    "ast_hash": "81f12f3c365020433f5906b0f4b2c193",
     "semantic_hash": ""
   },
   "suijin/server/redteam/lib/session_control.py": {
@@ -7716,15 +7716,15 @@
     "semantic_hash": ""
   },
   "suijin/server/swarm/coordinator.py": {
-    "mtime": 1797400790.5750678,
-    "seen": 1797401677.722049,
-    "ast_hash": "0afce1341a7df81f9d237fac5c0b3533",
+    "mtime": 1797403163.7605052,
+    "seen": 1797404509.214043,
+    "ast_hash": "fccab26e6132862ad15c1d3a59c693e4",
     "semantic_hash": ""
   },
   "suijin/server/swarm/governor.py": {
-    "mtime": 1797084609.2480824,
-    "seen": 1797159453.962399,
-    "ast_hash": "4a063a46c24d237ed5ce13d90585221f",
+    "mtime": 1797403034.8566551,
+    "seen": 1797403136.868948,
+    "ast_hash": "94e58e312c081bedb7cb61857a9e3f49",
     "semantic_hash": ""
   },
   "suijin/server/swarm/lifecycle.py": {
@@ -7746,9 +7746,9 @@
     "semantic_hash": ""
   },
   "suijin/server/swarm/structured.py": {
-    "mtime": 1797257840.4751081,
-    "seen": 1797307517.1592472,
-    "ast_hash": "547e0518e004c2cf73080cd66986ecc7",
+    "mtime": 1797403874.1002965,
+    "seen": 1797404509.2140522,
+    "ast_hash": "b595e4de9626ea4c15e51639c7cca939",
     "semantic_hash": ""
   },
   "suijin/server/swarm/tui_client.py": {
@@ -8454,15 +8454,15 @@
     "semantic_hash": ""
   },
   "suijin/server/web/chat_operator.py": {
-    "mtime": 1797401618.141835,
-    "seen": 1797401677.7221289,
-    "ast_hash": "df215cc6eb28a2ef53a94c6c931ee92e",
+    "mtime": 1797403838.3429484,
+    "seen": 1797404509.214122,
+    "ast_hash": "6c0a66e2c8b30c2039dd2dbf2033c77d",
     "semantic_hash": ""
   },
   "suijin/server/web/console_api.py": {
-    "mtime": 1797401471.223615,
-    "seen": 1797401677.7221289,
-    "ast_hash": "884e94fbda59f5f6f6efe62500564ad9",
+    "mtime": 1797403750.2495627,
+    "seen": 1797404509.214123,
+    "ast_hash": "2c517fb38dbc28f20eeadb8d94fdcebe",
     "semantic_hash": ""
   },
   "suijin/server/web/console_page.py": {
@@ -8490,9 +8490,9 @@
     "semantic_hash": ""
   },
   "suijin/server/web/ops_api.py": {
-    "mtime": 1797400774.725146,
-    "seen": 1797401677.722133,
-    "ast_hash": "de6bf4e3460220e6560ee7e0cd50781c",
+    "mtime": 1797404276.0368216,
+    "seen": 1797404509.214126,
+    "ast_hash": "9d0a289073b55810c89a83872d03c6da",
     "semantic_hash": ""
   },
   "suijin/server/web/ops_common.py": {
@@ -8820,9 +8820,9 @@
     "semantic_hash": ""
   },
   "suijin/tests/conftest.py": {
-    "mtime": 1797395198.4571753,
-    "seen": 1797399459.453355,
-    "ast_hash": "1ed0fcc2241405b8236e49466f266259",
+    "mtime": 1797403126.9286036,
+    "seen": 1797403136.869067,
+    "ast_hash": "80c03406d3ef4f489fba7f1d2a2e1ccd",
     "semantic_hash": ""
   },
   "suijin/tests/console/__init__.py": {
@@ -9474,9 +9474,9 @@
     "semantic_hash": ""
   },
   "suijin/tests/server/test_ops_api.py": {
-    "mtime": 1797400957.995801,
-    "seen": 1797401677.7222579,
-    "ast_hash": "b32a40a3e6532dcf62c85b7df42aff1b",
+    "mtime": 1797404448.3239388,
+    "seen": 1797404509.2142432,
+    "ast_hash": "fbddca031f646aba43d66736a2a136c6",
     "semantic_hash": ""
   },
   "suijin/tests/server/test_provider_retry.py": {
@@ -12846,9 +12846,9 @@
     "semantic_hash": ""
   },
   "suijin/server/web/mesh_api.py": {
-    "mtime": 1797401600.7343235,
-    "seen": 1797401677.722132,
-    "ast_hash": "e82948c8ce5c5bd3a33adcd9b5488854",
+    "mtime": 1797402321.573783,
+    "seen": 1797403136.86903,
+    "ast_hash": "57ad0090d8af2a7f53a03f00b5019e05",
     "semantic_hash": ""
   },
   "suijin/tests/server/test_mesh_api.py": {
@@ -13128,9 +13128,9 @@
     "semantic_hash": ""
   },
   "server/web/console-ui/src/console/hero/box-selector.tsx": {
-    "mtime": 1797401091.1923516,
-    "seen": 1797401677.72134,
-    "ast_hash": "a667a844a79384058a1da320e5fe0bdf",
+    "mtime": 1797403561.2112176,
+    "seen": 1797404509.213342,
+    "ast_hash": "51d5d648e13ecfe9dbc00162763e29db",
     "semantic_hash": ""
   },
   "server/web/console-ui/src/console/icon-context-menu.tsx": {
@@ -13194,9 +13194,9 @@
     "semantic_hash": ""
   },
   "suijin/tests/marketplace/test_marketplace.py": {
-    "mtime": 1797401332.999201,
-    "seen": 1797401677.72221,
-    "ast_hash": "2657ba4ee098be68f107cedbebd47ac7",
+    "mtime": 1797402309.674175,
+    "seen": 1797403136.869097,
+    "ast_hash": "09a8b090618a2daf396bcd4265bd2180",
     "semantic_hash": ""
   },
   "suijin/tests/server/test_hunt_clock.py": {
@@ -13206,15 +13206,75 @@
     "semantic_hash": ""
   },
   "suijin/tests/server/test_mesh_files.py": {
-    "mtime": 1797401611.9621408,
-    "seen": 1797401677.7222579,
-    "ast_hash": "7902bedcff73e5d8ccdf5e780e80a5fd",
+    "mtime": 1797402309.6741323,
+    "seen": 1797403136.8691468,
+    "ast_hash": "d0ba55480e55a4a3e0a1592164b74712",
     "semantic_hash": ""
   },
   "suijin/tests/server/test_ops_marketplace.py": {
     "mtime": 1797400723.6050138,
     "seen": 1797401677.72226,
     "ast_hash": "b44bfa135eaa8576989ce45d5e8904ba",
+    "semantic_hash": ""
+  },
+  "server/web/console-ui/src/console/box-starting-model.ts": {
+    "mtime": 1797403529.4292736,
+    "seen": 1797404509.213321,
+    "ast_hash": "dbe4adc0fe0a4f803b7c9c576a987d71",
+    "semantic_hash": ""
+  },
+  "suijin/server/box/box_registry.py": {
+    "mtime": 1797402955.883606,
+    "seen": 1797403136.868884,
+    "ast_hash": "6f8e9b580b339376f9d0c2df3f998422",
+    "semantic_hash": ""
+  },
+  "suijin/tests/server/test_box_registry.py": {
+    "mtime": 1797403063.971247,
+    "seen": 1797403136.869132,
+    "ast_hash": "55e1f3268205668135f47ab091de2a5e",
+    "semantic_hash": ""
+  },
+  "server/web/console-ui/src/console/chat-label.ts": {
+    "mtime": 1797403213.461419,
+    "seen": 1797404509.213326,
+    "ast_hash": "a3d33951dec41e4cde86d495414f3338",
+    "semantic_hash": ""
+  },
+  "server/web/console-ui/test/box-starting-model.test.ts": {
+    "mtime": 1797403538.8416867,
+    "seen": 1797404509.21345,
+    "ast_hash": "633b7e488ab458b395c1287861e92850",
+    "semantic_hash": ""
+  },
+  "server/web/console-ui/test/chat-label.test.ts": {
+    "mtime": 1797403220.3085709,
+    "seen": 1797404509.213451,
+    "ast_hash": "2d73ba10f291aed76f4b2e6dca06a094",
+    "semantic_hash": ""
+  },
+  "suijin/tests/server/test_leader_tools.py": {
+    "mtime": 1797403844.9777408,
+    "seen": 1797404509.21424,
+    "ast_hash": "1d704ded2b6e99d8bea4c4103145ea19",
+    "semantic_hash": ""
+  },
+  "suijin/tests/server/test_memory_budget.py": {
+    "mtime": 1797403745.8661587,
+    "seen": 1797404509.214241,
+    "ast_hash": "523555395440a03db07805cd3ff0aad5",
+    "semantic_hash": ""
+  },
+  "suijin/tests/swarm/test_coordinator_thread_teardown.py": {
+    "mtime": 1797403516.9372199,
+    "seen": 1797404509.214251,
+    "ast_hash": "158e1e8e0e03de43f60e4588c8f1c83f",
+    "semantic_hash": ""
+  },
+  "suijin/tests/swarm/test_structured_watchdog_teardown.py": {
+    "mtime": 1797403888.2191012,
+    "seen": 1797404509.214257,
+    "ast_hash": "d36429261c001b50c7dec5606bf53f71",
     "semantic_hash": ""
   },
   "server/web/console-ui/package-lock.json": {

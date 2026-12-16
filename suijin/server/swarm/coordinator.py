@@ -201,7 +201,18 @@ class SwarmCoordinator:
             bus_port_file().write_text(str(self.bus.port))
 
     def stop(self):
+        # EVERY STARTED THREAD STOPS HERE (memory audit 2026-12-16): the bus
+        # listener, mesh bridge and health loop are daemons, so a stopped
+        # coordinator used to leave them running forever holding their sockets
+        # and loop state (a suite run peaked at 257 live threads this way).
         self._running = False
+        for helper in (getattr(self, "_bus_listener", None), getattr(self, "_mesh_bridge", None)):
+            with contextlib.suppress(Exception):
+                if helper is not None:
+                    helper.stop()
+        with contextlib.suppress(Exception):
+            if self._health_thread is not None:
+                self._health_thread.join(timeout=2.0)
         self.bus.stop()
         self.pool.stop()
         self.batcher.stop()
@@ -909,8 +920,10 @@ def _sweep_orphans() -> None:
                     with contextlib.suppress(ProcessLookupError, OSError):
                         os.kill(pid, 9)
                         killed += 1
-    except Exception:
-        pass
+    except Exception:  # noqa: BLE001 - a sweep failure leaves the strays; say so in the log
+        import logging
+
+        logging.getLogger("suijin").debug("orphan browser sweep failed", exc_info=True)
     # 2. tracked agent pids — the coordinator is (re)starting, any agent
     # from a previous run is a stray
     with contextlib.suppress(Exception):

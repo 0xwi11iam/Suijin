@@ -721,6 +721,6 @@ async def generate_hypotheses_async(
                     hypotheses = _json.loads(m.group(0))
                     if isinstance(hypotheses, list) and len(hypotheses) > 0:
                         return hypotheses[:3]
-        except Exception:
+        except Exception:  # noqa: BLE001 - an unparseable model answer falls through to the heuristic path
             pass
     return _heuristic_hypotheses(diagnostic_snippet, original_payload)

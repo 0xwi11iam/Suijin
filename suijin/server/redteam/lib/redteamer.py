@@ -740,13 +740,14 @@ async def run_red_team_async(config, objective, api_key=None, resume_state=None,
         except Exception as e:  # noqa: BLE001 — resume failure falls back to fresh
             console.print(f"[yellow]resume injection failed ({e}) — starting fresh[/yellow]")
 
-    # Start audit trail
+    # Start audit trail (best-effort: a trail failure never stops the run,
+    # but it is logged with its traceback instead of dying in silence)
     try:
         from suijin.modules.tools.lib.audit_trail import start_audit
 
         start_audit(objective[:80])
-    except Exception:
-        pass
+    except Exception:  # noqa: BLE001
+        _logging.getLogger("suijin").debug("audit trail did not start", exc_info=True)
 
     # Dual-layer signal handling — works during I/O blocks
     import signal as _signal
@@ -1109,19 +1110,22 @@ async def run_red_team_async(config, objective, api_key=None, resume_state=None,
     # refresh per think turn (~0.25Hz). This thread republishes the
     # runtime block every 0.5s so the operator's gauge moves like the
     # strip's. Daemon + never raises: the mesh may never break a run.
+    import threading as _threading
+
+    _gauge_stop = _threading.Event()  # set in the run's unwind (memory audit 2026-12-16: this thread never stopped)
+
     def _runtime_publisher():
         import time as _time
 
-        while True:
+        while not _gauge_stop.is_set():
             with contextlib.suppress(Exception):
                 from suijin.modules.agent.lib import mesh as _mesh
 
                 _mesh.refresh_runtime_block()
             _time.sleep(0.5)
 
-    import threading as _threading
-
-    _threading.Thread(target=_runtime_publisher, daemon=True, name="runtime-gauge-pub").start()
+    _gauge_thread = _threading.Thread(target=_runtime_publisher, daemon=True, name="runtime-gauge-pub")
+    _gauge_thread.start()
 
     _resume_retry = False  # one clean-restart allowed after a paused resume
     _restart_stream = False  # provider restart / ask-hold: exit inner loop, re-stream
@@ -1552,8 +1556,8 @@ async def run_red_team_async(config, objective, api_key=None, resume_state=None,
                         # iteration boundary: keep the trail fresh for
                         # mid-run readers (interval-guarded inside)
                         _trail_flush()
-                    except Exception:
-                        pass
+                    except Exception:  # noqa: BLE001
+                        _logging.getLogger("suijin").debug("trail flush failed at an iteration boundary", exc_info=True)
 
                 if trace:
                     latest = trace[-1]
@@ -1602,8 +1606,8 @@ async def run_red_team_async(config, objective, api_key=None, resume_state=None,
                                     phase=phase,
                                     completion_reason=node_output.get("completion_reason", ""),
                                 )
-                            except Exception:
-                                pass
+                            except Exception:  # noqa: BLE001
+                                _logging.getLogger("suijin").debug("audit log_iteration failed", exc_info=True)
 
                 # ── event log: the record lands before consumption ────
                 with contextlib.suppress(Exception):
@@ -2081,8 +2085,8 @@ async def run_red_team_async(config, objective, api_key=None, resume_state=None,
                 console.print(
                     "[dim]engagement folder kept in place — reports, trails and memory stay where they are[/dim]"
                 )
-        except Exception:
-            pass
+        except Exception:  # noqa: BLE001
+            _logging.getLogger("suijin").debug("engagement archive step failed", exc_info=True)
 
         # H5: write the engagement to per-target memory — 361 sessions had
         # produced ZERO memory entries because this was never called
@@ -2188,6 +2192,10 @@ async def run_red_team_async(config, objective, api_key=None, resume_state=None,
             )
             _events.close()
             _logw.stop()
+        # the runtime-gauge publisher ends with the run (memory audit 2026-12-16)
+        with contextlib.suppress(Exception):
+            _gauge_stop.set()
+            _gauge_thread.join(timeout=1.0)
         # CRASH-SAVER backstop — runs on EVERY exit from the final block
         # (normal, exception, KeyboardInterrupt). Idempotent: the
         # conclusion save above already claimed the once-flag.

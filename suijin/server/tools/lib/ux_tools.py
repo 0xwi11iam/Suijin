@@ -140,7 +140,7 @@ def api_discover(url: str, click_interactive: bool = True, max_clicks: int = 8) 
                     endpoints.append({"method": method_or_status, "url": url_part, "source": "network"})
                 elif method_or_status.isdigit() and endpoints:
                     endpoints[-1]["status"] = int(method_or_status)
-    except Exception:
+    except Exception:  # noqa: BLE001 - network log parsing is advisory
         pass
 
     # try to get cookies
@@ -149,7 +149,7 @@ def api_discover(url: str, click_interactive: bool = True, max_clicks: int = 8) 
     try:
         cookie_result = mcp_browser_cookies()
         cookies = str(cookie_result)[:500]
-    except Exception:
+    except Exception:  # noqa: BLE001 - cookies are an add-on to the snapshot
         pass
 
     # build the result
@@ -170,7 +170,7 @@ def api_discover(url: str, click_interactive: bool = True, max_clicks: int = 8) 
         result["scripts"] = (pd.get("scripts") or [])[:20]
         result["forms"] = pd.get("forms") or []
         result["importMap"] = pd.get("importMap")
-    except Exception:
+    except Exception:  # noqa: BLE001 - page-data extras are optional fields
         pass
 
     # detect auth mechanism from configs/cookies
@@ -335,7 +335,7 @@ def smart_fetch(url: str, method: str = "GET", body: str = "", headers: dict | N
                 cookies = json.loads(str(cookies_raw))
                 if isinstance(cookies, list):
                     cookie_str = "; ".join(f"{c.get('name')}={c.get('value')}" for c in cookies if c.get("name"))
-            except Exception:
+            except Exception:  # noqa: BLE001 - a raw cookie blob that will not parse stays raw
                 pass
 
             # build curl command
@@ -507,7 +507,7 @@ def collect_all() -> str:
     try:
         for msg in jr.collect_finished_jobs(max_results=10):
             parts.append(f"JOB: {msg}")
-    except Exception:
+    except Exception:  # noqa: BLE001 - finished jobs are an add-on section
         pass
 
     # fireteam results
@@ -516,7 +516,7 @@ def collect_all() -> str:
 
         for msg in collect_finished_teams():
             parts.append(f"TEAM: {msg}")
-    except Exception:
+    except Exception:  # noqa: BLE001 - finished teams are an add-on section
         pass
 
     # mesh notifications (drain asks)
@@ -526,7 +526,7 @@ def collect_all() -> str:
         asks = mesh.drain_asks()
         for ask in asks:
             parts.append(f"MESH ASK: {ask}")
-    except Exception:
+    except Exception:  # noqa: BLE001 - mesh asks are an add-on section
         pass
 
     if not parts:

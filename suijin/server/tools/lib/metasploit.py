@@ -98,7 +98,7 @@ def msf_check(config):
                 "No RPC daemon detected. Use msf_command with console fallback.\n"
                 "To enable RPC, set metasploit_rpc_host/port/password in config."
             )
-    except Exception:
+    except Exception:  # noqa: BLE001 - the hint is cosmetic; the msf tool result is already built
         pass
     return "Metasploit NOT detected.\nInstall from: https://www.metasploit.com/\nOr start msfrpcd for RPC access."
 

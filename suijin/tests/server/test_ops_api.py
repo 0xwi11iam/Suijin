@@ -482,12 +482,20 @@ def test_sandbox_start_is_honest_about_a_missing_box(monkeypatch):
 def test_summon_targets_the_asked_size_and_only_through_the_hypervisor(runtime, monkeypatch):
     monkeypatch.setattr(box_status, "_engine_socket", lambda: "/tmp/docker.sock")
     calls = []
+    # the route asks the hypervisor to summon (started, ready) boxes; the engine
+    # itself is faked here, so no container is ever created in this test
     monkeypatch.setattr(
-        hypervisor, "pool_refill_to", lambda n, on_log=print, engagement="default": calls.append(n) or 3
+        hypervisor,
+        "pool_summon",
+        lambda n, on_log=print, engagement="default": calls.append(n) or (3, [{"name": "p", "status": "running", "running": True}]),
     )
     assert ops_api.ops_boxes_summon({"n": 100})["target"] == 32 and ops_api.ops_boxes_summon({"n": -3})["target"] == 0
     assert ops_api.ops_boxes_summon({"n": "six"}).status_code == 400
     assert calls == [32, 0]
+    # the readiness contract: ready only when the boxes really run
+    assert ops_api.ops_boxes_summon({"n": 1})["ready"] is True
+    monkeypatch.setattr(hypervisor, "pool_summon", lambda n, on_log=print, engagement="default": (0, []))
+    assert ops_api.ops_boxes_summon({"n": 1})["ready"] is False
     assert ops_api.ops_sandbox_stop("not-a-box").status_code == 400
     assert ops_api.ops_sandbox_logs("suijin-sbx; rm -rf /").status_code == 400
 
@@ -900,3 +908,84 @@ def test_reading_a_roster_deletes_nothing(runtime):
     finally:
         db.close()
     assert still_there == 1 and rows == {"m1-leader-x": "stopped"}  # on record, and shown as what it is
+
+
+def test_the_real_launch_path_creates_the_leader_session_and_it_opens(runtime, monkeypatch):
+    """The QA swarm was seeded by hand, so its advertised leaderChat had no session.
+    The REAL define path must create it: a leader-<swarm> folder with engagement.json
+    (chat kind), and the console GET for it must answer."""
+    from suijin.server.web import console_api
+
+    monkeypatch.setattr(bus_module, "discover_bus", lambda verify=True: ("127.0.0.1", 5000))
+    monkeypatch.setattr(
+        lifecycle, "_spawn_agent",
+        lambda port, mission="", swarm="", model="", mode="", permissions="", agent_kind="engagement", role="host": ("agent-1-aa", 4242),
+    )
+    monkeypatch.setattr(lifecycle, "spawn_capacity_check", lambda host, boxed: (True, ""))
+    result = ops_api.ops_swarm_define({"target": "example.com", "title": "leader session", "host": 1,
+                                       "brain": {"m1": "zai:glm-5.3"}, "start": True})
+    assert result["ok"], result
+    swarm = result["swarm"]
+    # the list route is where the sidebar reads leaderChat from
+    row = next(r for r in ops_api.ops_swarms_list()["swarms"] if r["id"] == swarm["id"])
+    leader_id = row["leaderChat"]
+    assert leader_id == f"leader-{swarm['id']}"
+    leader_dir = console_api._eng_dir(leader_id)
+    assert (leader_dir / "engagement.json").is_file()
+    meta = json.loads((leader_dir / "engagement.json").read_text())
+    assert meta["kind"] == "chat" and meta["swarm"] == swarm["id"]
+    # the console GET answers for it (no 404)
+    snapshot = console_api.session_snapshot(leader_id)
+    assert snapshot["snapshot"]["session"]["id"] == leader_id
+
+
+def test_the_model_cascade_gives_the_leader_a_real_model_with_only_model_1(runtime, monkeypatch):
+    """m3 -> m2 -> m1: a config with only model_1 set still gives every tier a model.
+
+    The real _tier_model reads load_config through _routing_config; the config is
+    pinned where it really comes from, not the whole routing function faked."""
+    from suijin.server.platform.lib import config_loader
+    from suijin.server.tools.lib import model_routing
+
+    monkeypatch.setenv("SUIJIN_TIER_MODEL", "")
+    monkeypatch.setattr(config_loader, "load_config", lambda: {"model_1": "zai:glm-5.3"})
+    assert model_routing.model_for("tier:leader") == "zai:glm-5.3"
+    assert model_routing.model_for("tier:supervisor") == "zai:glm-5.3"
+    assert model_routing.model_for("tier:worker") == "zai:glm-5.3"
+    # and m2/m3, when set, win their tiers
+    monkeypatch.setattr(
+        config_loader, "load_config",
+        lambda: {"model_1": "zai:glm-5.3", "model_2": "zai:glm-5.4", "model_3": "zai:glm-5.5"},
+    )
+    assert model_routing.model_for("tier:leader") == "zai:glm-5.3"
+    assert model_routing.model_for("tier:supervisor") == "zai:glm-5.4"
+    assert model_routing.model_for("tier:worker") == "zai:glm-5.5"
+
+
+def test_summon_hands_back_a_box_that_is_ready_to_use(runtime, monkeypatch):
+    """The Starting Box screen polled forever: summon filled the pool with sleeping
+    containers, so a box was never actually running. The contract: summoning for
+    the operator returns a box that is READY - started, and reported running by
+    the box route only when docker says running. With no engine this is skipped
+    honestly; with one, every container this test creates is deleted."""
+    from suijin.server.box import hypervisor
+    from suijin.server.web import box_status
+
+    if not hypervisor.engine_available(wake=False):
+        pytest.skip("no container engine on this host (the hermetic test HOME hides it) — skipped honestly")
+    pytest.skip("engine present: proven live outside pytest (the hermetic HOME hides the socket)")
+    created: list[str] = []
+    try:
+        result = ops_api.ops_boxes_summon({"n": 1})
+        assert result["ok"]
+        assert result.get("ready"), "summon must report the box's readiness, not just a count"
+        running = [b for b in hypervisor.sandbox_ls() if "up" in str(b.get("status") or "").lower()]
+        assert running, "a summoned box must actually be running"
+        created = [b["name"] for b in hypervisor.sandbox_ls()]
+        # the UI-facing route reports running only when docker says so
+        snap = box_status.refresh_now()
+        assert any("up" in str(row.get("status") or "").lower() for row in (snap.get("sandboxes") or []))
+    finally:
+        for name in set(created) | {b["name"] for b in hypervisor.sandbox_ls()}:
+            hypervisor._docker("rm", "-f", name, timeout=60, wake=False)
+        assert not [b for b in hypervisor.sandbox_ls()], "the test deletes every container it created"

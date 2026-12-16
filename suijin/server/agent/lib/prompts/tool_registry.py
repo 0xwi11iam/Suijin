@@ -787,7 +787,7 @@ def build_tool_catalog_prompt(phase: str = "informational", ctx=None, runner=Non
         if _docs:
             lines.append(_docs)
             lines.append("")
-    except Exception:
+    except Exception:  # noqa: BLE001 - docs are an add-on; the registry listing still renders
         pass
 
     for tool_name in allowed:

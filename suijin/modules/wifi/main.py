@@ -48,7 +48,7 @@ def _find_interface():
                     next_line = r.stdout.splitlines()[idx + 1]
                     if "Device:" in next_line:
                         return next_line.split("Device:")[-1].strip()
-    except Exception:
+    except Exception:  # noqa: BLE001 - wifi parsing/cleanup is best-effort; an empty answer is honest
         pass
 
     # Linux
@@ -63,7 +63,7 @@ def _find_interface():
         for line in r.stdout.strip().splitlines():
             if line.strip():
                 return line.strip()
-    except Exception:
+    except Exception:  # noqa: BLE001 - wifi parsing/cleanup is best-effort; an empty answer is honest
         pass
 
     return "wlan0"  # fallback
@@ -140,7 +140,7 @@ def wifi_scan(interface=None):
     for f in glob.glob("/tmp/wifi_scan*"):
         try:
             os.remove(f)
-        except Exception:
+        except Exception:  # noqa: BLE001 - temp-file cleanup is best-effort
             pass
 
     if not networks:

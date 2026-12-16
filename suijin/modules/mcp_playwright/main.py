@@ -299,7 +299,7 @@ def _attach_listeners(page):
             _net_log.append(entry)
             if len(_net_log) > _max_net_entries:
                 del _net_log[: len(_net_log) - _max_net_entries]
-        except Exception:
+        except Exception:  # noqa: BLE001 - a log entry lost is not a browser failure
             pass
 
     def _on_response(response):
@@ -320,7 +320,7 @@ def _attach_listeners(page):
             _net_log.append(entry)
             if len(_net_log) > _max_net_entries:
                 del _net_log[: len(_net_log) - _max_net_entries]
-        except Exception:
+        except Exception:  # noqa: BLE001 - a log entry lost is not a browser failure
             pass
 
     def _on_console(msg):
@@ -328,7 +328,7 @@ def _attach_listeners(page):
             _console_log.append(f"[{msg.type}] {msg.text[:200]}")
             if len(_console_log) > _max_console:
                 del _console_log[: len(_console_log) - _max_console]
-        except Exception:
+        except Exception:  # noqa: BLE001 - a log entry lost is not a browser failure
             pass
 
     def _on_dialog(dialog):

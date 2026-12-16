@@ -42,10 +42,14 @@ def probe_lab(base_url: str, session) -> dict:
             try:
                 h = session.get(base_url + "/health", timeout=5)
                 result["flags"] = sorted(set(FLAG_RE.findall(h.text)))
-            except Exception:
-                pass
-    except Exception:
-        pass
+            except Exception:  # noqa: BLE001 - an absent /health is a normal landing page
+                import logging
+
+                logging.getLogger("suijin").debug("health probe missed on %s", base_url, exc_info=True)
+    except Exception:  # noqa: BLE001 - housekeeping is advisory; a dead page yields its empty result
+        import logging
+
+        logging.getLogger("suijin").debug("housekeeping page probe failed for %s", base_url, exc_info=True)
     return result
 
 

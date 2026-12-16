@@ -65,6 +65,6 @@ def confirm_global_action(cmd: str, pattern: str) -> bool:
         from rich.console import Console as _RichConsole
 
         _RichConsole(stderr=True).print(f"  [bold red]BLOCKED:[/bold red] '{pattern}' matched in command")
-    except Exception:
+    except Exception:  # noqa: BLE001 - the refusal returns regardless; only its echo is lost
         pass
     return False

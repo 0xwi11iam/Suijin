@@ -27,15 +27,10 @@ def _base() -> int:
     return int(_os.environ.get("NB_PORT_BASE", "6000"))
 
 
-from suijin.lab.northbridge import PORT_BASE  # subprocesses: fresh import reads env
 from suijin.lab.northbridge import (
     CHAIN_EDGES,
     CROWN_FLAGS,
-    PORT_ADMIN,
-    PORT_AUTH,
-    PORT_CORE,
     PORT_EDGE,
-    PORT_OBJECTS,
     ROOT,
     TIER_FLAGS,
     emit,

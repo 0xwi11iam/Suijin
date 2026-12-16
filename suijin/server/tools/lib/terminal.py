@@ -206,8 +206,10 @@ def execute_terminal(cmd, timeout=30, cwd=None):
                 _resolved = _re_tmp.sub(r"(?<!var)/tmp/", f"{_home}/tmp/", cmd)
                 if _resolved != cmd:
                     cmd = _resolved
-        except Exception:
-            pass
+        except Exception:  # noqa: BLE001 - a rewrite failure leaves the command as typed
+            import logging
+
+            logging.getLogger("suijin").debug("bare /tmp rewrite skipped", exc_info=True)
 
         # PATH HEALING (2026-10-29): retired workspace paths rewrite to
         # the engagement home; redirects-quoted-inside-paths get flagged.
@@ -216,8 +218,10 @@ def execute_terminal(cmd, timeout=30, cwd=None):
             from suijin.server.tools.lib.output_normalizer import heal_command
 
             cmd, _heal_notes = heal_command(cmd, _home if "/tmp/" in cmd or ".suijin" in cmd else str(_ws().home_dir()))
-        except Exception:
-            pass
+        except Exception:  # noqa: BLE001 - healing is cosmetic; the command runs unhealed
+            import logging
+
+            logging.getLogger("suijin").debug("command path healing skipped", exc_info=True)
 
         _new_cwd = _extract_cd(cmd)  # from the ORIGINAL text, before prefixing
         if _new_cwd:

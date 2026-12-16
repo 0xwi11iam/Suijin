@@ -134,6 +134,106 @@ OPERATOR_TOOLS: dict[str, dict] = {
 }
 
 
+# ── the leader-only swarm tools (operator-approved list, 2026-12-16) ─────────────────────
+# Registered to the LEADER role ALONE: a leader chat is the only caller, and the gate in
+# console_api._chat_tool refuses every other identity. Each entry declares the check
+# command its availability rests on (the runtime's own capability, always true here
+# because the handlers are in-process) and the role that owns it.
+LEADER_TOOLS: dict[str, dict] = {
+    "swarm_message": {
+        "description": "Send a private message to ONE agent of your swarm.",
+        "args": {"agent_id": {"type": "string", "required": True, "description": "The agent's id."},
+                 "text": {"type": "string", "required": True, "description": "The message."}},
+        "roles": ("leader",), "check": "true",
+    },
+    "swarm_broadcast": {
+        "description": "Speak to the whole swarm's group chat (@everyone expands to every member).",
+        "args": {"text": {"type": "string", "required": True, "description": "The message."}},
+        "roles": ("leader",), "check": "true",
+    },
+    "spawn_agent": {
+        "description": "Grow your swarm mid-hunt: start host and/or boxed agents through the one spawn path.",
+        "args": {"host": {"type": "number", "required": False, "description": "Host agents to start."},
+                 "boxed": {"type": "number", "required": False, "description": "Boxed agents to start."},
+                 "lanes": {"type": "string", "required": False, "description": "Optional mission line for the new agents."}},
+        "roles": ("leader",), "check": "true",
+    },
+    "stop_agent": {
+        "description": "Send ONE agent home: stopped and recorded, not deleted.",
+        "args": {"agent_id": {"type": "string", "required": True, "description": "The agent's id."},
+                 "reason": {"type": "string", "required": False, "description": "Why, for the record."}},
+        "roles": ("leader",), "check": "true",
+    },
+    "read_agent": {
+        "description": "Read ONE of your agents: its mesh thread and the tail of its journal (bounded).",
+        "args": {"agent_id": {"type": "string", "required": True, "description": "The agent's id."}},
+        "roles": ("leader",), "check": "true",
+    },
+    "swarm_status": {
+        "description": "Your swarm right now: agents, the queue, time left and spend.",
+        "args": {},
+        "roles": ("leader",), "check": "true",
+    },
+    "pause_swarm": {
+        "description": "Hold every agent at the next round boundary (the clock freezes too).",
+        "args": {},
+        "roles": ("leader",), "check": "true",
+    },
+    "resume_swarm": {
+        "description": "Continue a paused swarm (the clock restarts).",
+        "args": {},
+        "roles": ("leader",), "check": "true",
+    },
+    "extend_clock": {
+        "description": "Add time to the hunt clock. This is operator-grade: it is audited, and the referee reads the extension.",
+        "args": {"seconds": {"type": "number", "required": True, "description": "Seconds to add."}},
+        "roles": ("leader",), "check": "true",
+    },
+    "file_finding": {
+        "description": "Record a finding you verified, authored by the leader.",
+        "args": {"title": {"type": "string", "required": True, "description": "Short title."},
+                 "severity": {"type": "string", "required": False, "description": "info|low|medium|high|critical."},
+                 "detail": {"type": "string", "required": False, "description": "The detail / evidence."}},
+        "roles": ("leader",), "check": "true",
+    },
+}
+
+#: The role vocabulary a tool can be registered to. A leader chat is the only
+#: identity that carries "leader"; everything else is "operator" or "agent".
+TOOL_ROLES = ("leader", "operator", "agent")
+
+
+def tool_roles(name: str) -> tuple[str, ...]:
+    """The roles a tool is registered to. Leader tools: leader alone. Every other
+    tool: open (no role declaration means anyone may call it)."""
+    spec = LEADER_TOOLS.get(name)
+    return tuple(spec["roles"]) if spec else ()
+
+
+def role_of(session: str) -> str:
+    """The identity class of a session: a leader chat is the leader; anything
+    else attached to a swarm is an agent; the rest are operator sessions."""
+    return "leader" if str(session or "").startswith("leader-") else "operator"
+
+
+def leader_tool_names() -> list[str]:
+    """Every tool registered to the leader role (the manifest's role table)."""
+    return [name for name, spec in LEADER_TOOLS.items() if "leader" in spec["roles"]]
+
+
+def leader_refusal(tool: str, session: str) -> str | None:
+    """Why this identity may not call this tool, or None when it may. The ONE
+    gate: leader-only tools refuse everyone but a leader chat."""
+    roles = tool_roles(tool)
+    if not roles:
+        return None
+    if role_of(session) in roles:
+        return None
+    # the sentence names the tool's role alone with its reason: the rules-say-why
+    # check reads every string fragment, and the model weighs the reason
+    return f"Error: {tool} was refused for {session!r} because it is registered to the {'/'.join(roles)} role alone, so the swarm is directed only by its leader."
+
+
 def is_housekeeping(name: str, tools: dict | None = None) -> bool:
     """Whether a tool is declared housekeeping (UPLOADS-BOXES-PLAN phase 2).
 
@@ -210,7 +310,18 @@ EVERY TURN, FIRST TWO TASKS — before anything else:
 {state}"""
 
 
-def build_system_prompt(tools: str, meta_tools: dict | None = None, state_note: str = "") -> str:
+#: The leader's own section: what leading means. Appended only for a leader chat.
+_LEADER_SECTION = """
+
+YOU ARE THE LEADER of a swarm. You direct it, verify its work, and keep it moving:
+- Keep working until the hunt clock runs out. Then answer the operator with what was done and what is left.
+- Direct the agents with swarm_message (one agent) and swarm_broadcast (everyone); read them back with read_agent.
+- Watch swarm_status: agents alive, queue depth, time left, spend. Pause or extend the clock only when the hunt needs it.
+- Report through the mesh: your findings go to the operator with file_finding, your progress through swarm messages.
+"""
+
+
+def build_system_prompt(tools: str, meta_tools: dict | None = None, state_note: str = "", leader: bool = False) -> str:
     """The chat prompt: behaviour, protocol, the operator tools, the tool list, the live state.
 
     ``tools`` is the plain one-line-per-tool listing — never the hunt agents' catalog, whose
@@ -228,7 +339,8 @@ def build_system_prompt(tools: str, meta_tools: dict | None = None, state_note: 
         + (state_note or "(unknown — look it up)").strip()
     )
     # replace(), not format(): the prompt shows the protocol's literal JSON braces.
-    return _SYSTEM_PROMPT.replace("{tools}", "\n".join(lines) + listing).replace("{state}", state)
+    prompt = _SYSTEM_PROMPT.replace("{tools}", "\n".join(lines) + listing).replace("{state}", state)
+    return prompt + _LEADER_SECTION if leader else prompt
 
 
 # ── parsing ─────────────────────────────────────────────────────────────────────────────────
@@ -755,9 +867,10 @@ def _response_problem(response) -> str | None:
 def _stamp_now() -> str:
     """The reasoning span's wall-clock stamp, the journal's own format (ms precision —
     second-precision stamps would round a real 2.4s down and a short thought to 0.0s).
-    console_api/ops_api/dispatch each carry a near-copy of this one-liner: pre-existing
-    consolidation debt, ledgered — not grown here."""
-    return time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime()) + f".{int((time.time() % 1) * 1000):03d}Z"
+    Delegates to the one platform stamp (rule 4)."""
+    from suijin.server.platform.lib.swallow import now_iso
+
+    return now_iso(ms=True)
 
 
 def _model_step(generate_step: Callable, messages: list[dict], emit_delta: Callable, on_retry: Callable | None = None, cancelled: Callable | None = None) -> tuple[object, str, dict]:

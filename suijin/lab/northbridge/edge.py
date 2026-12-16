@@ -26,7 +26,7 @@ import urllib.error
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from suijin.lab.northbridge import PORT_ADMIN, PORT_AUTH, PORT_CORE, PORT_EDGE, PORT_OBJECTS, emit
+from suijin.lab.northbridge import PORT_AUTH, PORT_CORE, PORT_EDGE, PORT_OBJECTS, emit
 from suijin.lab.northbridge import defense
 
 ROUTES = {

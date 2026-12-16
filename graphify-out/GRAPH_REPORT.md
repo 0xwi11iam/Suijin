@@ -1,59 +1,59 @@
 # Graph Report - greenling  (2026-12-16)
 
 ## Corpus Check
-- 2049 files · ~1,116,904 words
+- 2059 files · ~1,125,103 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 12 file(s) not represented in the graph (top: (none) 4, .sjp 1, .sjm 1)
 
 ## Summary
-- 23594 nodes · 44985 edges · 1398 communities (757 shown, 641 thin omitted)
-- Extraction: 93% EXTRACTED · 7% INFERRED · 0% AMBIGUOUS · INFERRED: 3061 edges (avg confidence: 0.86)
+- 23747 nodes · 45408 edges · 1432 communities (766 shown, 666 thin omitted)
+- Extraction: 93% EXTRACTED · 7% INFERRED · 0% AMBIGUOUS · INFERRED: 3062 edges (avg confidence: 0.86)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `2239fd53`
+- Built from commit: `0d314d1f`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
 ## Community Hubs (Navigation)
-- Module
-- DashboardPanelContextValue
+- server/tools/__init__.py
+- box_registry.py
 - shared/types.ts
-- models-page.tsx
-- test_ops_api.py
-- web/server.py
-- rich_console
-- hashlib
-- web-theme.ts
+- conversation.tsx
+- desktop-console.ts
+- data_hub.py
+- intel/supervisor.py
+- _chat_tool
+- command-palette.tsx
 - ProcessPool
-- control.py
+- os
 - console_api.py
 - engagement_bundle.py
-- ._guard
+- sys
 - subprocess
 - BusClient
-- conversation.tsx
-- emit
+- suijin-home.tsx
+- factory.py
 - lib/cli.py
 - journal_resume.py
 - _eng_dir
-- mesh_store.py
-- ops/api.ts
-- hashlib
+- capability.py
+- wifi/main.py
+- export_bundle.py
 - test_chat_url_attachments.py
 - handoff-beam.tsx
 - test_llm_paths.py
-- Button
-- json
+- lucide-react
+- create-swarm-form.tsx
 - findings-page.tsx
 - providers/lib/__init__.py
-- test_credential_env.py
-- knowledge_graph.py
+- execute_terminal
+- TestFindingsSessionFilter
 - tool-activity.tsx
 - research-evidence.ts
 - env_key
 - hero/model-picker.tsx
-- src/api.ts
+- Path
 - notify_channels.py
 - engagement_order
 - EventBus
@@ -63,21 +63,21 @@
 - output_normalizer.py
 - sessions_create
 - devconsole_command
-- test_box_system.py
+- TestCleanRowsAndCompat
 - shlex
 - agent.py
 - test_browser_service.py
 - _ui
 - test_agent_visibility.py
-- hypervisor.py
+- pytest
 - get_usage
 - TestHitlRoundTrip
-- referee
-- _chat_tool
+- generate
+- knowledge_graph.py
 - EngagementUI
 - TestEveryProviderIsUsable
-- test_mesh_attachments.py
-- test_mesh_roles.py
+- catalog_exploit
+- executor_env
 - _parse_decision
 - self_improve.py
 - credential_store/main.py
@@ -89,76 +89,76 @@
 - console-page.tsx
 - detect_anomaly
 - web_fetch
-- librarian.py
+- test_box_system.py
 - mesh-page.test.tsx
 - SubagentResult
 - compile_kb
 - requests
-- test_chain_engine.py
+- osutil.py
 - mcp_playwright/main.py
 - think_node
 - verification.ts
 - attack_scripts.py
 - test_attachment_transport.py
 - epistemic.py
-- suijin/main.py
+- is_known_verb
 - memory.py
 - _apply_effort
-- _run_smoke
-- lib/governor.py
+- test_red_smoke.py
+- _detect_repeating_tool
 - main
 - tool_contracts/__init__.py
-- webFetchJson
+- [3.0.0] — 2026-08-18 — THE RENAME RELEASE
 - browser_service.py
 - security/compliance.py
-- shutil
-- create-swarm-form.tsx
+- convert_tree
+- create_app
 - uploads.py
 - studio-background.js
 - self_config.py
 - confinement.py
-- asyncio
+- job_runner.py
 - gateway/__init__.py
 - _FakeStreamResponse
 - classify_provider_error
 - test_northbridge.py
-- mesh_api.py
-- factory.py
+- TargetInfo
+- run_service
 - build_agent_system_prompt
 - run_cli
 - CrashSaver
 - _router
 - execute_tool_node
-- TestCoverageGateWeights
+- session_aware.py
 - re
 - sjpack.py
-- submission_report.py
+- tests/conftest.py
 - .ws
-- core.py
+- agent_tui.py
 - TestInputBox
 - engine.py
 - _card
 - presentation.ts
 - exploit_catalog.py
-- coordinator.py
+- swarm/test_field_review_2026_12_06.py
 - operator_tui.py
-- rig
+- replay.py
 - mesh.py
 - llm_client.py
-- ops_common.py
-- test_cheatsheet.py
+- uuid
+- test_mesh_rediscovery.py
 - check_policy
 - footholds.py
-- northbridge/supervisor.py
+- librarian.py
 - providers
 - composer-attachment-model.ts
 - authorization.py
-- security/audit.py
+- prompt_safety.py
 - swarm/test_field_regressions.py
 - workspace.py
 - mesh_dir
-- test_provider_gate.py
-- mcp_terminal/main.py
+- no_http
+- local_recon.py
 - TestCrashSaver
 - data.py
 - sync.py
@@ -166,12 +166,12 @@
 - audit_trail.py
 - test_exploit_catalog.py
 - dataclasses
-- suijin-home.tsx
+- engagements.tsx
 - settings_tui.py
-- ask.py
+- normalize_decision
 - test_qa_home_isolation.py
-- test_swarm_agent_delete.py
-- objects.py
+- test_jobs_config_errors.py
+- register_engagements
 - state.py
 - load_local_module
 - run_red_team_async
@@ -180,7 +180,7 @@
 - TestFieldModel
 - test_authorizations.py
 - test_v210_features.py
-- test_kb_tools.py
+- test_packaging.py
 - constants.ts
 - model-catalog-cache.ts
 - StreamSplitter
@@ -191,7 +191,7 @@
 - route_tool
 - session_replay.py
 - worker_loop.py
-- TestChildLifecycle
+- test_namespace_unifier.py
 - ModuleManager
 - confirm_global_action
 - test_phase5_boundary.py
@@ -200,22 +200,22 @@
 - TestDefaultIsTheRichTUI
 - auth_session.py
 - tool_manifest.py
-- secret_patterns.py
+- cve_mirror.py
 - stealth.py
 - data_stores.py
-- module_sdk.py
+- dataclasses
 - RedInputReader
 - provision.py
 - productivity.py
 - test_run_loop_fuzz.py
 - v7.3.0 — The Anywhere Release
-- sys
+- time
 - test_reflex.py
 - test_weaponization.py
 - test_operator_tui.py
-- intel.py
+- BrowserCore
 - availability.py
-- finding-priority.ts
+- test_bypass_403.py
 - _tunnel_vision_notice
 - report.py
 - test_console_ui.py
@@ -224,34 +224,34 @@
 - http_tools.py
 - rows.py
 - availability
-- search_cve
+- ToolAudit
 - skills/loader.py
 - load_pack
 - addons/entry.py
 - browser_daemon.py
 - tui/console_ui.py
-- test_env_loading.py
+- set_provider_key
 - pricing.ts
 - TypewriterStream
 - report_exporter.py
 - contextlib
 - TestBandit
-- devtoolsk/main.py
+- _generate_with_retry
 - EventLog
 - _dispatch
 - TestGeminiTransport
 - mesh_channels.py
 - pytest
-- TestOSInstallHints
+- TestGovernor
 - model_routing.py
 - boot
 - tui/session_control.py
 - TestJsSurfaceTools
-- TestGuardrailsEdgeCases
-- TestDriftFormattingAndExemptions
-- _generate_with_retry
+- ._think
+- _state_result_message
+- console_engagement_visibility.py
 - authorizations.py
-- LadybugKG
+- JobScheduler
 - test_native_oracle.py
 - TestConstantsExist
 - ADR-002: JSON Knowledge Graph over Neo4j
@@ -259,16 +259,16 @@
 - Context
 - rt
 - load_pack
-- metering.py
+- get_module_tools
 - DecisionClient
-- test_tools.py
+- mcp_terminal/main.py
 - SuijinAgentGraph
 - test_web_session.py
 - js_tools.py
 - pypi-publish
 - test_librarian.py
 - tui.py
-- server/marketplace/__init__.py
+- build_service
 - vocabulary.ts
 - TestLoopDetection
 - TestObservationEngine
@@ -276,7 +276,7 @@
 - TestAskFlowAndDoctrine
 - ExecutionStep
 - core_utils/main.py
-- lookup
+- test_cli_commands.py
 - chain_engine.py
 - test_chat_operator.py
 - Changelog
@@ -284,65 +284,65 @@
 - Gobuster
 - fetch
 - atomic_write
-- TestFireteamStripRows
+- wrap_exec
 - test_export_debrief_replay.py
 - test_equalisation.py
-- test_console_spawn_gate.py
+- _invalidate_backend_cache
 - RedConfig
 - bypass_403
-- web/__init__.py
+- test_console_models_list.py
 - race_test.py
 - memory_guard.py
 - _default_handlers
 - _Win
 - try_parse_llm_decision
 - TestAdopt
-- test_bypass_403.py
-- load_config
+- test_tui_pty.py
+- _apply
 - redirecthunter/entry.py
-- execute_terminal/entry.py
+- Tier
 - test_fireteam.py
 - Hydra
-- test_ctrlc.py
-- agent_graph.py
-- test_prompt_budget.py
-- apifuzz/entry.py
+- manager.py
+- test_qa_verifier_seams.py
+- derive_graph_state
+- .test_objective_user_turn_is_an_order
 - test_autonomy.py
 - scope_pull
 - cacheinspect/entry.py
 - test_anti_hallucination.py
 - url_dedup
 - cloudmeta/entry.py
-- conftest.py
-- cmdsmith/entry.py
-- time
+- run_subagent
+- Module
+- test_ai_calls.py
 - coverage.py
 - test_wall_memo.py
 - http_replay.py
 - session_close
 - dev-console.tsx
 - hashcatp/entry.py
-- adenum/entry.py
+- workspace
 - finding_triage.py
 - environment.py
 - iptables_control/entry.py
-- threading
-- test_control_plane.py
+- guard
+- config_models.py
 - shared/index.ts
 - mcp_playwright/entry.py
-- keys.py
+- test_credential_env.py
 - crtshq/entry.py
 - oracle.py
 - redact
-- http_tools.py
+- _read
 - dirsearchp/entry.py
 - test_inject_probe.py
-- test_field_fixes_20260930.py
+- _ACLHandler
 - kg_backend.py
 - dohquery/entry.py
 - parameters
 - test_engagement_bundle.py
-- headeraudit/entry.py
+- cvelookup/entry.py
 - bench.py
 - mcp_metasploit/entry.py
 - suijin_modules_tools_lib
@@ -351,9 +351,9 @@
 - _dispatch_mod
 - test_http_replay.py
 - prompt_file.py
-- openapi_parser/entry.py
+- json
 - TestMaliciousExamples
-- Tier
+- cronkit/entry.py
 - tools
 - pretty_json
 - local_ops.py
@@ -361,14 +361,14 @@
 - base64
 - attack_tree.py
 - lib/compliance.py
-- azurenumer/entry.py
+- lookup
 - openapik/entry.py
 - proxycheck/entry.py
 - backuphunter/entry.py
 - test_mesh_v2.py
 - providers/test_field_regressions.py
-- server/tools/__init__.py
-- test_daemon.py
+- test_control_plane.py
+- test_repeat_guard.py
 - screen_lines
 - TestFailover
 - TestConcurrencyAndRecovery
@@ -380,26 +380,26 @@
 - suggest_exploit
 - test_kg_backend.py
 - compilerOptions
-- crtsh/entry.py
+- test_code_harness.py
 - curl/entry.py
-- genkit/entry.py
+- gen
 - scan-resume.ts
 - sourcemap/entry.py
 - test_jwt_hygiene.py
 - LayeredConfig
 - Vfs
-- _ACLHandler
+- _app
 - tools
 - fetch_model_ids
 - drive.py
 - exploitdbp/entry.py
 - test_reference_adoption.py
-- importlib_util
-- cmepack/entry.py
+- bugscope/entry.py
+- test_safety_resilience.py
 - katana/entry.py
 - medusap/entry.py
 - shodan/entry.py
-- suijin_modules_tools_lib
+- TestComponentHealthSweep
 - dnsbrute/entry.py
 - contracts.py
 - macvendor/entry.py
@@ -409,13 +409,13 @@
 - load_env
 - runtime.py
 - bugscope/main.py
-- trufflehog/entry.py
-- pytest
-- .test_think_node_parse_failure_is_data
+- _FakeDriver
+- TestVault
+- test_graph.py
 - extractr/entry.py
 - lib/jobs.py
-- provider_catalog
-- io
+- lib/registry.py
+- test_kb_v2_and_intel.py
 - gcpenumer/entry.py
 - ffuf/entry.py
 - takeoverfp/entry.py
@@ -433,7 +433,7 @@
 - _gemini_types
 - classify_error_class
 - wifi/entry.py
-- dnssec/entry.py
+- TestPayloadforge
 - ast
 - metasploit/manifest.json
 - test_decision_loop.py
@@ -442,13 +442,13 @@
 - extract_from_output
 - test_agent_helpers.py
 - adversarial_tools.py
-- sourcemap/main.py
+- TestAdjustConfig
 - error_handler.py
-- test_no_new_module_globals.py
+- payloadforge/main.py
 - hostheaderi/entry.py
 - hashcrack/entry.py
 - approvals.py
-- TestPathOverrides
+- adenum/entry.py
 - test_banner.py
 - test_web_session.py
 - test_housekeeping.py
@@ -462,17 +462,17 @@
 - filekit/manifest.json
 - jwt_tool/manifest.json
 - payloadforge/manifest.json
-- context.md — repo facts for every agent working here
+- test_console_provider_icons.py
 - observation/__init__.py
 - test_mode_governor.py
 - test_local_toolkit.py
 - ai_env.py
 - README.md
 - components.json
-- _patch_sleep
-- containerbreak/main.py
-- TestInstallHintCommandShape
-- TestServiceSeam
+- azurenumer/entry.py
+- cmdsmith/entry.py
+- cmepack/entry.py
+- _write_module
 - test_compliance.py
 - TestOracleHypotheses
 - _msgs
@@ -482,9 +482,9 @@
 - steps
 - httpx/entry.py
 - test_wave2_batch2.py
-- cve_mirror.py
-- TestLabelFreeTranscript
-- register_engagements
+- intel.py
+- visible_provider_note
+- TestKbVerbs
 - test_user_path_pty.py
 - test_cve_version_relevance.py
 - auto_fix/manifest.json
@@ -492,16 +492,16 @@
 - test_wave4_gates.py
 - querykit/manifest.json
 - reqtool/manifest.json
-- dns_zone/entry.py
-- TestR2PinsThroughCompaction
+- crtsh/entry.py
+- dnssec/entry.py
 - subagent_node.py
 - credential_vault.py
 - test_mesh.py
 - make_box
-- record_finding
+- filekit/entry.py
 - The Arsenal Rule — a standing contract (2026-11-02)
 - history_from_records
-- TestRecordIO
+- gobuster/entry.py
 - encodesk/entry.py
 - test_http_session_tools.py
 - banner.py
@@ -510,35 +510,35 @@
 - kg_neo4j/manifest.json
 - log_surgeon/manifest.json
 - netutils/manifest.json
-- _runtime
+- test_runtime_is_m1.py
 - mesh_wire.py
 - app_model.py
-- websocket_client/main.py
-- agent_context.py
+- http_request/entry.py
+- test_run_commands.py
 - TestJobRegistry
-- _mascots
-- HTTP Request (`http_request`)
+- kerberos_attacks/entry.py
+- FFUF
 - burp_export.py
-- BrowserCore
+- openapi_parser/entry.py
 - Journal
 - unittest
 - gvm/manifest.json
 - mitmproxy_capture/manifest.json
-- resolve_settings
+- payloadforge/entry.py
 - loop_detection.py
-- tools/test_audit_trail.py
+- TestMultiEngagement
 - resolve_workspace_path
 - payload_mutate
 - test_playwright_startup.py
-- payloadescape/entry.py
+- protodetect/entry.py
 - Contributing to Suijin
 - Technology Exploration Trees — Complete Reference
 - Neo4jKG
-- html_report.py
+- pyrun/entry.py
 - availability
-- payloadforge/entry.py
+- TestAppend
 - availability
-- jwtlab/entry.py
+- search_cve/entry.py
 - test_weaponizer.py
 - awsenumer/main.py
 - cookieaudit/entry.py
@@ -552,51 +552,52 @@
 - metasploit.py
 - test_sje_export.py
 - kb
-- .test_no_snippets_no_section
+- wafw00f/entry.py
 - _FakeAnthropicMessages
 - availability
-- host_stats
+- wordlistio/entry.py
 - TestDossierRealSources
 - test_wave2_batch1.py
 - bugscope/manifest.json
 - htmlparse/manifest.json
 - iptables_control/manifest.json
-- capability.py
+- build_tool_catalog_prompt
 - wordlistio/manifest.json
 - profiles.py
 - dossier.py
 - githubdork/entry.py
 - ws
+- sslscan/entry.py
 - John the Ripper
 - metasploit/entry.py
-- gobuster/entry.py
-- TestDispatchGuardrails
+- webprobe/entry.py
+- wordlisthub/entry.py
 - portscanx/entry.py
-- TestSeeds
+- write_note/entry.py
 - nuclei/entry.py
 - start
-- controller.py
+- prior_work.py
 - adenum/main.py
 - _state
 - cryptomisc/manifest.json
 - hashkit/manifest.json
 - kerberos_attacks/manifest.json
-- payloadpk/entry.py
+- TestLayeredConfigDeepMerge
 - mcp_nuclei/manifest.json
 - smb_enum/manifest.json
 - websocket_client/manifest.json
 - attack_memory.py
 - sqlmap/entry.py
-- studio-background.d.ts
-- registry_reader
-- _imported_modules
-- TestPanicReachesDaemons
+- test_provider_gate.py
+- agent_graph.py
+- test_phase0_purity.py
+- test_daemon.py
 - Metasploit Framework Methodology
 - install.sh
-- TestAttachConsole
+- TestSimpleYamlContract
 - asninfo/entry.py
 - TestTerminalDecides
-- TestLocalContextWindow
+- diff_responses
 - jwt_tool/entry.py
 - auto_fix/entry.py
 - reqdiff/entry.py
@@ -605,16 +606,16 @@
 - redisenum/entry.py
 - graphql_diff/entry.py
 - bucketprobe/entry.py
-- TestChainFailureMemory
+- perms.py
 - containerbreak/entry.py
 - graphqlprobe/entry.py
 - core_utils/entry.py
 - credential_store/entry.py
-- cronkit/entry.py
+- TestAuditTrailWriteCadence
 - connect_remote
 - TestContracts
 - apifuzz/manifest.json
-- marketplace.py
+- shutil
 - dns_zone/manifest.json
 - fileio/manifest.json
 - kerbtools/manifest.json
@@ -626,7 +627,7 @@
 - shodan/manifest.json
 - TestEnterInstalls
 - classify_error_class
-- cvelookup/entry.py
+- run_exploit_cmd
 - render_chat_block
 - _price_for
 - devtoolsk/entry.py
@@ -635,10 +636,10 @@
 - TestH2JobSemantics
 - TestBenchUnit
 - _rec
-- api_key_state
+- code_harness.py
 - test_longrun_performance.py
 - htmlparse/entry.py
-- emailharvest/main.py
+- _run_think
 - ipastatics/entry.py
 - discover_modules
 - parameters
@@ -659,19 +660,19 @@
 - payloadpk/manifest.json
 - reqdiff/manifest.json
 - ssrfcanary/manifest.json
-- apkstatics/entry.py
+- leader_refusal
 - write_note/manifest.json
-- dnsreconp/entry.py
+- TestServiceSeam
 - skill_library.py
 - memory_graph
 - TestLiveAttachIntegration
 - dnssniff/entry.py
 - test_no_hardcode.py
 - Contributor Covenant Code of Conduct
-- http_request/entry.py
+- TestSpeedDials
 - emailharvest/entry.py
-- hostheaderi/main.py
-- mcp_nuclei/main.py
+- TestFieldCrashRegressions
+- TestThirtyProviderExpansion
 - surface_expand
 - containerbreak/manifest.json
 - dnssec/manifest.json
@@ -690,7 +691,7 @@
 - test_web_search.py
 - urltoolz/manifest.json
 - wordlisthub/manifest.json
-- _state_result_message
+- TestCoordinator
 - TestDeadPathsRevived
 - TestCommsIncentives
 - kerbtools/entry.py
@@ -703,8 +704,8 @@
 - TestDrainedTeamsPersist
 - mcp_nmap/entry.py
 - pathlib
-- filekit/entry.py
-- google_dork/entry.py
+- mesh-composer.tsx
+- test_bundled_wordlists.py
 - gvm/entry.py
 - TestDecompose
 - amass/manifest.json
@@ -729,11 +730,11 @@
 - JsonKG
 - hashkit/entry.py
 - tester_fleet.py
-- _daemon_mod
+- TestResumeResolution
 - httplive/entry.py
 - Suijin v4.3.0 — The Operator's Arsenal
 - httpmethods/entry.py
-- pyrun/entry.py
+- palette.ts
 - hydra/entry.py
 - secretscanr/entry.py
 - backuphunter/manifest.json
@@ -761,13 +762,13 @@
 - whoisraw/manifest.json
 - Note Taking (`write_note`)
 - live_guidance.py
-- imppack/entry.py
+- sourcemap/main.py
 - profiler.py
 - scratchpad.py
 - modes.py
 - securitytxt/entry.py
-- ipmath/entry.py
-- _FakeSession
+- _honesty_check
+- heal_command
 - nmap/entry.py
 - querykit/entry.py
 - AGENTS.md — standing rules for any agent working in this repo
@@ -776,27 +777,27 @@
 - v6.7.0 — The Hardening Release
 - Live Streaming & Transport — operator notes
 - headerpeek/main.py
-- TestLocalRecon
+- gvm/main.py
 - TestFileOps
 - subfinder/entry.py
-- metasploit/main.py
+- decompose.py
 - TestThinkNodeWiring
 - smb_enum/entry.py
 - iprepq/entry.py
 - john/entry.py
-- kerberos_attacks/entry.py
-- [2.11.2] — 2026-08-18 — DEAD-CODE SWEEP (73 MODULES)
-- TestForceCompact
+- _tool_reference_text
+- TestEngagementScopeResets
+- TestSeeds
 - test_subsystem_truth.py
-- [2.12.0] — 2026-08-18 — SUIJIN (FULL PRODUCT RENAME)
+- TestEventTailAndRender
 - knowledge_graph/entry.py
 - tfsec/entry.py
-- catalog_exploit
-- cloudmeta/main.py
+- TestDistillation
+- TestUnrestrictedCustomProvider
 - providers/test_registry.py
 - Security Assessment Report — example-engagement
 - user_agent
-- httplive/main.py
+- TestStore
 - log_surgeon/entry.py
 - mcp_nuclei/entry.py
 - _NullCtx
@@ -807,17 +808,20 @@
 - nikto/entry.py
 - portmap/entry.py
 - pwdaudit/entry.py
-- tool_doctrine.py
+- TestMeshChat
 - TestPeerReview
 - compact.py
 - TestDetachedSpawn
 - test_the_provider_list_is_the_registry_with_its_real_state
+- TestWireProtocol
 - reqtool/entry.py
 - robotsparse/entry.py
 - demo_target.py
-- search_cve/entry.py
+- TestCaptureVerb
+- TestLedger
 - cURL (`curl_request`)
 - [2.6.0] — 2026-08-17 — FULLY INDEXED KB + ONE WORKSPACE
+- filekit/main.py
 - sitemapper/entry.py
 - TestDeterministicProseGate
 - asninfo/manifest.json
@@ -844,14 +848,14 @@
 - sourcemap/manifest.json
 - takeoverfp/manifest.json
 - testssl/manifest.json
-- TestLocalOps
+- theater.py
 - uacheck/manifest.json
 - wafw00f/manifest.json
-- TestThirtyProviderExpansion
+- TestArtifactListings
 - services.py
 - test_field_fixes_20261020.py
 - TestScopeDnsPinning
-- TestBadConfigPathBoots
+- test_config_loader_robustness.py
 - test_connect_contracts.py
 - test_tester_fleet.py
 - v6.5.0 — The Weaponization Engine
@@ -860,11 +864,15 @@
 - kali-setup.sh
 - snmpenum/entry.py
 - socat/entry.py
+- _Login
+- test_error_hardening.py
+- TestModuleNotify
+- Socat (`socat_relay`)
 - amass/entry.py
 - test_engagement_review.py
 - scripts
-- techfp/entry.py
-- testssl/entry.py
+- alternates.py
+- _FakeCompatHandler
 - azurenumer/manifest.json
 - Amass
 - TestFixedBudget
@@ -872,56 +880,86 @@
 - uacheck/entry.py
 - TestCompaction
 - urltoolz/entry.py
-- wafw00f/entry.py
+- TestCustomProviderSetup
 - waybacker/entry.py
 - cmdsmith/main.py
-- FFUF
+- TestGuidanceDeliveryFailures
+- TestPurityLinterWasVacuous
 - websocket_client/entry.py
 - Nikto
 - [3.2.0] — 2026-08-18 — STABLE
 - gcpenumer/manifest.json
 - ux_tools.py
 - v6.8.0 — Crash-Proof Engagements
+- TestCheckPayload
 - backuphunter/main.py
-- whoisraw/entry.py
+- TestLedger
+- TestCompletionGate
+- TestBuild
 - test_sjpack.py
-- TestUnrestrictedCustomProvider
+- test_wave_clears.py
+- knowledge_graph/main.py
 - TestPinsSurvive
+- mcp_metasploit/main.py
 - Feroxbuster
+- execute_terminal/main.py
+- _UpstreamState
 - SSLScan
-- _boot_browser
+- TestCewl
 - planner.py
-- proxy_capture
+- TestQueries
+- TestResilience
 - Knowledge Graph (`check_knowledge`, `record_finding`)
+- test_memory_budget.py
+- TestWeaponizer
+- live
 - tools
 - parameters
 - mcp_terminal/entry.py
+- [2.3.0-beta] — 2026-08-13 — SHELLFORGE (BETA)
 - TestScopeAutoAnswer
 - TestProviderRecovery
 - TestRecordWriteFailures
+- TestClaimRace
 - TestSanitizer
-- protodetect/entry.py
+- [2.5.0] — 2026-08-17 — OFFLINE KNOWLEDGE BASE
+- crtshq/main.py
+- test_no_scroll_machinery.py
 - dc
 - output_offload.py
-- filekit/main.py
+- ipaddress
+- hostheaderi/main.py
+- dnssec/main.py
+- tool_doctrine.py
+- iprepq/main.py
+- TestAuth
+- test_phase4_boot_disabled.py
+- artifacts.py
+- securitytxt/main.py
 - sslprobe/entry.py
+- decoy-admin.py
+- mobile-bff.py
+- repo.py
 - test_workspace_layout.py
+- scheduler.py
 - adenum/manifest.json
 - parameters
 - awsenumer/manifest.json
 - devtoolsk/manifest.json
 - tools
 - parameters
+- support.py
 - shodan/main.py
 - TestNoAdminRequired
 - TestAttachConsoleCommands
 - TestRealEntryPoint
-- [2.5.0] — 2026-08-17 — OFFLINE KNOWLEDGE BASE
+- httplive/main.py
+- TestOpenAPI
 - TestCanonicalLayout
 - ad_smb_shares
 - v4.2.0 — audit trail, outputs consolidation, skills & addons; turnkey deploy
 - Driving the TUI — the interactive review rig
-- recipes.py
+- Suijin v4.4.0 — Wave 1: Cost Control, Recipes, Planning
 - v6.6.0 — The Web Evidence Engine
 - Advanced Pentesting & Analytical Tool Methodology
 - contamination_scrub.py
@@ -984,7 +1022,6 @@
 - mcp_browser_get_html
 - mcp_browser_intercept
 - mcp_browser_net_stop
-- TestCompletionGate
 - [2.11.0] — 2026-08-18 — TRUST BUT VERIFY
 - Suijin v5.0.0 — The 50
 - Suijin v5.1.0 — Desktop (technical preview)
@@ -995,7 +1032,6 @@
 - mcp_browser_requests
 - v6.9.0 — The Focus Release
 - mcp_browser_screenshot
-- githubdork/main.py
 - mcp_browser_snapshot
 - openapik/main.py
 - mcp_browser_storage
@@ -1008,7 +1044,6 @@
 - mcp_browser_wait
 - TestHuskDiscipline
 - mcp_browser_console
-- [2.3.0-beta] — 2026-08-13 — SHELLFORGE (BETA)
 - [2.4.0] — 2026-08-13 — BACK TO ROOTS
 - test_desktop_polish.py
 - v6.7.0 — The Hardening Release
@@ -1170,12 +1205,12 @@
 ## God Nodes (most connected - your core abstractions)
 1. `Tier` - 320 edges
 2. `Module` - 317 edges
-3. `Button()` - 180 edges
+3. `Button()` - 178 edges
 4. `react` - 162 edges
 5. `cn()` - 158 edges
-6. `useBackendApi()` - 109 edges
+6. `useBackendApi()` - 108 edges
 7. `lucide-react` - 105 edges
-8. `post()` - 96 edges
+8. `post()` - 98 edges
 9. `main()` - 95 edges
 10. `_ui()` - 85 edges
 
@@ -1198,155 +1233,151 @@
 - 3-file cycle: `suijin/server/web/console_api.py -> suijin/server/web/ops_api.py -> suijin/server/web/data_stores.py -> suijin/server/web/console_api.py`
 - 4-file cycle: `suijin/server/web/console_api.py -> suijin/server/web/ops_api.py -> suijin/server/web/data_hub.py -> suijin/server/web/data_stores.py -> suijin/server/web/console_api.py`
 
-## Communities (1398 total, 641 thin omitted)
+## Communities (1432 total, 666 thin omitted)
 
-### Community 0 - "Module"
-Cohesion: 0.05
-Nodes (10): Module, ConsoleModule, _load_tools(), PackModule, GraphSubmodule, AgentModule, MemorySubmodule, OpsModule (+2 more)
+### Community 0 - "server/tools/__init__.py"
+Cohesion: 0.03
+Nodes (16): _real(), load_catalog(), _newer(), schema(), validate_entry(), OpsModule, PlatformModule, ProvidersModule (+8 more)
+
+### Community 1 - "box_registry.py"
+Cohesion: 0.06
+Nodes (37): archive(), _audit(), _box_dir(), BoxError, _boxes_dir(), _container_name(), _container_running(), create() (+29 more)
 
 ### Community 2 - "shared/types.ts"
 Cohesion: 0.02
 Nodes (89): AccessControlFixture, AgentSessionState, AgentVerdict, ArtifactKind, ArtifactRecord, AssessmentAccessProgram, AttackCategory, AttackOutcome (+81 more)
 
-### Community 3 - "models-page.tsx"
-Cohesion: 0.06
-Nodes (47): CatalogModel, CatalogProvider, catalogProviderIds(), contextLabel(), filterModels(), ModelCatalog(), modelDisplayName(), ModelPicker() (+39 more)
-
-### Community 4 - "test_ops_api.py"
+### Community 3 - "conversation.tsx"
 Cohesion: 0.04
-Nodes (39): mask_text(), read(), ops_add_intent(), ops_drop_intent(), ops_swarm_spawn(), TestMaskTextEnvNames, _all_paths(), _handler_for() (+31 more)
+Nodes (121): CommandPalette(), PluginItem, PluginsResponse, ProjectResponse, EditorChat(), EditorResource, EditorSession, MemoryArchive (+113 more)
 
-### Community 5 - "web/server.py"
+### Community 4 - "desktop-console.ts"
+Cohesion: 0.04
+Nodes (74): AnswerDraft, answerError(), ApprovalPanelProps, DECISION_PRESENTATION, DecisionForm(), handleSubmit(), DetailBlock(), EMPTY_ANSWER (+66 more)
+
+### Community 5 - "data_hub.py"
+Cohesion: 0.09
+Nodes (18): data_bus(), data_catalog(), data_snippet(), data_store(), data_store_kinds(), data_stream(), catalog(), _fingerprint() (+10 more)
+
+### Community 6 - "intel/supervisor.py"
+Cohesion: 0.09
+Nodes (13): collect_telemetry(), evaluate(), _extract_action(), format_spend(), heuristic_stuck_check(), _parse_verdict(), _read_recent_thoughts(), render_panel() (+5 more)
+
+### Community 7 - "_chat_tool"
 Cohesion: 0.05
-Nodes (27): _log(), _rss_mb(), start_guard(), loop(), _suppress, data_bus(), data_catalog(), data_snippet() (+19 more)
+Nodes (27): scope(), _chat_leader_vision(), _chat_log(), _chat_recorder(), record(), _chat_rename(), _chat_say(), _chat_take_pending() (+19 more)
 
-### Community 6 - "rich_console"
-Cohesion: 0.04
-Nodes (24): _key_stream(), _iter_audit_files(), list_replays(), load_audits(), pick_engagement(), _read_key(), _render_frame(), render_markdown() (+16 more)
-
-### Community 7 - "hashlib"
-Cohesion: 0.12
-Nodes (17): certs(), _db(), env_dump(), health(), _internal(), jwks(), _jwt(), _kid_key() (+9 more)
-
-### Community 8 - "web-theme.ts"
-Cohesion: 0.31
-Nodes (12): applyTheme(), getWebTheme(), initializeWebTheme(), listeners, publish(), setWebTheme(), storedTheme(), subscribe() (+4 more)
+### Community 8 - "command-palette.tsx"
+Cohesion: 0.08
+Nodes (31): filterAppSearch(), SEARCH_GROUPS, SearchableItem, SearchGroup, searchKeywords(), openAppSearch(), PaletteAction, SearchMode (+23 more)
 
 ### Community 9 - "ProcessPool"
 Cohesion: 0.09
 Nodes (7): ConnectionPool, DiskBatcher, ProcessPool, TestConnectionPool, TestDiskBatcher, TestGovernorIntegration, TestProcessPool
 
-### Community 10 - "control.py"
-Cohesion: 0.10
-Nodes (21): main(), operator_menu(), _run_cli(), _swarm_menu(), _render_agents(), run_swarm_console(), _cancelled(), _capacity_ok() (+13 more)
+### Community 10 - "os"
+Cohesion: 0.02
+Nodes (62): _run_swarm(), engine_socket(), bus_port_file(), _add_intent(), agent_pid(), agent_pid_file(), _claim_intent_for(), _coordinator_log() (+54 more)
 
 ### Community 11 - "console_api.py"
-Cohesion: 0.03
-Nodes (116): _active_model_id(), _avatar_sources_github(), _avatar_sources_huggingface(), backends(), _bus(), _cached_avatar(), _cached_diagnostics(), _catalog_entry_for() (+108 more)
+Cohesion: 0.02
+Nodes (133): provider_override(), list_route_tools(), _active_model_id(), _agent_names(), available_models(), _avatar_sources_github(), _avatar_sources_huggingface(), backends() (+125 more)
 
 ### Community 12 - "engagement_bundle.py"
-Cohesion: 0.14
-Nodes (14): resolve_resume(), _bundle_files(), _engagement_slug(), _exploits_root(), _exports_dir(), load_engagement(), pick_bundle(), recent_bundles() (+6 more)
+Cohesion: 0.08
+Nodes (18): read_events(), replay(), preflight_resume(), resolve_resume(), run_red_team(), _bundle_files(), _engagement_slug(), _exploits_root() (+10 more)
 
-### Community 13 - "._guard"
-Cohesion: 0.21
-Nodes (3): Handler, _marketing(), _rate_ok()
+### Community 13 - "sys"
+Cohesion: 0.04
+Nodes (19): parse_source(), build(), parse(), _load_tools(), PackModule, _diff_bytes(), _encode(), main() (+11 more)
 
 ### Community 14 - "subprocess"
-Cohesion: 0.02
-Nodes (77): Critical: Tool Usage Rules, autofix_verify_fix(), az_account_list(), cme_smb(), dirsearch_scan(), dns_enum_nameservers(), dns_zone_transfer(), dnsrecon_run() (+69 more)
+Cohesion: 0.05
+Nodes (31): az_account_list(), cme_smb(), dirsearch_scan(), dns_enum_nameservers(), dns_zone_transfer(), dnsrecon_run(), searchsploit_find(), gcp_whoami() (+23 more)
 
 ### Community 15 - "BusClient"
 Cohesion: 0.03
-Nodes (61): _run_swarm(), bus_port_file(), bus_token(), BusClient, discover_bus(), fetch_broker_stats(), _bus_stream(), _MeshBridge (+53 more)
+Nodes (44): record_fact(), _stable_id(), bus_token(), BusBroker, BusClient, fetch_broker_stats(), _recv_exact(), _recv_frame() (+36 more)
 
-### Community 16 - "conversation.tsx"
-Cohesion: 0.02
-Nodes (156): getConsoleEvents(), listSavedConsoleSessions(), ProjectResponse, ACCESS_PROGRAM_LABELS, accessProgramChange(), AccessProgramControl(), accessProgramOptions(), accessProgramStatus() (+148 more)
+### Community 16 - "suijin-home.tsx"
+Cohesion: 0.04
+Nodes (70): ChatInput(), ChatInputModel, ChatInputModelOption, ChatInputProps, ModelEffortControl(), usePlaceholderRotation(), BOX_POLL_INTERVAL_MS, BOX_POLL_LIMIT (+62 more)
 
-### Community 17 - "emit"
-Cohesion: 0.16
-Nodes (9): _cookie_ok(), _core_balance(), health(), impersonate(), job_out(), panel(), payout(), submit_job() (+1 more)
+### Community 17 - "factory.py"
+Cohesion: 0.12
+Nodes (18): _db(), h_create(), handler(), h_fetch(), handler(), h_get(), handler(), h_health() (+10 more)
 
 ### Community 18 - "lib/cli.py"
 Cohesion: 0.02
-Nodes (83): status(), _audit_cli_call(), _dir_stats(), _effective_config(), _fail(), _has_any_api_key(), _importable(), _lab_port() (+75 more)
+Nodes (87): _audit_cli_call(), _daemon_mod(), _dir_stats(), _effective_config(), _fail(), _has_any_api_key(), _importable(), _lab_port() (+79 more)
 
 ### Community 19 - "journal_resume.py"
-Cohesion: 0.09
-Nodes (13): read_events(), replay(), preflight_resume(), _cli_list(), _engagement_dirs(), export_state_snapshot(), _is_resumable(), main() (+5 more)
+Cohesion: 0.20
+Nodes (9): _cli_list(), _engagement_dirs(), export_state_snapshot(), _is_resumable(), main(), _pick_resumable(), _resolve_journal(), resumable_engagements() (+1 more)
 
 ### Community 20 - "_eng_dir"
 Cohesion: 0.04
-Nodes (39): _chat_message(), _chat_ring(), _emit(), _eng_dir(), _eng_meta_created(), _ev_records(), _hunt_identity(), _journaled_attachment_blocks() (+31 more)
+Nodes (42): _chat_ring(), _emit(), _eng_dir(), _eng_meta_created(), _ev_records(), _hunt_identity(), _journaled_attachment_blocks(), _kill_recorder() (+34 more)
 
-### Community 21 - "mesh_store.py"
-Cohesion: 0.09
-Nodes (27): append(), append_channel(), _canonical(), _entry_hash(), _folder(), _last_hash(), read(), read_channel() (+19 more)
+### Community 21 - "capability.py"
+Cohesion: 0.07
+Nodes (19): available_tools(), context_key(), granted_tools(), host_context(), mode_allows(), phase_allows(), platform_allows(), _ProbeMemo (+11 more)
 
-### Community 22 - "ops/api.ts"
-Cohesion: 0.06
-Nodes (68): shadeForAgent(), MeshSwarmFolder(), UnreadDot(), participantId(), OpsOverview, OpsSwarm, useSwarmActivity(), AgentAction (+60 more)
-
-### Community 23 - "hashlib"
+### Community 22 - "wifi/main.py"
 Cohesion: 0.08
-Nodes (20): adjudicate_features(), build_features(), _recent(), triage_features(), build_bundle(), add_file(), _git_head(), _redact() (+12 more)
+Nodes (18): Critical: Tool Usage Rules, _ensure_dir(), mitm_start_capture(), _check_tool(), _find_interface(), wifi_capture(), wifi_crack(), wifi_scan() (+10 more)
+
+### Community 23 - "export_bundle.py"
+Cohesion: 0.24
+Nodes (7): build_bundle(), add_file(), _git_head(), _redact(), _sha256(), verify_bundle(), _ws()
 
 ### Community 24 - "test_chat_url_attachments.py"
-Cohesion: 0.15
-Nodes (29): validate_attachments(), test_validate_attachments_normalises_and_rejects(), _dns(), _FakeResponse, _refused(), _session(), test_a_body_over_the_fetch_cap_is_refused(), test_a_disallowed_content_type_is_refused() (+21 more)
+Cohesion: 0.13
+Nodes (30): validate_attachments(), test_validate_attachments_normalises_and_rejects(), _dns(), _FakeResponse, _FakeSession, _refused(), _session(), test_a_body_over_the_fetch_cap_is_refused() (+22 more)
 
 ### Community 25 - "handoff-beam.tsx"
-Cohesion: 0.07
-Nodes (42): ATTRACT_SEGMENTS, BeamLevel, BRIGHT, BRIGHT_GAIN, bump(), clamp01(), createEngine(), createSimulatedVoice() (+34 more)
+Cohesion: 0.08
+Nodes (37): ATTRACT_SEGMENTS, BeamLevel, BRIGHT, BRIGHT_GAIN, bump(), clamp01(), createEngine(), createSimulatedVoice() (+29 more)
 
-### Community 26 - "test_llm_paths.py"
-Cohesion: 0.12
-Nodes (4): TestGenerateAmd, fake_post(), TestGenerateDeepSeek, fake_stream()
-
-### Community 27 - "Button"
+### Community 27 - "lucide-react"
 Cohesion: 0.03
-Nodes (163): @cloudflare/kumo, lucide-react, listConsoleSessions(), useBackendApi(), filterAppSearch(), SEARCH_GROUPS, SearchableItem, SearchGroup (+155 more)
+Nodes (141): lucide-react, @tanstack/react-query, localControlFetch(), AutomationSchedules(), CADENCES, nextRun(), Schedule, DashboardPanelProvider() (+133 more)
 
-### Community 28 - "json"
-Cohesion: 0.04
-Nodes (45): main(), autofix_generate_fix(), autofix_triage(), graphql_diff(), graphql_introspect(), kg_get_attack_paths(), kg_insert_node(), kg_query_graph() (+37 more)
+### Community 28 - "create-swarm-form.tsx"
+Cohesion: 0.14
+Nodes (28): CreateSwarmForm(), ModelPickerRow(), Stepper(), TimeLimitPicker(), addLane(), agentIndex(), CreateSwarmState, DEFAULT_SWARM_NAME (+20 more)
 
 ### Community 29 - "findings-page.tsx"
-Cohesion: 0.03
-Nodes (220): AccessMilestoneBanner(), SearchMode, SearchRequest, SettingsSection(), DashboardPanelProvider(), EntityList(), EntityListItem(), EventTimeline() (+212 more)
+Cohesion: 0.04
+Nodes (155): getControlToken(), refreshControlToken(), AccessMilestoneBanner(), SettingsSection(), EntityList(), EntityListItem(), EventTimeline(), iconForEvent() (+147 more)
 
 ### Community 30 - "providers/lib/__init__.py"
-Cohesion: 0.05
-Nodes (41): diag(), _log_path(), usage(), _anthropic_content(), _auth_headers(), _base_url_for(), _classify_provider_error(), _compat_call() (+33 more)
+Cohesion: 0.06
+Nodes (21): _anthropic_content(), _auth_headers(), _base_url_for(), _content_text(), _diag_caller(), _diag_first_token(), _emit(), estimate_tokens() (+13 more)
 
-### Community 31 - "test_credential_env.py"
-Cohesion: 0.18
-Nodes (3): _store(), TestEnvNaming, TestGuidanceAndMasking
-
-### Community 32 - "knowledge_graph.py"
+### Community 31 - "execute_terminal"
 Cohesion: 0.09
-Nodes (17): add_constraint(), check_cve(), check_payload(), clear_target(), _default_graph_path(), export_mermaid(), get_all_targets(), get_bypass_strategies() (+9 more)
+Nodes (9): _active_sink(), CommandResult, run_command(), _egress_guard(), execute_terminal(), _extract_cd(), _ws(), response_diff() (+1 more)
 
 ### Community 33 - "tool-activity.tsx"
 Cohesion: 0.03
-Nodes (125): vitest, describe(), isDev, RenderBoundary, RenderBoundaryProps, RenderBoundaryState, ActivityRow(), openMemory (+117 more)
+Nodes (101): highlight.js, mermaid, vitest, highlight.js@11.11.1, mermaid@^11.17.2, describe(), isDev, RenderBoundary (+93 more)
 
 ### Community 34 - "research-evidence.ts"
-Cohesion: 0.11
-Nodes (29): coherentTokenSnapshot(), DANGEROUS_WINDOWS_PRIVILEGES, equalTokenSnapshot(), GRADE_ORDER, normalizeResearchNovelty(), researchDisclosureReady(), ResearchEvidenceEnvelope, ResearchExecutionContext (+21 more)
+Cohesion: 0.12
+Nodes (26): coherentTokenSnapshot(), DANGEROUS_WINDOWS_PRIVILEGES, equalTokenSnapshot(), GRADE_ORDER, normalizeResearchNovelty(), researchDisclosureReady(), ResearchExecutionContext, researchGradeAtLeast() (+18 more)
 
 ### Community 35 - "env_key"
-Cohesion: 0.08
-Nodes (8): ensure_provider_ready(), env_key(), get_provider_key(), provider_key_env(), provider_models_endpoint(), set_provider_key(), TestApiKeyRow, TestEnvKeyDotenvFallback
+Cohesion: 0.15
+Nodes (5): ensure_provider_ready(), env_key(), get_provider_key(), provider_models_endpoint(), TestEnvKeyDotenvFallback
 
 ### Community 36 - "hero/model-picker.tsx"
-Cohesion: 0.10
-Nodes (38): ModelPickerRow(), ChoiceCandidate, ModelChoice, readRecentModels(), readStore(), RECENT_MODEL_LIMIT, recentKey(), recordRecentModel() (+30 more)
+Cohesion: 0.04
+Nodes (74): PROVIDER_BRAND_PATHS, ProviderGlyph(), BRAND_ALIASES, BRAND_PATHS, GenericProviderIcon(), modelIconProvider(), SUIJIN_BRAND_ALIASES, SUIJIN_BRAND_IMAGES (+66 more)
 
-### Community 37 - "src/api.ts"
-Cohesion: 0.12
-Nodes (25): getControlToken(), refreshControlToken(), ChatFindings(), conversationSourceScanIds(), existingFindingsForChat(), findingsForChat(), findingSourceScanIds(), ImpactAssessment (+17 more)
+### Community 37 - "Path"
+Cohesion: 0.10
+Nodes (22): providers_json_path(), save_provider_override(), _journal_tail(), provider_override_put(), provider_override_test(), saved_delete(), session_queue_remove(), skill_copy() (+14 more)
 
 ### Community 38 - "notify_channels.py"
 Cohesion: 0.16
@@ -1354,47 +1385,47 @@ Nodes (11): _cfg(), _enabled(), _min_severity(), notify(), notify_confirmed(), n
 
 ### Community 39 - "engagement_order"
 Cohesion: 0.08
-Nodes (7): engagement_order(), TestMeshEncouragement, TestOrderIntegration, TestScopeBinding, fake_pull(), TestChainDoctrine, TestPromptRedesign
+Nodes (7): engagement_order(), TestMeshEncouragement, TestMeshInContext, TestOrderIntegration, TestScopeBinding, fake_pull(), TestPromptRedesign
 
 ### Community 40 - "EventBus"
-Cohesion: 0.07
-Nodes (5): EventBus, one(), two(), TestEventReentrancy, TestEventBus
+Cohesion: 0.09
+Nodes (3): EventBus, TestEventReentrancy, TestEventBus
 
 ### Community 41 - "daemon.py"
-Cohesion: 0.05
-Nodes (46): actor_alive(), attach_daemon(), _attach_loop(), _cfg_path(), child_command(), _cmd_cost(), _cmd_findings(), _cmd_note() (+38 more)
+Cohesion: 0.06
+Nodes (45): actor_alive(), attach_daemon(), _attach_loop(), _cfg_path(), child_command(), _cmd_cost(), _cmd_findings(), _cmd_note() (+37 more)
 
 ### Community 42 - "hunt_clock.py"
-Cohesion: 0.11
-Nodes (12): load_config(), effective_spend_cap(), effective_time_limit(), _expire(), extend(), limit_seconds(), over_budget(), record_spend() (+4 more)
+Cohesion: 0.06
+Nodes (26): add_custom_provider(), _default_config(), _env_path(), load_config(), _save(), _write_config(), _on_turn(), arm() (+18 more)
 
 ### Community 43 - "test_console_chat_mode.py"
 Cohesion: 0.05
-Nodes (63): console_search(), _search_snippet(), session_config(), session_events(), session_message(), session_snapshot(), session_uploads(), sessions_list() (+55 more)
+Nodes (62): console_search(), _search_snippet(), session_config(), session_events(), session_message(), session_snapshot(), session_uploads(), _usage() (+54 more)
 
 ### Community 44 - "output_normalizer.py"
-Cohesion: 0.05
-Nodes (27): [3.0.0] — 2026-08-18 — THE RENAME RELEASE, Added — packaging, Added — safety & resilience (from the core feature spec), Added — tests & coverage, Fixed — bugs found by the new tests, Not built (asset/liability filter — see 2.11.0's list), _diagnose_ffuf_failure(), _extract_ffuf_json() (+19 more)
+Cohesion: 0.12
+Nodes (11): _diagnose_ffuf_failure(), _extract_ffuf_json(), _extract_structured(), _looks_like_ffuf_usage(), normalize_terminal_output(), _strip_progress(), _fmt(), TestFfufJsonExtraction (+3 more)
 
 ### Community 45 - "sessions_create"
-Cohesion: 0.04
-Nodes (50): _agent_views(), _brand_label(), _chat_start_engagement(), _desk_session(), _engagement_display_name(), _epoch_ms(), _live_agents(), _program_from_text() (+42 more)
+Cohesion: 0.03
+Nodes (54): _agent_views(), _chat_start_engagement(), _desk_session(), _epoch_ms(), _live_agents(), _program_from_text(), _rebuild_engagement_index(), saved_resume() (+46 more)
 
 ### Community 47 - "devconsole_command"
 Cohesion: 0.09
-Nodes (11): devconsole_command(), engagements_list(), _dev_console_route(), _chat(), folder_exists(), fresh_home(), TestCaptureVerb, TestDeleteOnAFreshHome (+3 more)
+Nodes (10): _chat_message(), devconsole_command(), _dev_console_route(), _chat(), folder_exists(), TestCaptureVerb, TestDeleteOnAFreshHome, TestFindingsAndErrorsOnAFreshHome (+2 more)
 
-### Community 48 - "test_box_system.py"
-Cohesion: 0.03
-Nodes (17): run_box_cli(), _box_line(), _clean_stream_line(), _stage_resumable(), _stream_install(), _pump(), _tool_apt_line(), _bar() (+9 more)
+### Community 48 - "TestCleanRowsAndCompat"
+Cohesion: 0.06
+Nodes (5): _clean_stream_line(), _stream_install(), _pump(), _confirm_phrase_ok(), TestCleanRowsAndCompat
 
 ### Community 49 - "shlex"
-Cohesion: 0.09
-Nodes (17): amass_enum(), feroxbuster_scan(), ffuf_fuzz(), gobuster_dir(), gobuster_dns(), When NOT to use this, httpx_probe(), hydra_brute() (+9 more)
+Cohesion: 0.06
+Nodes (29): amass_enum(), curl_request(), feroxbuster_scan(), ffuf_fuzz(), gobuster_dir(), gobuster_dns(), All Parameters, Basic GET (+21 more)
 
 ### Community 50 - "agent.py"
-Cohesion: 0.04
-Nodes (24): _install_signal_cleanup(), _clean_exit(), _kill_child_browsers(), _pause_flag_path(), _pause_flag_set(), run_agent(), _swarm_db_path(), SwarmAgent (+16 more)
+Cohesion: 0.06
+Nodes (18): _install_signal_cleanup(), _clean_exit(), _kill_child_browsers(), _pause_flag_path(), _pause_flag_set(), run_agent(), _swarm_db_path(), SwarmAgent (+10 more)
 
 ### Community 51 - "test_browser_service.py"
 Cohesion: 0.04
@@ -1402,51 +1433,51 @@ Nodes (16): jar_context(), _Ctx, _drive(), fake_pw(), _FakeBrowser, _FakeChromiu
 
 ### Community 52 - "_ui"
 Cohesion: 0.03
-Nodes (9): TestEveryCoreToolRenders, TestExploitVerdictPanel, TestFieldCrashDriftDict, TestFieldCrashRegressions, TestPaintCadence, TestPocVerifierTui, TestTranscript, TestTypewriterStream (+1 more)
+Nodes (9): TestEveryCoreToolRenders, TestExploitVerdictPanel, TestFieldCrashDriftDict, TestFireteamStripRows, TestPaintCadence, TestPocVerifierTui, TestTranscript, TestTypewriterStream (+1 more)
 
 ### Community 53 - "test_agent_visibility.py"
-Cohesion: 0.10
-Nodes (13): _always(), _drive(), test_a_blocked_agent_claims_no_new_work_until_the_operator_speaks(), test_a_failed_model_call_says_which_provider_and_model_it_called(), test_a_permanent_failure_is_recognised_from_its_note(), test_a_tool_error_is_still_a_result_the_operator_sees(), test_an_agent_does_not_resurrect_an_engagement_that_was_deleted_under_it(), test_an_agent_that_ran_out_of_work_says_so_instead_of_looking_busy() (+5 more)
+Cohesion: 0.05
+Nodes (19): _always(), _drive(), FakeBus, _patch_sleep(), quiet_loop(), rig(), idle_loop_stops_after(), fake_sleep() (+11 more)
 
-### Community 54 - "hypervisor.py"
-Cohesion: 0.04
-Nodes (54): run_box_image_cmd(), run_sandbox_cmd(), _cmd_image(), _build_context_dir(), build_image(), coordinator_addr_for_boxes(), create_sandbox(), destroy_idle_boxes() (+46 more)
+### Community 54 - "pytest"
+Cohesion: 0.02
+Nodes (67): run_box_image_cmd(), run_sandbox_cmd(), adjudicate_features(), build_features(), _recent(), triage_features(), _cmd_image(), _build_context_dir() (+59 more)
 
 ### Community 55 - "get_usage"
-Cohesion: 0.10
-Nodes (8): get_usage(), reset_usage(), _generate_with_stream(), cost(), TestProviders, TestCostFrameTokens, TestTUICounterFormat, TestProviderUsage
+Cohesion: 0.11
+Nodes (7): get_usage(), reset_usage(), _generate_with_stream(), TestProviders, TestCostFrameTokens, TestTUICounterFormat, TestProviderUsage
 
-### Community 57 - "referee"
-Cohesion: 0.15
-Nodes (9): _on_turn(), arm(), briefing_line(), paused(), referee(), remaining(), _definition(), TestClockArithmetic (+1 more)
+### Community 57 - "generate"
+Cohesion: 0.12
+Nodes (23): diag(), _log_path(), usage(), _classify_provider_error(), _compat_call(), _diag_llm_done(), _diag_llm_start(), _diagnose_transport() (+15 more)
 
-### Community 58 - "_chat_tool"
-Cohesion: 0.06
-Nodes (28): scope(), _chat_leader_vision(), _chat_log(), _chat_recorder(), record(), _chat_rename(), _chat_say(), _chat_take_pending() (+20 more)
+### Community 58 - "knowledge_graph.py"
+Cohesion: 0.09
+Nodes (17): add_constraint(), check_cve(), check_payload(), clear_target(), _default_graph_path(), export_mermaid(), get_all_targets(), get_bypass_strategies() (+9 more)
 
 ### Community 59 - "EngagementUI"
 Cohesion: 0.04
-Nodes (8): EngagementUI, _Iteration, _md(), _syntax(), TestUncrashableUI, boom(), TestFireteamExploitCounting, TestStaleUiState
+Nodes (7): EngagementUI, _fit(), _Iteration, _md(), _syntax(), TestUncrashableUI, boom()
 
 ### Community 60 - "TestEveryProviderIsUsable"
 Cohesion: 0.09
 Nodes (3): cfg_file(), TestEveryProviderIsUsable, TestStoringKeys
 
-### Community 61 - "test_mesh_attachments.py"
-Cohesion: 0.10
-Nodes (20): _blocks(), for_model(), images(), _kind_of(), parse(), check_body(), _body(), _first_model_message() (+12 more)
+### Community 61 - "catalog_exploit"
+Cohesion: 0.07
+Nodes (19): Enforcement, Exploit Catalog — POC-backed records per engagement, False-positive memory, Storage — `suijin_agent/exploits/<engagement>/`, The contract, The terminal decides — no hallucination path, Verdicts and the retry loop, Numbers (+11 more)
 
-### Community 62 - "test_mesh_roles.py"
-Cohesion: 0.15
-Nodes (15): deny(), publish_allowed(), resolve_role(), _denials(), swarm(), test_a_worker_cannot_leave_its_swarm(), test_a_worker_is_denied_the_target_channel(), test_a_worker_may_speak_in_its_own_swarm() (+7 more)
+### Community 62 - "executor_env"
+Cohesion: 0.13
+Nodes (5): executor_env(), _sandbox_profile(), TestExecutorEnv, TestSandboxExecE2E, TestExecutorEnv
 
 ### Community 63 - "_parse_decision"
-Cohesion: 0.13
-Nodes (6): _balanced_objects(), _load_catalog(), _normalize(), _parse_decision(), TestCatalog, TestParseDecision
+Cohesion: 0.11
+Nodes (8): balanced_objects(), extract_decision_object(), _balanced_objects(), _load_catalog(), _normalize(), _parse_decision(), TestCatalog, TestParseDecision
 
 ### Community 64 - "self_improve.py"
-Cohesion: 0.16
-Nodes (9): _edit_skill(), _list_skills(), edit_skill(), list_available_skills(), skill_diff(), skill_history(), skill_rollback(), _skills_dir() (+1 more)
+Cohesion: 0.06
+Nodes (21): _default_pack_roots(), _edit_skill(), _list_own_files(), _list_skills(), _pip_install(), _web_fetch(), _web_search(), _write_tool() (+13 more)
 
 ### Community 65 - "credential_store/main.py"
 Cohesion: 0.15
@@ -1454,87 +1485,87 @@ Nodes (9): cred_env(), creds_add(), creds_add_replace(), creds_list(), env_name_
 
 ### Community 66 - "chat_operator.py"
 Cohesion: 0.04
-Nodes (31): cidr_expand(), ip_info(), balanced_objects(), extract_decision_object(), _as_the_model_sees_them(), _attachment_blocks(), AttachmentError, _balanced_objects() (+23 more)
+Nodes (31): operator_retry_delay(), _as_the_model_sees_them(), _attachment_blocks(), AttachmentError, _balanced_objects(), build_system_prompt(), _decision_object(), _fetch_url_attachment() (+23 more)
 
 ### Community 67 - "console-ui/src/components/console-control/connections-control.tsx"
-Cohesion: 0.06
-Nodes (102): react-router-dom, @tanstack/react-query, localControlFetch(), ConnectionsControl(), ModelsControl(), officialAuthHosts, officialAuthUrl(), providerStatusColor() (+94 more)
+Cohesion: 0.04
+Nodes (159): react-router-dom, listConsoleSessions(), useBackendApi(), ConnectionsControl(), ModelsControl(), officialAuthHosts, officialAuthUrl(), providerStatusColor() (+151 more)
 
 ### Community 68 - "dispatch.py"
 Cohesion: 0.02
-Nodes (53): generation(), skill_index(), _wrap_untrusted(), _build_catalog(), _build_routes(), catalog_budget_line(), _CatalogMemo, _chain_fn() (+45 more)
+Nodes (64): [2.7.0] — 2026-08-17 — OPERATORS CLI + KB TOOLKIT, Added, Added, Changed, Fixed, get_addon_tools(), anonymize_report(), extract_payloads() (+56 more)
 
 ### Community 69 - "package.json"
 Cohesion: 0.02
-Nodes (126): asciify-engine, @base-ui/react, class-variance-authority, clsx, cmdk, cytoscape, @dnd-kit/core, @dnd-kit/sortable (+118 more)
+Nodes (128): @base-ui/react, class-variance-authority, @cloudflare/kumo, clsx, cmdk, cytoscape, @dnd-kit/core, @dnd-kit/sortable (+120 more)
 
 ### Community 70 - "namespace_unifier.py"
-Cohesion: 0.06
-Nodes (8): _LazyModulesToServerFinder, install(), _ModulesToServerFinder, _server_twin(), _ServerAliasLoader, _entry(), TestCatalogLoader, TestSchema
+Cohesion: 0.10
+Nodes (5): _LazyModulesToServerFinder, install(), _ModulesToServerFinder, _server_twin(), _ServerAliasLoader
 
 ### Community 71 - "console-page.tsx"
-Cohesion: 0.02
-Nodes (165): dockview-react, react-dom, dockview-react@^8.6.1, react-dom@^19.2.0, App(), BackendApiContext, BackendSelection, BackendSelectionContext (+157 more)
+Cohesion: 0.01
+Nodes (217): dockview-react, dockview-react@^8.6.1, createBackendApi(), archiveConsoleSession(), clearFindingImpactAssessment(), closeConsoleSession(), configureConsoleSession(), controlConsoleSession() (+209 more)
 
 ### Community 72 - "detect_anomaly"
 Cohesion: 0.15
 Nodes (8): [2.0.2] — 2026-08-13 — STABLE, Added, Changed, Fixed, _bump_severity(), detect_anomaly(), _signal_cvss_class(), TestOracleDetectAnomaly
 
 ### Community 73 - "web_fetch"
-Cohesion: 0.11
-Nodes (9): _list_own_files(), _pip_install(), _web_fetch(), _web_search(), list_own_files(), web_fetch(), web_search(), test_dispatch_routes_web_fetch() (+1 more)
+Cohesion: 0.29
+Nodes (3): web_fetch(), test_dispatch_routes_web_fetch(), TestWebFetch
 
-### Community 74 - "librarian.py"
-Cohesion: 0.11
-Nodes (6): active(), _expand_terms(), observe(), recall(), relevant_for_step(), start()
+### Community 74 - "test_box_system.py"
+Cohesion: 0.10
+Nodes (8): run_box_cli(), _tool_apt_line(), _bar(), fake(), FakeEngine, TestCliRouting, TestToolLines, TestTuiRender
 
 ### Community 75 - "mesh-page.test.tsx"
-Cohesion: 0.05
-Nodes (63): @testing-library/react, @testing-library/react@^16.3.3, BackendApi, BeamPhase, useComposerAutosize(), BackendClient, connect(), MeshApi (+55 more)
+Cohesion: 0.06
+Nodes (57): BackendApi, BackendClient, connect(), MeshApi, MeshThreadQuery, normalizeMeshEnvelope(), normalizeMeshRail(), normalizeMeshThread() (+49 more)
 
 ### Community 76 - "SubagentResult"
-Cohesion: 0.13
-Nodes (11): _gen(), generate_fn(), _run_one(), spawn_and_collect(), _run_one(), SubagentResult, _distill_llm(), TestStatusAndDrainHonesty (+3 more)
+Cohesion: 0.17
+Nodes (7): spawn_and_collect(), _run_one(), SubagentResult, TestStatusAndDrainHonesty, go(), go(), go()
 
 ### Community 77 - "compile_kb"
 Cohesion: 0.03
-Nodes (29): compile_kb(), _default_session(), fetch_source(), _flush(), _fts5_available(), iter_docs(), _resolve_alias_stubs(), _title_from() (+21 more)
+Nodes (36): run_pull_kb(), run_selftest(), _boundary(), check(), _kb_status(), _workspace_anchor(), compile_kb(), _default_session() (+28 more)
 
 ### Community 78 - "requests"
 Cohesion: 0.07
-Nodes (28): enumerate_hosts(), _get(), mass_assign_probe(), verb_tamper(), asn_lookup(), crtsh_domain(), dns_brute(), email_security_records() (+20 more)
+Nodes (27): enumerate_hosts(), _get(), mass_assign_probe(), verb_tamper(), asn_lookup(), bucket_check(), _stealth_ua(), crtsh_domain() (+19 more)
 
-### Community 79 - "test_chain_engine.py"
-Cohesion: 0.14
-Nodes (5): scan_indicators(), _seed_only(), TestCatalog, TestDispatch, TestIndicatorFiring
+### Community 79 - "osutil.py"
+Cohesion: 0.10
+Nodes (9): find_pids_on_port(), kill_pid(), launch_background(), launch_detached(), os_name(), python_exe(), remove_file(), shell_family() (+1 more)
 
 ### Community 80 - "mcp_playwright/main.py"
-Cohesion: 0.08
-Nodes (22): _call(), mcp_browser_auth_restore(), mcp_browser_auth_save(), mcp_browser_console(), mcp_browser_extract(), mcp_browser_fingerprint(), mcp_browser_get_html(), mcp_browser_intercept() (+14 more)
+Cohesion: 0.07
+Nodes (26): _call(), mcp_browser_auth_restore(), mcp_browser_auth_save(), mcp_browser_click(), mcp_browser_console(), mcp_browser_cookies(), mcp_browser_exec(), mcp_browser_extract() (+18 more)
 
 ### Community 81 - "think_node"
 Cohesion: 0.05
-Nodes (27): _chain_loom_block(), _detect_vuln_class(), _drain_chain(), _engagement_dir_str(), _json_dumps_safe(), _phase_ctx(), _productivity(), _queued_plan_block() (+19 more)
+Nodes (28): _chain_loom_block(), _detect_vuln_class(), _drain_chain(), _engagement_dir_str(), _json_dumps_safe(), _phase_ctx(), _productivity(), _queued_plan_block() (+20 more)
 
 ### Community 82 - "verification.ts"
-Cohesion: 0.12
-Nodes (16): AssertionKind, AssertionKindSchema, EngineMetadata, EngineMetadataSchema, EvidenceArtifactSchema, RunnerKind, RunnerKindSchema, VerificationAssertion (+8 more)
+Cohesion: 0.11
+Nodes (19): ResearchEvidenceEnvelope, AssertionKind, AssertionKindSchema, EngineMetadata, EngineMetadataSchema, EvidenceArtifact, EvidenceArtifactSchema, RunnerKind (+11 more)
 
 ### Community 83 - "attack_scripts.py"
 Cohesion: 0.17
 Nodes (7): _append_hit(), _free_port(), _HitHandler, _lan_ip(), ssrf_listener(), _store_failure_note(), _store_path()
 
 ### Community 84 - "test_attachment_transport.py"
-Cohesion: 0.11
+Cohesion: 0.12
 Nodes (8): _assert_image_url_content(), _capture_stream(), TestAmdTransport, fake_post(), fake_post(), TestDeepSeekTransport, TestRegistryTransport, TestZaiTransport
 
 ### Community 85 - "epistemic.py"
 Cohesion: 0.14
 Nodes (14): _add_question(), _age_and_resolve(), blank(), capability_questions(), _detect_surprise(), ensure(), _extract_leak_questions(), _fold_confirmed() (+6 more)
 
-### Community 86 - "suijin/main.py"
-Cohesion: 0.05
-Nodes (10): v5.6.1 — Installability Fix, is_known_verb(), run_prompt_cmd(), TestBoot, TestUserPriority, TestVerb, _ws(), TestIsKnownVerb (+2 more)
+### Community 86 - "is_known_verb"
+Cohesion: 0.04
+Nodes (16): v5.6.1 — Installability Fix, is_known_verb(), run_prompt_cmd(), TestBoot, TestUserPriority, TestVerb, _ws(), TestVerbRegistered (+8 more)
 
 ### Community 87 - "memory.py"
 Cohesion: 0.15
@@ -1544,9 +1575,13 @@ Nodes (9): delta(), _locked_update(), _mem_dir(), note(), recall(), record_engag
 Cohesion: 0.22
 Nodes (4): _apply_effort(), _model_declares_thinking(), _resolve_effort_tier(), TestOllamaEffortStrip
 
-### Community 90 - "lib/governor.py"
-Cohesion: 0.38
-Nodes (3): budget_guard(), budget_status(), _usage()
+### Community 89 - "test_red_smoke.py"
+Cohesion: 0.07
+Nodes (7): FakeAgent, FakeGraph, _happy_events(), red_mocks(), _run_smoke(), TestRedTeamSmoke, TestRunRedTeamSync
+
+### Community 90 - "_detect_repeating_tool"
+Cohesion: 0.17
+Nodes (5): _confidence_from_decision(), _detect_missed_flag(), _detect_repeating_tool(), _step(), TestSignatureNag
 
 ### Community 91 - "main"
 Cohesion: 0.26
@@ -1556,109 +1591,113 @@ Nodes (10): check(), main(), choose_kind(), composer(), hero(), landing_frame(),
 Cohesion: 0.24
 Nodes (5): contracts(), _load(), reset_cache(), usage_docs(), validate()
 
-### Community 93 - "webFetchJson"
-Cohesion: 0.11
-Nodes (33): createBackendApi(), archiveConsoleSession(), clearFindingImpactAssessment(), closeConsoleSession(), configureConsoleSession(), controlConsoleSession(), createConsoleSession(), deleteConsoleSession() (+25 more)
+### Community 93 - "[3.0.0] — 2026-08-18 — THE RENAME RELEASE"
+Cohesion: 0.10
+Nodes (14): [3.0.0] — 2026-08-18 — THE RENAME RELEASE, Added — packaging, Added — safety & resilience (from the core feature spec), Added — tests & coverage, Fixed — bugs found by the new tests, Not built (asset/liability filter — see 2.11.0's list), normalize_output(), _normalize_output_impl() (+6 more)
 
 ### Community 94 - "browser_service.py"
-Cohesion: 0.07
-Nodes (21): Architecture map (the short version), run_capture_cmd(), browser_root(), capture_running(), host_of(), _jar_candidates(), jar_path(), launch() (+13 more)
+Cohesion: 0.06
+Nodes (25): Architecture map (the short version), context.md — repo facts for every agent working here, Known debt (owned, ledgered — see bugs-ledger round 4 + agent-board), Standing rules that shape the code, What Suijin is, run_capture_cmd(), browser_root(), capture_running() (+17 more)
 
 ### Community 95 - "security/compliance.py"
 Cohesion: 0.16
 Nodes (13): analyse_log(), _evaluate_controls(), generate_compliance_report(), _get_period(), _load_keys(), _load_log(), _overall_status(), _recommendations() (+5 more)
 
-### Community 96 - "shutil"
-Cohesion: 0.07
-Nodes (12): ConversionResult, convert_tree(), main(), _permissions_for(), ensure_tools(), _which_any(), fake_machine(), test_medusa_to_suijin_migration() (+4 more)
+### Community 96 - "convert_tree"
+Cohesion: 0.11
+Nodes (9): generate_skill(), main(), ConversionResult, convert_tree(), main(), _permissions_for(), _fixture_source(), TestPackConverter (+1 more)
 
-### Community 97 - "create-swarm-form.tsx"
-Cohesion: 0.15
-Nodes (26): CreateSwarmForm(), Stepper(), TimeLimitPicker(), addLane(), agentIndex(), CreateSwarmState, DEFAULT_SWARM_NAME, defineBody() (+18 more)
+### Community 97 - "create_app"
+Cohesion: 0.08
+Nodes (15): last_context(), create_app(), _boot_count(), _ctx(), engage(), fireteam(), questions_list(), status() (+7 more)
 
 ### Community 98 - "uploads.py"
 Cohesion: 0.04
 Nodes (51): _body(), check_batch(), _check_image(), _check_text(), _disk_name(), _disk_stem(), _mime_of(), queue_general() (+43 more)
 
 ### Community 99 - "studio-background.js"
-Cohesion: 0.18
-Nodes (13): B(), clear(), dt(), F(), G(), N(), q(), read() (+5 more)
+Cohesion: 0.12
+Nodes (17): asciify-engine, asciify-engine@4.33.0, B(), clear(), DeepPartial, StudioBackgroundOptions, dt(), F() (+9 more)
 
 ### Community 100 - "self_config.py"
 Cohesion: 0.13
 Nodes (9): write_note(), adjust_config(), _config_path(), set_live_config(), _show(), _v_float(), _v(), _v_int() (+1 more)
 
 ### Community 101 - "confinement.py"
-Cohesion: 0.05
-Nodes (19): agent_folder(), confinement_status(), _engagement_root(), executor_env(), is_confined(), local_access_enabled(), _real(), sandbox_exec_available() (+11 more)
+Cohesion: 0.13
+Nodes (7): agent_folder(), confinement_status(), _engagement_root(), is_confined(), local_access_enabled(), _strict(), TestConfinementStatus
 
-### Community 102 - "asyncio"
-Cohesion: 0.04
-Nodes (18): get_job_registry(), get_sandbox_workdir(), JobHandle, JobRegistry, _run(), _utc_now_str(), _run_think(), TestContextManifest (+10 more)
+### Community 102 - "job_runner.py"
+Cohesion: 0.14
+Nodes (6): get_job_registry(), get_sandbox_workdir(), JobHandle, JobRegistry, _run(), _utc_now_str()
 
 ### Community 103 - "gateway/__init__.py"
-Cohesion: 0.05
-Nodes (38): last_context(), AnswerBody, _approvals_read(), _approvals_write(), ApproveBody, _artifact_dir(), _clear_discovery(), create_app() (+30 more)
+Cohesion: 0.08
+Nodes (25): AnswerBody, _approvals_read(), _approvals_write(), ApproveBody, _artifact_dir(), _clear_discovery(), pump(), questions_answer() (+17 more)
 
 ### Community 105 - "classify_provider_error"
-Cohesion: 0.14
-Nodes (11): classify_provider_error(), operator_retry_delay(), ProviderErrorClass, _run_provider_attempts(), test_an_exception_diagnoses_as_transport(), test_markers_map_to_their_class(), test_non_error_text_is_not_an_error(), test_retry_decisions() (+3 more)
+Cohesion: 0.16
+Nodes (10): classify_provider_error(), ProviderErrorClass, _run_provider_attempts(), test_an_exception_diagnoses_as_transport(), test_markers_map_to_their_class(), test_non_error_text_is_not_an_error(), test_retry_decisions(), test_status_codes_classify() (+2 more)
 
 ### Community 106 - "test_northbridge.py"
 Cohesion: 0.04
-Nodes (31): manifest(), _module_action(), plugins_disable(), plugins_enable(), plugins_install(), plugins_run(), prune_stopped(), recover_stale() (+23 more)
+Nodes (30): manifest(), _module_action(), plugins_disable(), plugins_enable(), plugins_install(), plugins_run(), recover_stale(), session_config_post() (+22 more)
 
-### Community 107 - "mesh_api.py"
-Cohesion: 0.05
-Nodes (38): expand_mentions(), parse_mentions(), queue_wake(), take_wakes(), _wake_path(), _audit_operator_inject(), _live_topic(), mesh_inject() (+30 more)
+### Community 107 - "TargetInfo"
+Cohesion: 0.16
+Nodes (6): initialize_node(), ConversationObjective, PhaseHistoryEntry, PhaseTransitionDecision, TargetInfo, TestTargetInfo
 
-### Community 108 - "factory.py"
-Cohesion: 0.04
-Nodes (39): flag_for(), build_service(), _db(), _first(), h_create(), handler(), h_fetch(), handler() (+31 more)
+### Community 108 - "run_service"
+Cohesion: 0.11
+Nodes (10): run_service(), main(), main(), main(), main(), main(), main(), main() (+2 more)
 
 ### Community 109 - "build_agent_system_prompt"
 Cohesion: 0.07
 Nodes (14): _assemble_prompt(), build_agent_system_prompt(), _dynamic_tail(), _static_prompt_core(), _untrusted_guidance(), TestAdvertisedActions, _prompt(), test_the_prompt_forbids_pausing_for_a_login() (+6 more)
 
 ### Community 110 - "run_cli"
-Cohesion: 0.04
-Nodes (15): run_cli(), TestArtifactListings, TestCaptureVerb, TestConfigCommands, TestEnvCommand, TestSimpleVerbs, TestCreds, TestKbVerbs (+7 more)
+Cohesion: 0.12
+Nodes (5): run_cli(), TestConfigCommands, TestSimpleVerbs, TestProvidersProbe, TestRulesPolicy
 
 ### Community 112 - "_router"
 Cohesion: 0.07
-Nodes (8): _router(), TestCapsAndStorage, TestDifferentialGate, TestPocSink, TestRetrySemantics, TestV3Flow, TestVerdicts, TestVulnerabilityClassing
+Nodes (7): _router(), TestCapsAndStorage, TestDifferentialGate, TestRetrySemantics, TestV3Flow, TestVerdicts, TestVulnerabilityClassing
 
 ### Community 113 - "execute_tool_node"
-Cohesion: 0.08
-Nodes (19): diag_timer, _artifact_dir(), _audit_step(), execute_tool_node(), _adopt(), _run_tool(), __getattr__(), _harvest_findings() (+11 more)
+Cohesion: 0.06
+Nodes (21): diag_timer, _artifact_dir(), _audit_step(), execute_tool_node(), _adopt(), _run_tool(), __getattr__(), _harvest_findings() (+13 more)
+
+### Community 114 - "session_aware.py"
+Cohesion: 0.07
+Nodes (7): get_session(), is_rate_limited(), jitter(), RateLimitTracker, record_response(), SessionState, TestRateLimitTracker
 
 ### Community 115 - "re"
-Cohesion: 0.04
-Nodes (29): parse_source(), apk_inventory(), apk_strings(), _iter_apk(), extract_comments(), extract_forms(), extract_links(), ipa_info() (+21 more)
+Cohesion: 0.07
+Nodes (28): apk_inventory(), apk_strings(), _iter_apk(), extract_comments(), extract_forms(), extract_links(), ipa_info(), mac_vendor() (+20 more)
 
 ### Community 116 - "sjpack.py"
-Cohesion: 0.13
-Nodes (14): build(), _bump(), _external_binaries(), extract_tool_table(), infer_kind(), inspect(), install(), _now() (+6 more)
+Cohesion: 0.09
+Nodes (18): render_findings(), scan_sources(), _scan_tree(), _secret_findings(), build(), _bump(), _external_binaries(), extract_tool_table() (+10 more)
 
-### Community 117 - "submission_report.py"
-Cohesion: 0.24
-Nodes (13): _body(), _class_key(), _command_endpoint(), defaults(), _endpoint(), _evidence(), _head(), _raw() (+5 more)
+### Community 117 - "tests/conftest.py"
+Cohesion: 0.15
+Nodes (6): _reset_cwd(), _no_live_keys(), reset_module_singletons(), _reset(), _runtime_once(), _sweep_leaked_daemons()
 
 ### Community 118 - ".ws"
-Cohesion: 0.08
-Nodes (10): TestSearch, _pinned(), TestV3BundleLocations, _ws(), _ws(), _fake_route(), TestMiner, TestRecipes (+2 more)
+Cohesion: 0.09
+Nodes (8): TestV3BundleLocations, _ws(), trail(), _ws(), _fake_route(), TestMiner, TestRecipes, TestCmdSmith
 
-### Community 119 - "core.py"
-Cohesion: 0.12
-Nodes (17): authz(), cors_ping(), create_tenant(), _db(), export_status(), get_profile(), graphql(), health() (+9 more)
+### Community 119 - "agent_tui.py"
+Cohesion: 0.17
+Nodes (5): _history(), _render_turn(), _resolve(), run_agent_tui(), _ws_root()
 
 ### Community 121 - "engine.py"
-Cohesion: 0.06
-Nodes (42): cmd_adopt(), cmd_build(), log(), cmd_destroy(), cmd_enter(), cmd_refresh(), cmd_shell(), cmd_start() (+34 more)
+Cohesion: 0.08
+Nodes (32): archive_box(), cmd_destroy(), cmd_shell(), box_cmd_argv(), box_create(), box_delete(), box_enter_interactive(), box_exists() (+24 more)
 
 ### Community 122 - "_card"
-Cohesion: 0.06
-Nodes (11): _cost_color(), _fmt_dur(), _hex_id(), OperatorTUI, _poll(), _phase_label(), _quote(), _sev_counts() (+3 more)
+Cohesion: 0.07
+Nodes (7): _cost_color(), _fmt_dur(), _hex_id(), OperatorTUI, _poll(), _phase_label(), test_chat_line_hex_tag()
 
 ### Community 123 - "presentation.ts"
 Cohesion: 0.12
@@ -1666,47 +1705,47 @@ Nodes (10): CreatePresentationEventOptions, PRESENTATION_PROTOCOL, PresentationE
 
 ### Community 124 - "exploit_catalog.py"
 Cohesion: 0.07
-Nodes (27): _finish(), _clean_exploit_title(), _cvss_severity(), _engagement_dir(), _entry_dir(), _extract_stdout(), _extract_target_ref(), _is_echo_command() (+19 more)
+Nodes (26): _finish(), _clean_exploit_title(), _cvss_severity(), _engagement_dir(), _entry_dir(), _extract_stdout(), _extract_target_ref(), _is_echo_command() (+18 more)
 
-### Community 125 - "coordinator.py"
-Cohesion: 0.02
-Nodes (27): BusBroker, _recv_exact(), _recv_frame(), _send_frame(), start_bus(), topic_matches(), match(), _BusEventListener (+19 more)
+### Community 125 - "swarm/test_field_review_2026_12_06.py"
+Cohesion: 0.06
+Nodes (8): _LockedDB, _pid_is_suijin_agent(), is_permanent_failure(), test_a_permanent_failure_is_recognised_from_its_note(), coord(), TestLockedDB, TestPermanentFailure, TestPidLiveness
 
 ### Community 126 - "operator_tui.py"
-Cohesion: 0.05
-Nodes (24): Agent, _box_agents(), _card(), _confirmed_exploits(), dedup_findings(), discover_sources(), _fetch_version(), is_unreadable() (+16 more)
+Cohesion: 0.04
+Nodes (32): Agent, _box_agents(), _card(), _confirmed_exploits(), dedup_findings(), discover_sources(), _dragon(), _fetch_version() (+24 more)
 
-### Community 127 - "rig"
-Cohesion: 0.11
-Nodes (4): FakeBus, quiet_loop(), rig(), test_the_coordinators_own_scratch_folder_is_still_created_on_demand()
+### Community 127 - "replay.py"
+Cohesion: 0.15
+Nodes (8): _iter_audit_files(), list_replays(), load_audits(), pick_engagement(), _read_key(), _render_frame(), render_markdown(), run_replay()
 
 ### Community 128 - "mesh.py"
 Cohesion: 0.11
 Nodes (19): ask_peer(), dm_remote(), _drop_remote(), _fp(), host_key(), keys_dir(), _known_hosts(), mesh_key() (+11 more)
 
 ### Community 129 - "llm_client.py"
-Cohesion: 0.09
-Nodes (8): _failover_event(), generate_with_failover(), _auto_chain(), _generate(), generate_async(), _resolve_timeout(), TestLLMTimeout, TestAutoChain
+Cohesion: 0.11
+Nodes (6): _auto_chain(), _generate(), generate_async(), _resolve_timeout(), TestLLMTimeout, TestAutoChain
 
-### Community 130 - "ops_common.py"
-Cohesion: 0.24
-Nodes (6): _run(), run(), cfg(), gc_chat_rows(), parse_mesh_chat(), rt()
+### Community 130 - "uuid"
+Cohesion: 0.05
+Nodes (28): provider failover: stop misattributing outages (2026-10-23), _run(), password_gen(), random_token(), uuid_gen(), cancel(), cancel_all(), collect_finished_jobs() (+20 more)
 
-### Community 131 - "test_cheatsheet.py"
-Cohesion: 0.06
-Nodes (8): store(), TestDistillation, TestRender, TestStore, _FakeProc, _FakeSocket, _FakeSrv, rig()
+### Community 131 - "test_mesh_rediscovery.py"
+Cohesion: 0.14
+Nodes (4): _FakeProc, _FakeSocket, _FakeSrv, rig()
 
 ### Community 132 - "check_policy"
 Cohesion: 0.08
 Nodes (15): check_policy(), extract_target(), _ip_in_scope(), load_policy(), load_rules(), match_rules(), _resolve_host(), rule_field_text() (+7 more)
 
 ### Community 133 - "footholds.py"
-Cohesion: 0.08
-Nodes (9): arm_foothold(), close_from_todo(), extract_footholds(), foothold_todos(), merge_footholds(), render_you_hold(), unexploited(), TestR3R5R6ContextShape (+1 more)
-
-### Community 134 - "northbridge/supervisor.py"
 Cohesion: 0.09
-Nodes (19): at_least(), count(), _events_path(), gate_missing(), has(), refresh(), telemetry_dir(), _all_services() (+11 more)
+Nodes (8): arm_foothold(), close_from_todo(), extract_footholds(), foothold_todos(), merge_footholds(), render_you_hold(), unexploited(), TestR7Footholds
+
+### Community 134 - "librarian.py"
+Cohesion: 0.12
+Nodes (5): active(), _expand_terms(), observe(), recall(), start()
 
 ### Community 135 - "providers"
 Cohesion: 0.14
@@ -1720,109 +1759,105 @@ Nodes (29): addAttachments(), attachmentCount(), attachmentFileContent(), attach
 Cohesion: 0.16
 Nodes (7): _auth_dir(), authorization_block(), detect_affirmation(), ensure_authorization(), hosts_from_objective(), is_decline_reason(), _inject_authorization_record()
 
-### Community 138 - "security/audit.py"
-Cohesion: 0.11
-Nodes (14): password_gen(), random_token(), uuid_gen(), _neutralize_markers(), wrap_untrusted(), generate_key(), get_audit_report(), _load_keys() (+6 more)
-
 ### Community 139 - "swarm/test_field_regressions.py"
-Cohesion: 0.10
-Nodes (7): _Echo, test_a_finding_with_no_swarm_board_still_reaches_the_fact_store(), test_a_row_that_cannot_be_written_raises_instead_of_vanishing(), test_detail_events_pairs_native_records(), test_effort_wire_says_medium_not_med(), test_gate_intent_refuses_buried_findings(), test_inject_session_jar_parses_full_urls_and_bare_hosts()
+Cohesion: 0.07
+Nodes (14): basic_stats(), json_tool(), text_diff(), ts_convert(), auth_diff(), _send(), _Echo, test_a_finding_with_no_swarm_board_still_reaches_the_fact_store() (+6 more)
 
 ### Community 140 - "workspace.py"
 Cohesion: 0.07
-Nodes (27): archive_engagement(), artifact_dir(), audit_dir(), caches_dir(), _engaged(), engagement_dir(), engagements_root(), _ensure() (+19 more)
+Nodes (30): _report(), archive_engagement(), artifact_dir(), audit_dir(), base_dir(), caches_dir(), current_engagement_slug(), _engaged() (+22 more)
 
 ### Community 141 - "mesh_dir"
 Cohesion: 0.14
 Nodes (14): collect_dm_lines(), _dm_file(), drain_asks(), _gc_log(), _handle_wire(), _me_file(), mesh_dir(), peer_registry_lines() (+6 more)
 
-### Community 142 - "test_provider_gate.py"
+### Community 143 - "local_recon.py"
 Cohesion: 0.17
-Nodes (6): no_http(), no_keys(), test_a_present_key_passes_the_gate(), test_a_registry_provider_missing_key_gates_with_its_own_wording(), test_amd_missing_key_stops_before_any_http(), test_keyless_providers_pass_the_gate()
-
-### Community 143 - "mcp_terminal/main.py"
-Cohesion: 0.21
-Nodes (6): _drain(), _get_session(), mcp_shell_cd(), mcp_shell_close(), mcp_shell_exec(), TestMcpTerminalPtyRead
+Nodes (11): _first(), _head(), local_cred_hunt(), local_net(), local_priv_check(), local_proc(), local_sched(), local_services() (+3 more)
 
 ### Community 145 - "data.py"
 Cohesion: 0.26
 Nodes (9): articles(), artifact_path(), artifacts(), ensure_service_data(), people(), rng(), seed_all(), tickets() (+1 more)
 
 ### Community 146 - "sync.py"
-Cohesion: 0.15
-Nodes (9): box_manifest(), _env_source(), _hash_file(), _hash_path(), host_manifest(), sync_selected(), write_box_file(), _ws_dir() (+1 more)
+Cohesion: 0.07
+Nodes (27): cmd_adopt(), cmd_build(), log(), cmd_enter(), cmd_refresh(), cmd_start(), cmd_status(), cmd_stop() (+19 more)
 
 ### Community 147 - "EventBus"
-Cohesion: 0.08
-Nodes (16): events(), LiveEventRelay, _sub(), active_bus(), clear_active_bus(), EventBus, register_active_bus(), TestAuth (+8 more)
+Cohesion: 0.09
+Nodes (14): events(), LiveEventRelay, _sub(), active_bus(), clear_active_bus(), EventBus, register_active_bus(), TestLiveEventRelay (+6 more)
 
 ### Community 148 - "audit_trail.py"
 Cohesion: 0.07
-Nodes (20): _audit_dir(), current_trail(), end_audit(), _engagement_key(), _export_markdown(), flush(), _fname_for(), get_audit_json() (+12 more)
+Nodes (21): _audit_dir(), current_trail(), end_audit(), _engagement_key(), _export_markdown(), flush(), _fname_for(), get_audit_json() (+13 more)
 
 ### Community 149 - "test_exploit_catalog.py"
-Cohesion: 0.09
-Nodes (7): _sink_reset(), TestClaimCap, TestCrossEngagementMemory, TestExploitYaml, TestSimpleYamlContract, TestStructuralGate, _ws()
+Cohesion: 0.08
+Nodes (8): _sink_reset(), TestClaimCap, TestCrossEngagementMemory, TestExploitYaml, TestPocSink, TestStructuralGate, TestYamlRoundTrip, _ws()
 
 ### Community 150 - "dataclasses"
 Cohesion: 0.24
 Nodes (6): breadth_alert(), classify_url(), detect_families(), Family, render_landscape(), update_exploration()
 
-### Community 151 - "suijin-home.tsx"
-Cohesion: 0.04
-Nodes (63): ChatInput(), ChatInputModel, ChatInputModelOption, ChatInputProps, ModelEffortControl(), usePlaceholderRotation(), ComposerAttachment, BoxSelector() (+55 more)
+### Community 151 - "engagements.tsx"
+Cohesion: 0.07
+Nodes (70): ago(), Catalog, EngagementDetail, EngagementRow, FileRow, ImageBuild, OPS_KEY, OpsAgent (+62 more)
 
 ### Community 152 - "settings_tui.py"
 Cohesion: 0.05
-Nodes (35): active_provider(), _apply(), _commit(), _curses_loop(), _repaint(), _draw(), _draw_popup(), edit_api_key_curses() (+27 more)
+Nodes (33): active_provider(), api_key_state(), _curses_loop(), _repaint(), _draw(), _draw_popup(), _fit(), _get_key() (+25 more)
 
-### Community 153 - "ask.py"
-Cohesion: 0.05
-Nodes (17): auth_picker_question(), AuthChoice, capture_note_for(), derive_target(), looks_like_auth_question(), parse_auth_choice(), question_of(), repair_login_url() (+9 more)
+### Community 153 - "normalize_decision"
+Cohesion: 0.14
+Nodes (4): question_of(), normalize_decision(), TestNormalizeContract, TestNeverRaises
 
 ### Community 154 - "test_qa_home_isolation.py"
-Cohesion: 0.12
-Nodes (9): _coordinator_log_hint(), test_layout_entries_point_at_real_code(), test_the_cache_folder_has_one_owner(), _real_home_guard(), test_engagement_index_rebuild_stays_in_the_override_home(), test_failed_hunt_hint_is_silent_without_a_log(), test_failed_hunt_hint_reads_the_override_coordinator_log(), test_memory_guard_log_lands_in_the_override_home() (+1 more)
+Cohesion: 0.09
+Nodes (12): _coordinator_log_hint(), test_is_lab_target(), test_every_layout_row_has_a_one_line_owner(), test_layout_entries_point_at_real_code(), test_the_cache_folder_has_one_owner(), test_a_non_leader_identity_is_refused(), _real_home_guard(), test_engagement_index_rebuild_stays_in_the_override_home() (+4 more)
 
-### Community 155 - "test_swarm_agent_delete.py"
-Cohesion: 0.15
-Nodes (10): leader_permissions(), ops_swarm_leader_permissions(), no_leftovers(), _sleeper_with_pid_file(), swarm_world(), test_agent_delete_kills_process_removes_folder_and_audits(), test_leader_is_refused(), test_leader_permissions_default_minimal_and_patch_audits() (+2 more)
+### Community 155 - "test_jobs_config_errors.py"
+Cohesion: 0.18
+Nodes (5): BootError, DependencyError, PermissionDenied, QuarantinedModule, TestErrors
 
-### Community 156 - "objects.py"
-Cohesion: 0.23
-Nodes (4): Handler, run(), seed(), _sig()
+### Community 156 - "register_engagements"
+Cohesion: 0.16
+Nodes (9): register(), registry_reader(), counter(), load(), reader(), Store, unregister(), _exploit_rows() (+1 more)
 
 ### Community 157 - "state.py"
-Cohesion: 0.05
-Nodes (18): initialize_node(), build_target_query(), _coerce_priority(), ConversationObjective, format_chain_context(), format_execution_trace(), format_objective_history(), format_todo_list() (+10 more)
+Cohesion: 0.08
+Nodes (10): build_target_query(), _coerce_priority(), format_chain_context(), format_execution_trace(), format_objective_history(), format_todo_list(), LLMDecision, _truncate() (+2 more)
 
 ### Community 158 - "load_local_module"
-Cohesion: 0.12
-Nodes (5): load_local_module(), TestModuleLoader, TestSupervisor, TestLoaderRobustness, TestSingleInstance
+Cohesion: 0.11
+Nodes (6): load_local_module(), check_knowledge(), TestModuleLoader, TestSupervisor, TestLoaderRobustness, TestSingleInstance
 
 ### Community 159 - "run_red_team_async"
 Cohesion: 0.04
-Nodes (25): set_verbose(), tool_output_cap(), _fmt(), LogWorker, _agent_graph_cls(), _classify_termination(), _install_sigterm_save(), main() (+17 more)
+Nodes (24): set_verbose(), tool_output_cap(), _fmt(), LogWorker, run_engagement(), _agent_graph_cls(), _classify_termination(), _install_sigterm_save() (+16 more)
 
 ### Community 160 - "test_drive.py"
 Cohesion: 0.05
 Nodes (11): TestContinuation, TestControllerWiring, TestDrive, TestDriveOffSwitch, TestDriveSectionFunctional, gen(), TestEpistemic, TestReflexActions (+3 more)
 
+### Community 161 - "is_dangerous"
+Cohesion: 0.07
+Nodes (4): is_dangerous(), TestDispatchGuardrails, TestGuardrailsBlockedPatterns, TestGuardrailsEdgeCases
+
 ### Community 162 - "TestFieldModel"
-Cohesion: 0.09
+Cohesion: 0.10
 Nodes (5): _bespoke_provider_keys(), _custom_provider_choices(), _default_model_hint(), provider_choices(), TestFieldModel
 
 ### Community 163 - "test_authorizations.py"
-Cohesion: 0.06
-Nodes (6): TestCli, TestLedger, TestLedgerWriteIsAtomic, TestProgramPage, TestProviderNoiseSilenced, TestScopeUrl
+Cohesion: 0.07
+Nodes (5): TestCli, TestLedgerWriteIsAtomic, TestProgramPage, TestProviderNoiseSilenced, TestScopeUrl
 
 ### Community 164 - "test_v210_features.py"
-Cohesion: 0.07
-Nodes (14): build_timeline(), clean_workspace(), find_stale(), _normalize_ts(), probe_lab(), render_campaign(), run_campaign(), tail_file() (+6 more)
+Cohesion: 0.06
+Nodes (15): build_timeline(), clean_workspace(), find_stale(), _normalize_ts(), probe_lab(), render_campaign(), run_campaign(), tail_file() (+7 more)
 
-### Community 165 - "test_kb_tools.py"
-Cohesion: 0.03
-Nodes (32): [2.7.0] — 2026-08-17 — OPERATORS CLI + KB TOOLKIT, Added, Added, Changed, Fixed, run_kb_diff(), run_kb_read(), kb_diff() (+24 more)
+### Community 165 - "test_packaging.py"
+Cohesion: 0.14
+Nodes (6): _pyproject_version(), test_declared_package_data_exists(), test_dependencies_pinned_like_requirements(), test_entry_point_invocable(), test_pyproject_version_matches_version_json(), TestDocsSync
 
 ### Community 166 - "constants.ts"
 Cohesion: 0.17
@@ -1837,32 +1872,36 @@ Cohesion: 0.24
 Nodes (5): _format_trace(), promote_learnings(), _record_learnings(), run_self_critique(), _write_report()
 
 ### Community 170 - "engagement_templates.py"
-Cohesion: 0.21
-Nodes (7): engage(), sys_executable(), apply_template(), _dir(), list_templates(), save_template(), schedule_engagement()
+Cohesion: 0.25
+Nodes (5): apply_template(), _dir(), list_templates(), save_template(), schedule_engagement()
 
 ### Community 171 - "verdict.py"
-Cohesion: 0.06
-Nodes (16): align(), _score_of(), adjudicate(), _distill_dead_battery(), triage(), assess(), _collect_evidence(), _deterministic_fallback() (+8 more)
+Cohesion: 0.09
+Nodes (8): align(), _score_of(), adjudicate(), _distill_dead_battery(), triage(), phrase(), shadow_supervisor(), verdict()
 
 ### Community 172 - "ops_api.py"
-Cohesion: 0.03
-Nodes (91): kill_agent(), find_folder(), _clean_finding_title(), _is_secret_key(), redact(), _agents(), _bus(), _cfg() (+83 more)
+Cohesion: 0.01
+Nodes (178): threads(), _atomic_write(), claim_agent_folder(), create(), delete(), find_folder(), leader_permissions(), list_swarms() (+170 more)
 
 ### Community 173 - "route_tool"
-Cohesion: 0.03
-Nodes (20): route_tool(), _with_error_hints(), _with_fallback_hint(), check_perms(), _denied_patterns(), _matches(), cache_check(), _cache_key() (+12 more)
+Cohesion: 0.07
+Nodes (7): route_tool(), TestTheKillerCase, TestMeshTools, TestRouteTool, TestToolNotFound, TestDispatch, TestRouteToolEnforcement
 
 ### Community 174 - "session_replay.py"
 Cohesion: 0.17
 Nodes (7): fork_from_iteration(), get_latest_session(), __getattr__(), list_sessions(), load_session_summary(), _replay_dir(), save_session()
 
 ### Community 175 - "worker_loop.py"
-Cohesion: 0.06
-Nodes (28): run_ledger_cmd(), _dead_regions_hint(), execute_intent(), _failure_note(), _hunt_policy(), _mode_doctrine(), _reasoning_tap(), flush() (+20 more)
+Cohesion: 0.04
+Nodes (44): _blocks(), for_model(), images(), _kind_of(), parse(), _dead_regions_hint(), execute_intent(), _failure_note() (+36 more)
+
+### Community 176 - "test_namespace_unifier.py"
+Cohesion: 0.17
+Nodes (8): _modules_only_package(), _probe(), test_a_name_nobody_imported_through_is_simply_not_loaded(), test_a_namespace_package_is_one_object_too(), test_a_package_that_exists_only_in_the_modules_tree_imports_normally(), test_a_subpackage_is_one_object_whichever_name_came_first(), test_an_aliased_module_keeps_its_own_identity_so_reload_still_works(), test_the_names_a_test_file_imports_in_one_line_do_not_split_the_package()
 
 ### Community 177 - "ModuleManager"
-Cohesion: 0.05
-Nodes (23): run_module_manager(), _all_units(), install(), InstallError, is_enabled(), list_modules(), _load_state(), module_info() (+15 more)
+Cohesion: 0.12
+Nodes (3): _key_stream(), main(), ModuleManager
 
 ### Community 178 - "confirm_global_action"
 Cohesion: 0.17
@@ -1873,44 +1912,44 @@ Cohesion: 0.19
 Nodes (3): _module_level_imports(), _own_namespace(), TestModuleBoundaries
 
 ### Community 180 - "model_meta.py"
-Cohesion: 0.07
-Nodes (25): _cache_path(), _catalog(), _fetch_catalog(), _find_model_node(), _load_cached(), _lookup_in_catalog(), _lookup_pricing(), _model_in_node() (+17 more)
+Cohesion: 0.08
+Nodes (22): _cache_path(), _catalog(), _fetch_catalog(), _find_model_node(), _load_cached(), _lookup_in_catalog(), _lookup_pricing(), _model_in_node() (+14 more)
 
 ### Community 181 - "Registry"
-Cohesion: 0.10
-Nodes (12): BootReport, Registry, _bundled(), TestRegistryRootPrecedence, TestNestedScan, TestModulesTreeScanned, TestPacksBoot, TestVendoredEstate (+4 more)
+Cohesion: 0.11
+Nodes (11): BootReport, Registry, Unit, _bundled(), TestNestedScan, TestModulesTreeScanned, TestPacksBoot, manifest() (+3 more)
 
 ### Community 183 - "auth_session.py"
-Cohesion: 0.06
-Nodes (26): browser_login_capture(), _browser_root(), _capture_localstorage(), check_session(), _config_root(), cookie_string_to_state(), _default_cookie_domain(), _jar_sig() (+18 more)
+Cohesion: 0.07
+Nodes (24): browser_login_capture(), _browser_root(), _capture_localstorage(), check_session(), _config_root(), cookie_string_to_state(), _default_cookie_domain(), _jar_sig() (+16 more)
 
 ### Community 184 - "tool_manifest.py"
 Cohesion: 0.04
 Nodes (24): _aptize(), _derive_verify(), _entry_for(), install_plan(), _line_runtime(), manifest(), normalize_platform(), _override_for() (+16 more)
 
-### Community 185 - "secret_patterns.py"
-Cohesion: 0.24
-Nodes (9): _entropy(), entropy_check(), assess_credential_risk(), calculate_entropy(), classify_credential(), CredentialClass, is_likely_secret(), suggest_tools_for_cwe() (+1 more)
+### Community 185 - "cve_mirror.py"
+Cohesion: 0.14
+Nodes (4): KnowledgeModule, load_kev(), search_kev(), _workspace_caches()
 
 ### Community 186 - "stealth.py"
-Cohesion: 0.18
+Cohesion: 0.15
 Nodes (7): browser_identity(), is_on(), pace(), pacing_enabled(), pacing_tick(), pacing_wait(), sanitize_command()
 
 ### Community 187 - "data_stores.py"
 Cohesion: 0.10
 Nodes (32): _bus_address(), _bus_topology(), _cached(), _cfg(), _coordinator_running(), _count_lines(), _credential_names(), declare() (+24 more)
 
-### Community 188 - "module_sdk.py"
-Cohesion: 0.22
-Nodes (5): scaffold_module(), test_pack(), validate_module(), _vendored_home(), TestModuleSdk
+### Community 188 - "dataclasses"
+Cohesion: 0.06
+Nodes (13): auth_picker_question(), AuthChoice, capture_note_for(), derive_target(), looks_like_auth_question(), parse_auth_choice(), repair_login_url(), Action (+5 more)
 
 ### Community 189 - "RedInputReader"
-Cohesion: 0.05
+Cohesion: 0.04
 Nodes (3): next_mode(), RedInputReader, TestIntelligenceAndAsk
 
 ### Community 190 - "provision.py"
 Cohesion: 0.07
-Nodes (32): archive_box(), repo_root(), run_in_box(), _apt_package(), build(), ensure_ws(), _host_ca_pem(), _network_ok() (+24 more)
+Nodes (21): _apt_package(), _box_line(), build(), ensure_ws(), _fallback_attempts(), _host_ca_pem(), _network_ok(), _present() (+13 more)
 
 ### Community 191 - "productivity.py"
 Cohesion: 0.05
@@ -1924,33 +1963,33 @@ Nodes (19): FakeAgent, FakeGraph, _ok_events(), _ok_stream(), _provider_flake(),
 Cohesion: 0.10
 Nodes (14): box adopt — bring your own container (2026-10-24), box config + provider-key plumbing (2026-10-23 — the 5-second engagement crash), box: full engine compatibility + clean build rows + `box shell` (2026-10-24), box tui: live build screen colors + the stage-state fix (2026-10-24), engine picker, fixes, nothing hardcoded — the 2026-10-23 sweep (PERMANENT ruling), the declarative tool manifest (2026-10-22) (+6 more)
 
-### Community 194 - "sys"
+### Community 194 - "time"
 Cohesion: 0.02
-Nodes (46): build(), parse(), _health(), create_export(), _sweep_orphans(), mcp_msf_console(), mcp_msf_session(), _start_msf() (+38 more)
+Nodes (102): digest_args(), _cookie_ok(), _core_balance(), health(), impersonate(), job_out(), panel(), payout() (+94 more)
 
 ### Community 195 - "test_reflex.py"
 Cohesion: 0.05
 Nodes (10): _decision_pack(), _decision_unpack(), shadow_file(), TestDrifter, TestGroundedPhrasing, gen(), TestLocalClassifier, TestOracle (+2 more)
 
 ### Community 196 - "test_weaponization.py"
-Cohesion: 0.06
-Nodes (8): _honesty_check(), TestAttackScenarios, TestClassWeights, TestDirective, TestFindingWeight, TestSatiation, TestSeverityHonesty, TestWeaponsBlock
+Cohesion: 0.04
+Nodes (8): TestAttackScenarios, TestClassWeights, TestCoverageGateWeights, TestDirective, TestFindingWeight, TestRedFlags, TestSatiation, TestWeaponsBlock
 
 ### Community 197 - "test_operator_tui.py"
 Cohesion: 0.03
-Nodes (28): test_audit_matched_by_engagement_dir(), test_clear_suppresses_old_chat(), test_commands_feedback(), test_dead_pid_dropped_and_pruned(), test_detail_pager_hides_blank_stub_iterations(), test_detail_panel_survives_dirty_tool_output(), test_full_render_at_sizes(), test_header_and_overview_dedup_and_totals() (+20 more)
+Nodes (27): test_audit_matched_by_engagement_dir(), test_clear_suppresses_old_chat(), test_commands_feedback(), test_dead_pid_dropped_and_pruned(), test_detail_pager_hides_blank_stub_iterations(), test_detail_panel_survives_dirty_tool_output(), test_full_render_at_sizes(), test_history_down_from_live_never_crashes() (+19 more)
 
-### Community 198 - "intel.py"
-Cohesion: 0.12
-Nodes (8): check_knowledge(), _db_path(), _fts_match_expr(), __getattr__(), NOTES_DIR(), search_kb(), surface_verdict(), TestPhraseQueries
+### Community 198 - "BrowserCore"
+Cohesion: 0.19
+Nodes (4): BrowserCore, work(), _max_contexts(), TestBrowserDaemonCaps
 
 ### Community 199 - "availability.py"
 Cohesion: 0.06
-Nodes (26): os_name(), _adapt(), binary_status(), _dependency_available(), detect_package_manager(), _env_pip(), install_hint(), missing_binaries() (+18 more)
+Nodes (15): _adapt(), binary_status(), _dependency_available(), detect_package_manager(), _env_pip(), install_hint(), missing_binaries(), _os_release_text() (+7 more)
 
-### Community 200 - "finding-priority.ts"
-Cohesion: 0.24
-Nodes (10): compareFindingsByBusinessPriority(), FindingBusinessPriority, getFindingPriority(), ImpactAssessmentSchema, isHeuristicImpactAssessment(), PRIORITIES, PrioritizableFinding, TECHNICAL_SEVERITY (+2 more)
+### Community 200 - "test_bypass_403.py"
+Cohesion: 0.15
+Nodes (7): acl_server(), _fast_pacing(), test_bad_url_is_clean_error(), test_battery_finds_bypasses(), test_dispatch_route_registered(), test_one_variant_exception_never_kills_the_battery(), test_zero_wins_names_untried_avenues()
 
 ### Community 201 - "_tunnel_vision_notice"
 Cohesion: 0.32
@@ -1961,11 +2000,11 @@ Cohesion: 0.22
 Nodes (15): _count_exchanges(), _duration_s(), _extract_field(), _fmt_duration(), generate_report(), _read_coverage(), _read_facts(), _read_findings() (+7 more)
 
 ### Community 203 - "test_console_ui.py"
-Cohesion: 0.06
-Nodes (11): graceful_error(), is_error(), loot_in(), _fresh_state(), TestInstallScript, TestInstantPause, TestLiveGuidanceInjection, TestLoot (+3 more)
+Cohesion: 0.05
+Nodes (10): loot_in(), _fresh_state(), TestInstallScript, TestInstantPause, TestLabelFreeTranscript, TestLiveGuidanceInjection, TestLoot, TestNoSaidDivider (+2 more)
 
 ### Community 204 - "inject_probe.py"
-Cohesion: 0.20
+Cohesion: 0.22
 Nodes (7): merge_wordlists(), sample_wordlist(), _classify_context(), inject_probe(), _fire(), _nonce(), _probe()
 
 ### Community 205 - "hypotheses.py"
@@ -1974,106 +2013,98 @@ Nodes (9): on_finding_confirmed(), add_chain_hypotheses(), auto_clear_from_trace
 
 ### Community 206 - "http_tools.py"
 Cohesion: 0.06
-Nodes (18): creds_get(), apply_credential(), register_credential(), _shared_store_get(), http_request(), get_session(), is_rate_limited(), jitter() (+10 more)
+Nodes (22): creds_get(), apply_credential(), register_credential(), _shared_store_get(), apply_patch(), _base_dir(), __getattr__(), http_request() (+14 more)
 
 ### Community 207 - "rows.py"
 Cohesion: 0.10
-Nodes (24): planner_system_prompt(), add_intent(), _all(), _append(), _compute_parent(), _file(), insert_asset(), last_facts() (+16 more)
+Nodes (22): planner_system_prompt(), add_intent(), _all(), _append(), _compute_parent(), _file(), insert_asset(), last_facts() (+14 more)
 
 ### Community 208 - "availability"
 Cohesion: 0.07
 Nodes (28): availability, mcp_browser_auth_restore, mcp_browser_close, mcp_browser_cookies, mcp_browser_extract, mcp_browser_goto, mcp_browser_intercept_clear, mcp_browser_net_start (+20 more)
-
-### Community 209 - "search_cve"
-Cohesion: 0.19
-Nodes (4): _extract_cvss(), _is_kev(), search_cve(), TestCVSSHelpers
 
 ### Community 211 - "load_pack"
 Cohesion: 0.11
 Nodes (9): load_pack(), TestCronQueryPayload, TestDnsSec, fake_get(), TestFileKit, TestHashGen, TestNetUtils, TestPyRun (+1 more)
 
 ### Community 212 - "addons/entry.py"
-Cohesion: 0.09
-Nodes (12): addon_roots(), catalog_text(), _doc_of(), get_addon_tools(), PackModule, _params_of(), scan_addons(), adopt_addon() (+4 more)
+Cohesion: 0.08
+Nodes (16): addon_roots(), catalog_text(), _doc_of(), PackModule, _params_of(), scan_addons(), adopt_addon(), scaffold_module() (+8 more)
 
 ### Community 213 - "browser_daemon.py"
-Cohesion: 0.07
-Nodes (19): run_browser_cmd(), _alive(), BrowserClient, daemon_process(), ensure_daemon(), _max_contexts(), _pid_is_browser_daemon(), port_file() (+11 more)
+Cohesion: 0.09
+Nodes (18): run_browser_cmd(), _alive(), BrowserClient, daemon_process(), ensure_daemon(), _pid_is_browser_daemon(), port_file(), read_port() (+10 more)
 
 ### Community 214 - "tui/console_ui.py"
-Cohesion: 0.05
-Nodes (15): _crash_log(), _fit(), _fireteam_agent_rows(), _fireteam_live_count(), _fireteam_snapshot(), _fireteam_total(), _guarded(), wrapper() (+7 more)
+Cohesion: 0.06
+Nodes (16): _crash_log(), _fireteam_agent_rows(), _fireteam_live_count(), _fireteam_snapshot(), _fireteam_total(), graceful_error(), _guarded(), wrapper() (+8 more)
 
-### Community 215 - "test_env_loading.py"
-Cohesion: 0.14
-Nodes (4): env_file(), test_parses_plain_quoted_and_exported_entries(), test_the_env_file_wins_over_an_inherited_shell_value(), TestSettingsKeyRoundTrip
+### Community 215 - "set_provider_key"
+Cohesion: 0.11
+Nodes (4): edit_api_key_curses(), set_provider_key(), TestApiKeyRow, TestSettingsKeyRoundTrip
 
 ### Community 216 - "pricing.ts"
 Cohesion: 0.18
 Nodes (6): ModelRates, ModelTokenUsage, TokenUsageForPricing, ScanCostLedgerLike, ScanPlanExecution, ScanReport
 
-### Community 217 - "TypewriterStream"
-Cohesion: 0.06
-Nodes (3): _md_line(), _smart_cut(), TypewriterStream
-
 ### Community 218 - "report_exporter.py"
-Cohesion: 0.19
-Nodes (7): _catalog_roots(), _catalog_receipts(), _ensure_dir(), generate_report(), __getattr__(), _reports_dir(), _safe_id()
+Cohesion: 0.16
+Nodes (8): _catalog_roots(), _find_prior_failures(), _catalog_receipts(), _ensure_dir(), generate_report(), __getattr__(), _reports_dir(), _safe_id()
 
 ### Community 219 - "contextlib"
-Cohesion: 0.03
-Nodes (56): propagate_confirmed(), render_peer_findings(), boxes(), _check_key(), data_q(), get_or_create_key(), health(), _key_file() (+48 more)
+Cohesion: 0.02
+Nodes (93): main(), operator_menu(), _run_cli(), _swarm_menu(), propagate_confirmed(), render_peer_findings(), boxes(), _check_key() (+85 more)
 
 ### Community 220 - "TestBandit"
 Cohesion: 0.22
 Nodes (3): TestBandit, db(), fresh_agents()
 
-### Community 221 - "devtoolsk/main.py"
-Cohesion: 0.17
-Nodes (7): basic_stats(), json_tool(), text_diff(), ts_convert(), auth_diff(), _send(), test_auth_diff_observes_both_200()
-
-### Community 222 - "EventLog"
-Cohesion: 0.05
-Nodes (10): EventLog, _record_mission(), log(), TestAppend, TestReplay, journal(), test_is_resumable_filter(), test_resume_launches_with_reconstructed_state() (+2 more)
+### Community 221 - "_generate_with_retry"
+Cohesion: 0.16
+Nodes (8): _generate_with_retry(), test_a_caller_may_bound_the_wait(), always_down(), test_after_three_attempts_the_gap_is_ten_seconds(), test_an_unmatched_error_stops_after_three_attempts(), test_retries_on_the_operator_cadence_then_succeeds(), flaky(), test_the_worker_cap_stops_at_100_attempts()
 
 ### Community 223 - "_dispatch"
-Cohesion: 0.12
-Nodes (10): _attach_listeners(), _on_request(), _on_response(), _browser_loop(), _click(), _dispatch(), _get_page(), _inject_session_jar() (+2 more)
+Cohesion: 0.08
+Nodes (14): _attach_listeners(), _on_request(), _on_response(), _boot_browser(), _browser_loop(), _click(), _dispatch(), _get_page() (+6 more)
 
 ### Community 225 - "mesh_channels.py"
-Cohesion: 0.04
-Nodes (57): append_line(), chain_verdict(), channel_dir(), channel_entries(), channels_root(), _current_seq(), _cursor_path(), _dir_file() (+49 more)
+Cohesion: 0.02
+Nodes (97): append_line(), chain_verdict(), channel_dir(), channel_entries(), channels_root(), _current_seq(), _cursor_path(), _dir_file() (+89 more)
 
 ### Community 226 - "pytest"
-Cohesion: 0.05
-Nodes (27): generate_skill(), main(), boot_lab(), child_main(), contextlib_suppress, drive(), _free_port(), install_fake_provider() (+19 more)
+Cohesion: 0.06
+Nodes (24): boot_lab(), child_main(), contextlib_suppress, drive(), _free_port(), install_fake_provider(), main(), show_screen() (+16 more)
 
 ### Community 228 - "model_routing.py"
-Cohesion: 0.07
-Nodes (30): _call_reads_images(), apply_routing(), model_for(), model_owners(), model_owners_path(), _owner_in_config(), owner_of(), _registered_providers() (+22 more)
+Cohesion: 0.06
+Nodes (32): provider_key_env(), _call_reads_images(), apply_routing(), model_for(), model_owners(), model_owners_path(), _owner_in_config(), owner_of() (+24 more)
 
 ### Community 229 - "boot"
-Cohesion: 0.07
-Nodes (9): [3.9.0] — 2026-08-18 — CORE TIER COMPLETE (PHASE 2), boot(), _import_entry(), TestKernelSurface, DemoModule, TestBoot, TestAgentModuleBoots, TestPlatformModule (+1 more)
+Cohesion: 0.04
+Nodes (15): boot(), _import_entry(), TestCliSurface, TestDigest, TestKernelSurface, DemoModule, TestBoot, Mod (+7 more)
 
 ### Community 230 - "tui/session_control.py"
 Cohesion: 0.05
-Nodes (19): _fmt_tok(), build_attack_chains(), build_pause_handlers(), _audit(), _cost(), _sessions(), _state(), _template() (+11 more)
+Nodes (18): _fmt_tok(), build_attack_chains(), build_pause_handlers(), _audit(), _cost(), _sessions(), _state(), _template() (+10 more)
 
-### Community 233 - "TestDriftFormattingAndExemptions"
-Cohesion: 0.18
-Nodes (3): analyse_drift(), format_cause(), TestDriftFormattingAndExemptions
+### Community 232 - "._think"
+Cohesion: 0.08
+Nodes (11): assess(), _collect_evidence(), _deterministic_fallback(), format_intervention(), _llm_assess(), _question_for(), _shadow(), track_outcome() (+3 more)
 
-### Community 234 - "_generate_with_retry"
-Cohesion: 0.13
-Nodes (10): _generate_with_retry(), sleep_log(), test_a_caller_may_bound_the_wait(), always_down(), test_after_three_attempts_the_gap_is_ten_seconds(), test_an_unmatched_error_stops_after_three_attempts(), test_retries_on_the_operator_cadence_then_succeeds(), flaky() (+2 more)
+### Community 233 - "_state_result_message"
+Cohesion: 0.21
+Nodes (4): distill_result(), extract_secret_excerpts(), _state_result_message(), TestR1Distillation
+
+### Community 234 - "console_engagement_visibility.py"
+Cohesion: 0.32
+Nodes (8): api(), check(), finish(), journal(), main(), rgb(), say(), wait_until()
 
 ### Community 235 - "authorizations.py"
 Cohesion: 0.08
 Nodes (27): _ledger_lines(), add_authorization(), authorization_line(), bind_program_scope(), _cfg_dir(), fetch_page(), _host_of(), _key_path() (+19 more)
 
 ### Community 237 - "test_native_oracle.py"
-Cohesion: 0.09
+Cohesion: 0.08
 Nodes (15): The Rust core, [3.7.0] — 2026-08-18 — RUST HEART (PHASE 1.5), check_paths(), _is_within(), _normalize(), _resolve(), resolve_dag(), source() (+7 more)
 
 ### Community 239 - "ADR-002: JSON Knowledge Graph over Neo4j"
@@ -2085,40 +2116,40 @@ Cohesion: 0.06
 Nodes (5): ask_operator_answer(), RunBox, _join(), TestAnswerFlowFieldBugs, typer()
 
 ### Community 241 - "Context"
-Cohesion: 0.06
-Nodes (5): NullAudit, ToolAudit, Context, TestContext, TestRepoCleanliness
+Cohesion: 0.08
+Nodes (3): Context, TestContext, TestRepoCleanliness
 
 ### Community 242 - "rt"
 Cohesion: 0.09
-Nodes (7): TestTerminationBanners, TestNoSilentEndings, TestRunRedTeamSync, isolated(), _mk(), no_hunt(), rt()
+Nodes (7): TestTerminationBanners, TestNoSilentEndings, isolated(), _mk(), no_hunt(), rt(), TestStaleUiState
 
 ### Community 243 - "load_pack"
 Cohesion: 0.07
 Nodes (16): FakeResp, load_pack(), TestApkStatics, TestBackupHunter, TestEmailHarvest, TestGraphql, TestIpaStatics, TestKerbTools (+8 more)
 
-### Community 244 - "metering.py"
-Cohesion: 0.25
-Nodes (5): _clean_name(), forecast(), leaderboard(), leaderboard_table(), _records()
+### Community 244 - "get_module_tools"
+Cohesion: 0.10
+Nodes (13): _modules(), run_status(), get_module_tools(), _clean_name(), forecast(), leaderboard(), leaderboard_table(), _records() (+5 more)
 
 ### Community 245 - "DecisionClient"
-Cohesion: 0.07
-Nodes (13): _fmt_plain(), human_value(), running_summary(), decide(), decision_config(), DecisionClient, _laya(), laya_status() (+5 more)
+Cohesion: 0.08
+Nodes (12): human_value(), running_summary(), decide(), decision_config(), DecisionClient, _laya(), laya_status(), local_classify() (+4 more)
 
-### Community 246 - "test_tools.py"
-Cohesion: 0.12
-Nodes (3): TestConstantsTmpDir, TestExecuteTerminalShellRouting, TestJobCancelKills
+### Community 246 - "mcp_terminal/main.py"
+Cohesion: 0.21
+Nodes (6): _drain(), _get_session(), mcp_shell_cd(), mcp_shell_close(), mcp_shell_exec(), TestMcpTerminalPtyRead
 
 ### Community 247 - "SuijinAgentGraph"
-Cohesion: 0.06
-Nodes (6): _factory(), SuijinAgentGraph, TestComponentHealthSweep, fake_think(), TestGraphBootDegrades, TestGovernor
+Cohesion: 0.10
+Nodes (3): _factory(), SuijinAgentGraph, TestGraphBootDegrades
 
 ### Community 248 - "test_web_session.py"
-Cohesion: 0.09
-Nodes (13): mcp_browser_close(), mcp_browser_goto(), mcp_browser_snapshot(), crawl(), _hermetic(), TestCrawl, citadel(), _free_port() (+5 more)
+Cohesion: 0.10
+Nodes (15): mcp_browser_close(), mcp_browser_goto(), mcp_browser_snapshot(), crawl(), proxy_capture(), _handle_client(), _serve(), TestCrawl (+7 more)
 
 ### Community 249 - "js_tools.py"
-Cohesion: 0.13
-Nodes (12): New tooling, Numbers, Suijin v5.3.0 — Field-hardened, Try it, What landed, _dead_keys_path(), _get(), google_key_probe() (+4 more)
+Cohesion: 0.10
+Nodes (17): Cost & provider reliability, Durability, Engagement console UI (rebuilt from field runs), New tooling, Supervisor: battle-buddy, not interferer, v5.3.0 — Field-hardened, Numbers, Suijin v5.3.0 — Field-hardened (+9 more)
 
 ### Community 250 - "pypi-publish"
 Cohesion: 0.06
@@ -2129,12 +2160,12 @@ Cohesion: 0.08
 Nodes (13): _clean(), _fake_gen(), gen(), _observe_wait(), _start(), TestDigest, TestExtraction, TestIntegration (+5 more)
 
 ### Community 252 - "tui.py"
-Cohesion: 0.17
-Nodes (11): _cmd_output_screen(), _get_key(), _has(), _run_build(), log(), progress(), stage_done(), worker() (+3 more)
+Cohesion: 0.14
+Nodes (14): _cmd_output_screen(), _get_key(), _has(), _run_build(), log(), progress(), stage_done(), worker() (+6 more)
 
-### Community 253 - "server/marketplace/__init__.py"
-Cohesion: 0.24
-Nodes (4): load_catalog(), _newer(), schema(), validate_entry()
+### Community 253 - "build_service"
+Cohesion: 0.17
+Nodes (6): flag_for(), build_service(), _count_probes(), _first(), _wrap(), wrapped()
 
 ### Community 254 - "vocabulary.ts"
 Cohesion: 0.24
@@ -2145,32 +2176,28 @@ Cohesion: 0.15
 Nodes (10): _announce_system(), broadcast(), _bus_publish(), dm(), _engagement_tag(), _recent_start(), _rotate_gc(), set_phase() (+2 more)
 
 ### Community 259 - "ExecutionStep"
-Cohesion: 0.18
-Nodes (5): ExecutionStep, new_agent_state(), TestStateMachine, TestExecutionStep, TestNewAgentState
+Cohesion: 0.13
+Nodes (7): ExecutionStep, new_agent_state(), TodoItem, TestStateMachine, TestExecutionStep, TestNewAgentState, TestTodoItem
 
 ### Community 260 - "core_utils/main.py"
 Cohesion: 0.18
 Nodes (9): apply_patch(), claim_flag(), _get_tools(), search_kb(), _stealth_ua(), apply_patch, claim_flag, Core Utils (`search_kb`, `apply_patch`, `claim_flag`) (+1 more)
 
-### Community 261 - "lookup"
-Cohesion: 0.29
-Nodes (3): _catalogs(), lookup(), TestCatalogLookup
-
 ### Community 262 - "chain_engine.py"
-Cohesion: 0.13
-Nodes (8): load_templates(), loom_render(), suggest(), template_ids(), track(), TestLoom, TestSuggest, TestTemplates
+Cohesion: 0.08
+Nodes (13): load_templates(), loom_render(), scan_indicators(), suggest(), template_ids(), track(), _seed_only(), TestCatalog (+5 more)
 
 ### Community 263 - "test_chat_operator.py"
 Cohesion: 0.09
 Nodes (42): _harness(), generate_step(), record(), run(), run_tool(), _image_attachments(), _kinds(), test_a_done_step_is_the_final_answer_and_ends_the_turn() (+34 more)
 
 ### Community 264 - "Changelog"
-Cohesion: 0.05
-Nodes (43): [1.0.0] — 2026-07-26, [2.11.1] — 2026-08-18 — DEEP-TEST PASS, [2.8.0] — 2026-08-17 — ABYSS CONSOLE (WEB DASHBOARD), [2.9.0] — 2026-08-18 — PURPLE ARENA, [3.10.0] — 2026-08-18 — FULL STACK BOOT (PHASE 3: RECOMMENDED TIER), [3.11.0] — 2026-08-18 — PACKS ASCEND (PHASE 3 COMPLETE), [3.12.0] — 2026-08-18 — MODULE MANAGER (PHASE 4), [3.13.0] — 2026-08-19 — KERNEL AUDITED (+35 more)
+Cohesion: 0.04
+Nodes (50): [1.0.0] — 2026-07-26, [2.11.1] — 2026-08-18 — DEEP-TEST PASS, [2.11.2] — 2026-08-18 — DEAD-CODE SWEEP (73 MODULES), [2.12.0] — 2026-08-18 — SUIJIN (FULL PRODUCT RENAME), [2.8.0] — 2026-08-17 — ABYSS CONSOLE (WEB DASHBOARD), [2.9.0] — 2026-08-18 — PURPLE ARENA, [3.10.0] — 2026-08-18 — FULL STACK BOOT (PHASE 3: RECOMMENDED TIER), [3.11.0] — 2026-08-18 — PACKS ASCEND (PHASE 3 COMPLETE) (+42 more)
 
 ### Community 265 - "scan_drop_skills"
 Cohesion: 0.13
-Nodes (7): _artifact_dir(), decay_report(), _drop_roots(), PackModule, read_skill(), scan_drop_skills(), TestScan
+Nodes (5): _drop_roots(), PackModule, scan_drop_skills(), TestBootGate, TestScan
 
 ### Community 266 - "Gobuster"
 Cohesion: 0.12
@@ -2184,21 +2211,25 @@ Nodes (8): run_wordlist_cmd(), catalog(), fetch(), _wordlists_dir(), wordlist_ca
 Cohesion: 0.12
 Nodes (7): publish_state(), refresh_runtime_block(), atomic_write(), locked(), locked_write(), TestFileLockConcurrency, bump()
 
-### Community 272 - "test_console_spawn_gate.py"
-Cohesion: 0.06
-Nodes (15): alternate_for(), annotate_missing_binary(), isolated_console(), test_a_deliberate_resubmission_gets_its_own_engagement(), test_an_echo_of_the_same_chat_create_returns_the_same_session(), isolated_console(), _no_hunt(), test_a_chat_create_never_echoes_into_a_recent_engagement() (+7 more)
+### Community 269 - "wrap_exec"
+Cohesion: 0.11
+Nodes (8): sandbox_exec_available(), wrap_exec(), shell_start(), shell_stop(), _contained_mode(), jail_root(), TestExecuteTerminalWiring, TestWrapExec
+
+### Community 272 - "_invalidate_backend_cache"
+Cohesion: 0.21
+Nodes (4): _invalidate_backend_cache(), test_on_confirmed_writes_kg(), test_record_finding_rejects_lab_markers_on_real_targets(), TestCrossTargetCredentialGuard
 
 ### Community 273 - "RedConfig"
-Cohesion: 0.07
-Nodes (13): BlueConfig, CostCapWarning, CostConfig, DeceptionConfig, HotfixConfig, RedConfig, ResponseConfig, ScorerConfig (+5 more)
+Cohesion: 0.11
+Nodes (4): RedConfig, TestZaiConfig, TestAutonomyAskPolicy, TestConfigValidation
 
 ### Community 274 - "bypass_403"
 Cohesion: 0.16
 Nodes (5): bypass_403(), _len_of(), _status_of(), _variants(), TestBypass403Verdicts
 
-### Community 275 - "web/__init__.py"
-Cohesion: 0.06
-Nodes (19): _ws(), __getattr__(), provider_icon(), _split_shape(), test_a_provider_key_write_lands_in_the_suijin_env_file(), test_settings_write_lands_in_the_file_the_readers_open(), test_a_provider_with_no_models_keeps_the_list_out_of_the_cache(), test_an_already_qualified_id_is_never_double_prefixed() (+11 more)
+### Community 275 - "test_console_models_list.py"
+Cohesion: 0.12
+Nodes (7): test_a_provider_with_no_models_keeps_the_list_out_of_the_cache(), test_an_already_qualified_id_is_never_double_prefixed(), test_catalog_provider_prefixed_ids_survive_qualification(), test_connecting_deepseek_saves_its_key_to_the_workspace_env(), test_settings_accept_a_catalog_providers_model(), test_the_default_model_provider_is_in_the_catalog(), test_the_model_id_travels_as_provider_wire_model()
 
 ### Community 276 - "race_test.py"
 Cohesion: 0.28
@@ -2210,83 +2241,99 @@ Nodes (11): box_memory_mib(), evaluate(), limit_for(), test_evaluate_thresholds(
 
 ### Community 278 - "_default_handlers"
 Cohesion: 0.11
-Nodes (9): _find_prior_failures(), _load_index(), _default_handlers(), compact(), _summarise(), findings(), h1(), out() (+1 more)
+Nodes (9): _load_index(), _default_handlers(), compact(), _summarise(), cost(), findings(), h1(), out() (+1 more)
+
+### Community 279 - "_Win"
+Cohesion: 0.08
+Nodes (4): cfg(), TestNonTty, TestRealTerminal, _Win
 
 ### Community 280 - "try_parse_llm_decision"
-Cohesion: 0.07
-Nodes (12): reset_highlight(), DateTimeEncoder, extract_first_object(), extract_json(), json_dumps_safe(), normalize_content(), repair_trailing_json_delimiters(), classify_web_vuln() (+4 more)
+Cohesion: 0.06
+Nodes (14): reset_highlight(), generate_response_node(), _json_dumps_safe(), DateTimeEncoder, extract_first_object(), extract_json(), json_dumps_safe(), normalize_content() (+6 more)
 
 ### Community 281 - "TestAdopt"
-Cohesion: 0.09
-Nodes (4): stage_profile(), TestAdopt, TestConfigSync, fake_run()
+Cohesion: 0.07
+Nodes (7): repo_root(), stage_profile(), stage_suijin(), _stream_repo_into_box(), TestAdopt, TestConfigSync, fake_run()
 
-### Community 282 - "test_bypass_403.py"
-Cohesion: 0.15
-Nodes (7): acl_server(), _fast_pacing(), test_bad_url_is_clean_error(), test_battery_finds_bypasses(), test_dispatch_route_registered(), test_one_variant_exception_never_kills_the_battery(), test_zero_wins_names_untried_avenues()
+### Community 282 - "test_tui_pty.py"
+Cohesion: 0.21
+Nodes (5): _kill_tree(), _log_text(), rig(), _send(), test_pause_chord_commands_and_resume()
 
-### Community 283 - "load_config"
-Cohesion: 0.10
-Nodes (7): load_config(), main(), sys_stdin_tty(), _console(), TestApplyAndSave, TestCursesScreen, TestNonTty
+### Community 283 - "_apply"
+Cohesion: 0.13
+Nodes (6): _apply(), _commit(), edit_field_curses(), _eq(), _console(), TestApplyAndSave
+
+### Community 285 - "Tier"
+Cohesion: 0.03
+Nodes (19): The kernel, Tier, _load_tools(), PackModule, _load_tools(), PackModule, _load_tools(), PackModule (+11 more)
 
 ### Community 286 - "test_fireteam.py"
-Cohesion: 0.06
-Nodes (15): _gen_script(), gen(), TestFindingsCompression, go(), TestNonBlockingAndDrain, go(), TestRegistryMirrorFailure, TestSubagentStreamIsolation (+7 more)
+Cohesion: 0.08
+Nodes (10): _gen_script(), TestFindingsCompression, go(), TestNonBlockingAndDrain, go(), TestRegistryMirrorFailure, TestTaskGate, go() (+2 more)
 
 ### Community 287 - "Hydra"
 Cohesion: 0.13
 Nodes (14): Custom port (SSH on 2222), Essential Flags, FTP brute-force, HTTP Form Bruteforce Syntax, HTTP POST form login, Hydra, Installation, MySQL brute-force (+6 more)
 
-### Community 289 - "agent_graph.py"
-Cohesion: 0.05
-Nodes (6): _merge_state(), TestEngagementScopeResets, TestProfileSeeding, TestSpeedDials, TestUnderdeclaredManifests, TestEventPlumbing
+### Community 288 - "manager.py"
+Cohesion: 0.10
+Nodes (17): run_module_manager(), _all_units(), install(), InstallError, is_enabled(), list_modules(), _load_state(), module_info() (+9 more)
 
-### Community 290 - "test_prompt_budget.py"
-Cohesion: 0.24
-Nodes (3): _boot(), TestPromptBudget, TestToolParity
+### Community 289 - "test_qa_verifier_seams.py"
+Cohesion: 0.14
+Nodes (3): TestInstallHintCommandShape, TestProfileSeeding, TestUnderdeclaredManifests
 
 ### Community 292 - "test_autonomy.py"
-Cohesion: 0.06
-Nodes (12): FakeAgent, FakeGraph, isolated(), _ok_events(), _run(), TestAdjustConfigGuard, ask_then_done(), TestSigtermSave (+4 more)
+Cohesion: 0.10
+Nodes (8): FakeAgent, FakeGraph, isolated(), _ok_events(), _run(), TestAdjustConfigGuard, ask_then_done(), TestSigtermSave
 
 ### Community 293 - "scope_pull"
-Cohesion: 0.11
-Nodes (11): scope_pull(), _Resp, TestBugcrowd, TestErrors, grab(), TestH1, grab(), TestImmunefi (+3 more)
+Cohesion: 0.09
+Nodes (13): scope_pull(), TestGenerateAmd, fake_post(), _Resp, TestBugcrowd, TestErrors, grab(), TestH1 (+5 more)
 
 ### Community 295 - "test_anti_hallucination.py"
 Cohesion: 0.06
 Nodes (7): _hermetic(), _marker_check_short(), TestCatalogExploit, TestCveAntiHallucination, TestEchoBlock, TestMarkerQuality, TestSystemSeverity
 
 ### Community 296 - "url_dedup"
-Cohesion: 0.17
+Cohesion: 0.11
 Nodes (5): _template_of(), url_dedup(), url_merge(), url_rewrite(), TestUrlHygiene
 
-### Community 298 - "conftest.py"
-Cohesion: 0.10
-Nodes (11): _reset_cwd(), _calibrate_rss_divisor(), mock_provider(), _no_live_keys(), pytest_runtest_teardown(), reset_cost_tracking(), reset_module_singletons(), _reset() (+3 more)
+### Community 298 - "run_subagent"
+Cohesion: 0.22
+Nodes (5): _build_system_prompt(), _compress_findings(), _llm_timeout(), run_subagent(), TestFireteamDoctrine
 
-### Community 300 - "time"
+### Community 299 - "Module"
 Cohesion: 0.03
-Nodes (52): provider failover: stop misattributing outages (2026-10-23), _load(), locked_down(), _path(), record_canary(), record_probe(), _save(), tar_pitted() (+44 more)
+Nodes (18): Module, _load_tools(), PackModule, ConsoleModule, _load_tools(), PackModule, _load_tools(), PackModule (+10 more)
+
+### Community 300 - "test_ai_calls.py"
+Cohesion: 0.15
+Nodes (9): run_all(), test_config_loading(), test_deepseek_specific(), test_env_loading(), test_error_handling(), test_huggingface(), test_provider_routing(), test_response_time() (+1 more)
 
 ### Community 301 - "coverage.py"
 Cohesion: 0.09
 Nodes (16): render_scoreboard(), scoreboard(), _tested_count(), asset_of(), completion_blocked(), coverage_check(), _load(), mark() (+8 more)
 
 ### Community 302 - "test_wall_memo.py"
-Cohesion: 0.07
-Nodes (8): _schema_tools(), TestContractDrift, TestSlice1_Alternates, TestSlice1_Drift, TestSlice2_Rows, TestSlice3_Traffic, TestSlice4_Planner, TestSlice5_Retest
+Cohesion: 0.06
+Nodes (8): TestContractDrift, _rows_ws(), TestSlice1_Alternates, TestSlice1_Drift, TestSlice2_Rows, TestSlice3_Traffic, TestSlice4_Planner, TestSlice5_Retest
 
 ### Community 303 - "http_replay.py"
 Cohesion: 0.09
 Nodes (24): _add_query(), _aimd(), apply_codec(), apply_mutation(), _body_json(), _budget_spend(), _codec_url(), _curl_of() (+16 more)
 
 ### Community 304 - "session_close"
-Cohesion: 0.07
-Nodes (28): _bus_addr_direct(), _chat_forget(), _mirror_swarm_status(), _prune_engagement(), _publish(), _remember(), saved_delete(), session_close() (+20 more)
+Cohesion: 0.06
+Nodes (34): _bus_addr_direct(), _chat_forget(), _leader_swarm_id(), _leader_tool(), _mirror_swarm_status(), _open_intents_summary(), _prune_engagement(), prune_stopped() (+26 more)
 
 ### Community 305 - "dev-console.tsx"
 Cohesion: 0.41
 Nodes (10): DevConsole(), Line, classifyResult(), completeDraft(), completionsFor(), enterAction(), HistoryWalk, navigateHistory() (+2 more)
+
+### Community 307 - "workspace"
+Cohesion: 0.16
+Nodes (7): _ws(), __getattr__(), _split_shape(), test_a_provider_key_write_lands_in_the_suijin_env_file(), test_settings_write_lands_in_the_file_the_readers_open(), runtime(), workspace()
 
 ### Community 308 - "finding_triage.py"
 Cohesion: 0.20
@@ -2296,17 +2343,21 @@ Nodes (8): check_new_entry(), _host_of(), mark(), _path_of(), _poc_set(), render
 Cohesion: 0.27
 Nodes (4): box_environment_contract(), host_environment_contract(), in_box(), render_environment_contract()
 
-### Community 311 - "threading"
-Cohesion: 0.05
-Nodes (17): _guardrail(), _register_proc(), _active_sink(), CommandResult, run_command(), _run_streaming(), _egress_guard(), execute_terminal() (+9 more)
+### Community 311 - "guard"
+Cohesion: 0.10
+Nodes (7): _guardrail(), _check_rate(), _config(), guard(), _MutableLedger, mutation_allow_patterns(), scope_patterns()
+
+### Community 312 - "config_models.py"
+Cohesion: 0.20
+Nodes (9): BlueConfig, CostCapWarning, CostConfig, DeceptionConfig, HotfixConfig, ResponseConfig, ScorerConfig, SOCConfig (+1 more)
 
 ### Community 313 - "shared/index.ts"
 Cohesion: 0.04
-Nodes (82): WorkflowChat(), advanceWorkflowDraftBase(), WorkflowDefinitionEditor(), workflowDraftHasConflict(), addWorkflowPhase(), linearWorkflowNodes(), removeWorkflowPhase(), workflowInput() (+74 more)
+Nodes (102): improvementSummary(), labels, LearningEvent, LearningImprovement, LearningKnowledge, learningLabel(), LearningPanel(), LearningStatus() (+94 more)
 
-### Community 315 - "keys.py"
-Cohesion: 0.19
-Nodes (6): _digest_int(), forge_confused(), hs256_with_pem(), issue_rs256(), rs256_sign(), rs256_verify()
+### Community 315 - "test_credential_env.py"
+Cohesion: 0.18
+Nodes (3): _store(), TestEnvNaming, TestGuidanceAndMasking
 
 ### Community 317 - "oracle.py"
 Cohesion: 0.08
@@ -2316,17 +2367,13 @@ Nodes (15): _check_evidence(), diagnose(), generate_hypotheses(), generate_hypot
 Cohesion: 0.13
 Nodes (20): _columns(), _connect(), directory_reader(), counter(), listing(), reader(), json_reader(), counter() (+12 more)
 
-### Community 319 - "http_tools.py"
-Cohesion: 0.10
-Nodes (11): apply_patch(), _base_dir(), __getattr__(), read_file(), _resolve_target(), _session(), _truncate(), write_file() (+3 more)
-
 ### Community 321 - "test_inject_probe.py"
-Cohesion: 0.12
-Nodes (9): citadel(), _facts(), _kill_port(), TestCMD, TestLFI, TestSQLi, TestSSTI, TestUnit (+1 more)
+Cohesion: 0.10
+Nodes (10): citadel(), _facts(), _kill_port(), TestCMD, TestLFI, TestSQLi, TestSSTI, TestUnit (+2 more)
 
 ### Community 323 - "kg_backend.py"
-Cohesion: 0.22
-Nodes (8): Alternatives Not Pursued, backend_status(), _bolt_reachable(), _config_backend(), _config_setting(), _config_uri(), _env_var(), get_backend()
+Cohesion: 0.13
+Nodes (10): Alternatives Not Pursued, backend_status(), _bolt_reachable(), _config_backend(), _config_setting(), _config_uri(), _env_var(), get_backend() (+2 more)
 
 ### Community 325 - "parameters"
 Cohesion: 0.22
@@ -2337,12 +2384,12 @@ Cohesion: 0.09
 Nodes (8): run_load_cmd(), _state(), TestGroundedReports, TestLoad, TestRecentBundlesAndPicker, TestResumeConfigMerge, TestResumeWiring, TestSave
 
 ### Community 328 - "bench.py"
-Cohesion: 0.09
-Nodes (21): down(), up(), run_bench_cmd(), _append_history(), _append_learnings(), _bench_dir(), bench_history(), _boot_lab() (+13 more)
+Cohesion: 0.08
+Nodes (23): down(), telemetry(), up(), run_bench_cmd(), run_lab(), _append_history(), _append_learnings(), _bench_dir() (+15 more)
 
 ### Community 330 - "suijin_modules_tools_lib"
-Cohesion: 0.12
-Nodes (5): advise_tools(), kb_freshness(), TestAdvisor, TestEvidence, TestMemory
+Cohesion: 0.08
+Nodes (6): advise_tools(), kb_freshness(), TestAdvisor, TestEvidence, TestMemory, TestHarness
 
 ### Community 331 - "cheatsheet.py"
 Cohesion: 0.18
@@ -2350,7 +2397,7 @@ Nodes (10): add(), distill_from_trace(), distill_prompt(), _load(), _normalize()
 
 ### Community 333 - "_dispatch_mod"
 Cohesion: 0.10
-Nodes (18): execute_terminal(), _get_tools(), _stealth_ua(), _get_tools(), read_file(), _stealth_ua(), write_file(), check_knowledge() (+10 more)
+Nodes (20): _get_tools(), read_file(), _stealth_ua(), write_file(), _get_tools(), http_request(), _stealth_ua(), _get_tools() (+12 more)
 
 ### Community 334 - "test_http_replay.py"
 Cohesion: 0.05
@@ -2360,9 +2407,9 @@ Nodes (11): citadel(), _free_port(), _kill_port(), _login_as(), TestCitadelRepla
 Cohesion: 0.12
 Nodes (16): _backups_dir(), boot(), collect_overrides(), generated_core(), _generated_path(), overlay_prompt(), prompt_path(), render_dynamic() (+8 more)
 
-### Community 338 - "Tier"
-Cohesion: 0.05
-Nodes (11): Tier, _load_tools(), PackModule, _load_tools(), PackModule, NodesSubmodule, RedTeamModule, TestTier (+3 more)
+### Community 336 - "json"
+Cohesion: 0.02
+Nodes (58): main(), _health(), autofix_generate_fix(), autofix_triage(), autofix_verify_fix(), main(), graphql_diff(), graphql_introspect() (+50 more)
 
 ### Community 339 - "tools"
 Cohesion: 0.29
@@ -2377,12 +2424,12 @@ Cohesion: 0.10
 Nodes (16): _head(), local_docker_sock(), local_env_secrets(), local_file_find(), local_hist_search(), local_lpe_scan(), local_mounts(), local_path_hijack() (+8 more)
 
 ### Community 342 - "TestAdEnumDepth"
-Cohesion: 0.09
-Nodes (3): load_pack(), TestAdEnumDepth, TestAwsEnum
+Cohesion: 0.07
+Nodes (4): load_pack(), TestAdEnumDepth, TestAwsEnum, TestReconChainDepth
 
 ### Community 343 - "base64"
-Cohesion: 0.07
-Nodes (11): decode_text(), encode_text(), jwt_crack(), jwt_decode(), jwt_forge_hs256(), jwt_forge_none(), _b64url_decode(), jwt_inspect() (+3 more)
+Cohesion: 0.18
+Nodes (5): decode_text(), encode_text(), jwt_forge_none(), _b64url_decode(), jwt_inspect()
 
 ### Community 344 - "attack_tree.py"
 Cohesion: 0.22
@@ -2392,25 +2439,25 @@ Nodes (4): build_attack_chain_summary(), build_attack_tree(), generate_finding_d
 Cohesion: 0.16
 Nodes (7): run_compliance(), classify_finding(), load_findings(), map_findings(), render(), summarize(), _ws()
 
+### Community 346 - "lookup"
+Cohesion: 0.29
+Nodes (3): _catalogs(), lookup(), TestCatalogLookup
+
 ### Community 350 - "test_mesh_v2.py"
-Cohesion: 0.07
-Nodes (6): srv(), TestAskBudget, TestHostKeys, TestMeshKey, TestServerHandlers, TestWireProtocol
+Cohesion: 0.09
+Nodes (5): srv(), TestAskBudget, TestHostKeys, TestMeshKey, TestServerHandlers
 
 ### Community 351 - "providers/test_field_regressions.py"
-Cohesion: 0.06
-Nodes (17): _confidence_from_decision(), _detect_missed_flag(), _detect_repeating_tool(), _FakeResp, inspect_source(), _Latin1ChunkResp, test_duplicate_cookie_names_do_not_discard_the_response(), request() (+9 more)
+Cohesion: 0.08
+Nodes (12): _FakeResp, inspect_source(), _Latin1ChunkResp, test_duplicate_cookie_names_do_not_discard_the_response(), request(), test_repeat_nag_counts_only_the_recent_window(), test_repeat_nag_ignores_errored_calls(), test_repeat_nag_still_fires_on_real_repetition() (+4 more)
 
-### Community 352 - "server/tools/__init__.py"
+### Community 353 - "test_repeat_guard.py"
 Cohesion: 0.12
-Nodes (5): _booted_pack_ids(), _bridge_tool(), _core_routes(), _pack_owned_tools(), ToolsModule
-
-### Community 353 - "test_daemon.py"
-Cohesion: 0.07
-Nodes (14): TestDocstrings, TestEventTailAndRender, TestFastChildKeepsItsVerdict, TestGuidanceSeam, TestLiveness, TestSettings, api(), check() (+6 more)
+Nodes (4): _clean_guard(), _fail_route(), TestChainFailureMemory, TestRepeatGuard
 
 ### Community 354 - "screen_lines"
 Cohesion: 0.09
-Nodes (14): human_label(), is_model_field(), model_display_label(), _row_items(), screen_lines(), section_items(), _visible_fields(), visible_provider_note() (+6 more)
+Nodes (13): _fmt_plain(), human_label(), is_model_field(), load_config(), model_display_label(), _row_items(), screen_lines(), section_items() (+5 more)
 
 ### Community 358 - "test_provider_coverage.py"
 Cohesion: 0.11
@@ -2420,17 +2467,25 @@ Nodes (3): TestTransientTransport, TestAttribution, TestEstimator
 Cohesion: 0.09
 Nodes (12): _impact_score(), attack_scenarios(), _candidate_id(), chain_candidates(), class_weight(), directive(), finding_weight(), red_flags() (+4 more)
 
+### Community 361 - "_drive"
+Cohesion: 0.12
+Nodes (4): base(), _drive(), test_human_enters_an_api_key_hidden(), TestAsAHuman
+
 ### Community 362 - "suggest_exploit"
 Cohesion: 0.10
 Nodes (15): [2.10.0] — 2026-08-18 — FULL ARSENAL (20 FEATURES), Added — extensibility & resilience, Added — governance (opt-in), Added — knowledge & intel, Added — operator commands, Tests, suggest_exploit(), cewl_words() (+7 more)
 
 ### Community 363 - "test_kg_backend.py"
-Cohesion: 0.11
-Nodes (7): _FakeDriver, _FakeRecord, _FakeResult, _FakeSession, TestJsonParity, TestLadybugBackend, TestNeo4jBackend
+Cohesion: 0.18
+Nodes (5): _FakeRecord, _FakeResult, TestJsonParity, TestLadybugBackend, TestNeo4jBackend
 
 ### Community 364 - "compilerOptions"
 Cohesion: 0.09
 Nodes (21): compilerOptions, baseUrl, declaration, declarationMap, esModuleInterop, forceConsistentCasingInFileNames, isolatedModules, jsx (+13 more)
+
+### Community 367 - "gen"
+Cohesion: 0.20
+Nodes (5): gen(), TestSubagentStreamIsolation, go(), go(), go()
 
 ### Community 368 - "scan-resume.ts"
 Cohesion: 0.32
@@ -2441,12 +2496,16 @@ Cohesion: 0.19
 Nodes (5): _jwt_fingerprint(), _mint(), TestAbsentCataloguer, TestFingerprint, TestLedgerDedupe
 
 ### Community 371 - "LayeredConfig"
-Cohesion: 0.06
-Nodes (10): LayeredConfig, BootError, DependencyError, PermissionDenied, QuarantinedModule, JobScheduler, TestErrors, TestJobScheduler (+2 more)
+Cohesion: 0.10
+Nodes (5): LayeredConfig, TestAuditSweep2, one(), two(), TestLayeredConfig
 
 ### Community 372 - "Vfs"
-Cohesion: 0.11
-Nodes (4): Vfs, TestAuditSweep2, TestVFSEdges, TestVfs
+Cohesion: 0.16
+Nodes (3): Vfs, TestVFSEdges, TestVfs
+
+### Community 373 - "_app"
+Cohesion: 0.17
+Nodes (4): _app(), isolated_state(), _select(), TestManagerTUI
 
 ### Community 374 - "tools"
 Cohesion: 0.25
@@ -2461,16 +2520,12 @@ Cohesion: 0.12
 Nodes (16): blank(), energy(), ensure(), _epistemic_grew_recently(), reflex_probe(), render(), selfmodel_ensure(), selfmodel_record_win() (+8 more)
 
 ### Community 378 - "test_reference_adoption.py"
-Cohesion: 0.07
-Nodes (7): TestCsrfExtract, TestEnsureTools, TestEvidenceStore, TestGuardrailPsychology, TestRepeatEcho, TestSsrfListener, TestToolSearch
-
-### Community 379 - "importlib_util"
-Cohesion: 0.07
-Nodes (8): _load_tools(), PackModule, _get_tools(), http_request(), _stealth_ua(), _load_tools(), PackModule, TestReconChainDepth
+Cohesion: 0.06
+Nodes (9): _with_fallback_hint(), TestCsrfExtract, TestEnsureTools, TestEvidenceStore, TestFallbackChains, TestGuardrailPsychology, TestRepeatEcho, TestSsrfListener (+1 more)
 
 ### Community 386 - "contracts.py"
-Cohesion: 0.07
-Nodes (5): Tool, _load_tools(), PackModule, TestModuleContract, TestToolContract
+Cohesion: 0.04
+Nodes (8): Tool, _load_tools(), PackModule, _load_tools(), PackModule, RedTeamModule, TestModuleContract, TestToolContract
 
 ### Community 388 - "TestHitlMode"
 Cohesion: 0.07
@@ -2481,48 +2536,48 @@ Cohesion: 0.05
 Nodes (39): author, availability, sudo_available, wifi_capture, wifi_crack, wifi_scan, dependencies, description (+31 more)
 
 ### Community 390 - "jail_path"
-Cohesion: 0.06
-Nodes (13): is_system_path(), jail_path(), _fetch_resource(), fetch_resource(), isolated_ws(), TestBrowserDaemonCaps, TestFindingsSessionFilter, TestIdentityHeadersRail (+5 more)
+Cohesion: 0.09
+Nodes (8): is_system_path(), jail_path(), _fetch_resource(), fetch_resource(), isolated_ws(), TestJailPathContainment, _eng(), TestLocalAccess
 
 ### Community 391 - "load_env"
-Cohesion: 0.14
-Nodes (6): add_custom_provider(), load_env(), _save(), _write_config(), _chat_generate(), TestFieldBugs
+Cohesion: 0.11
+Nodes (6): load_env(), _chat_generate(), env_file(), test_parses_plain_quoted_and_exported_entries(), test_the_env_file_wins_over_an_inherited_shell_value(), TestFieldBugs
 
 ### Community 392 - "runtime.py"
-Cohesion: 0.10
-Nodes (11): [3.3.0] — 2026-08-18 — OS GROUNDWORK (PHASE 0), _ensure_initialized(), get_proxy(), _get_session(), init_runtime(), reset_recon_state(), _SessionProxy, set_proxy() (+3 more)
+Cohesion: 0.06
+Nodes (13): [3.3.0] — 2026-08-18 — OS GROUNDWORK (PHASE 0), _ensure_initialized(), get_proxy(), _get_session(), init_runtime(), reset_recon_state(), _SessionProxy, set_proxy() (+5 more)
 
 ### Community 393 - "bugscope/main.py"
-Cohesion: 0.10
-Nodes (18): Cost & provider reliability, Durability, Engagement console UI (rebuilt from field runs), Operator authorization workflow, Supervisor: battle-buddy, not interferer, v5.3.0 — Field-hardened, _bugcrowd_scope(), _extract_json_array() (+10 more)
+Cohesion: 0.11
+Nodes (14): Operator authorization workflow, _bugcrowd_scope(), _extract_json_array(), _get(), _h1_scope(), _headers(), _pull_bugcrowd(), _pull_h1() (+6 more)
 
-### Community 395 - "pytest"
-Cohesion: 0.04
-Nodes (17): _pyproject_version(), test_declared_package_data_exists(), test_dependencies_pinned_like_requirements(), test_entry_point_invocable(), test_pyproject_version_matches_version_json(), TestDocsSync, isolated_state(), TestNotify (+9 more)
+### Community 396 - "test_graph.py"
+Cohesion: 0.13
+Nodes (3): TestErrorHandler, TestThinkNode, fake_generate()
 
 ### Community 398 - "lib/jobs.py"
 Cohesion: 0.20
 Nodes (4): _job_cancel(), _job_list(), _job_status(), TestJobTracking
 
-### Community 399 - "provider_catalog"
-Cohesion: 0.03
-Nodes (43): _merged_request(), provider_override(), providers_json_path(), save_provider_override(), active_pricing(), dynamic_provider_env_name(), _in_window(), _parse_pricing_block() (+35 more)
+### Community 399 - "lib/registry.py"
+Cohesion: 0.07
+Nodes (17): resolve_pricing(), active_pricing(), dynamic_provider_env_name(), _in_window(), _parse_pricing_block(), ProviderSpec, registry_model_config_key(), resolve_custom_provider() (+9 more)
 
-### Community 400 - "io"
-Cohesion: 0.10
-Nodes (18): csv_query(), json_query(), table_markdown(), _engine_socket(), refresh_now(), _hyp(), ops_boxes_destroy_idle(), ops_boxes_gc() (+10 more)
+### Community 400 - "test_kb_v2_and_intel.py"
+Cohesion: 0.07
+Nodes (15): status(), run_kb_diff(), run_kb_read(), run_pull_cve(), kev_status(), pull_kev(), kb_diff(), read_doc() (+7 more)
 
 ### Community 405 - "test_knowledge_hardening.py"
-Cohesion: 0.07
-Nodes (11): _invalidate_backend_cache(), test_audit_cost_updates_live_per_iteration(), test_is_lab_target(), test_on_confirmed_writes_kg(), test_record_finding_rejects_lab_markers_on_real_targets(), test_set_phase_broadcasts_system_line(), test_terminal_redirects_literal_tmp(), test_what_worked_class_transfer_excludes_lab() (+3 more)
+Cohesion: 0.12
+Nodes (5): test_audit_cost_updates_live_per_iteration(), test_set_phase_broadcasts_system_line(), test_terminal_redirects_literal_tmp(), test_what_worked_class_transfer_excludes_lab(), TestPostmortemFixes
 
 ### Community 406 - "test_infra_and_defense.py"
 Cohesion: 0.08
 Nodes (3): TestMsfCheck, TestOutputOffload, TestTailFile
 
 ### Community 407 - "test_model_meta.py"
-Cohesion: 0.06
-Nodes (6): _reset_negative(), TestFetchBehavior, TestHelpers, TestLivePricing, TestPricingAccuracy, TestResolutionOrder
+Cohesion: 0.08
+Nodes (5): _reset_negative(), TestFetchBehavior, TestHelpers, TestLivePricing, TestResolutionOrder
 
 ### Community 409 - "engagement.py"
 Cohesion: 0.15
@@ -2533,12 +2588,12 @@ Cohesion: 0.10
 Nodes (11): _apply_surface_verdicts(), best_skill_for(), govern(), harvest_surfaces(), posture_config(), reset_verdict_ledger(), scoreboard(), untried() (+3 more)
 
 ### Community 412 - "test_tool_manifest.py"
-Cohesion: 0.13
-Nodes (4): _fallback_attempts(), presence_script(), TestPackDeclarations, TestProvisionPlan
+Cohesion: 0.10
+Nodes (4): presence_script(), TestEnginePicker, TestPackDeclarations, TestProvisionPlan
 
 ### Community 413 - "test_red_knowledge_graph.py"
-Cohesion: 0.06
-Nodes (7): _json_kg_backend(), kg_file(), TestAddConstraint, TestCheckPayload, TestQueries, TestResilience, TestSummary
+Cohesion: 0.14
+Nodes (4): _json_kg_backend(), kg_file(), TestAddConstraint, TestSummary
 
 ### Community 415 - "_gemini_types"
 Cohesion: 0.22
@@ -2549,8 +2604,8 @@ Cohesion: 0.19
 Nodes (4): _classify_error_class(), classify_error_class(), is_diagnostic_failure(), TestErrorClass
 
 ### Community 419 - "ast"
-Cohesion: 0.10
-Nodes (13): render_findings(), scan_sources(), _scan_tree(), _secret_findings(), _collect_imports(), _live_files(), _module_targets(), test_no_dangling_suijin_imports() (+5 more)
+Cohesion: 0.08
+Nodes (14): _collect_imports(), _live_files(), _module_targets(), test_no_dangling_suijin_imports(), _imports(), test_no_tools_to_core_inversions(), _current(), _module_mutables() (+6 more)
 
 ### Community 420 - "metasploit/manifest.json"
 Cohesion: 0.05
@@ -2561,7 +2616,7 @@ Cohesion: 0.10
 Nodes (4): TestContextWindowWiring, TestThinkLoop, gen(), TestTolerantParsing
 
 ### Community 422 - "refusal_recovery.py"
-Cohesion: 0.11
+Cohesion: 0.12
 Nodes (8): count_state(), is_refusal(), recovery_message(), reset_patch(), state_patch(), TestDetection, TestEscalationRule, TestRecoveryMessage
 
 ### Community 424 - "extract_from_output"
@@ -2570,35 +2625,31 @@ Nodes (9): _clip(), extract_from_output(), _fmt(), merge_updates(), render_board
 
 ### Community 425 - "test_agent_helpers.py"
 Cohesion: 0.11
-Nodes (21): axis_unproductive_count(), record_axis_attempt(), generate_payloads(), list_payload_types(), _payload_gen(), run_all(), test_diff_engine(), test_drift_analyser() (+13 more)
+Nodes (22): axis_unproductive_count(), record_axis_attempt(), generate_payloads(), list_payload_types(), _payload_gen(), run_all(), test_diff_engine(), test_drift_analyser() (+14 more)
 
 ### Community 426 - "adversarial_tools.py"
 Cohesion: 0.14
 Nodes (12): v7.2.0 — The Impact Release, auth_forge(), _forge_variants(), graphql_attack(), _gql(), header_enforce(), _http(), mass_assign() (+4 more)
 
-### Community 427 - "sourcemap/main.py"
-Cohesion: 0.43
-Nodes (4): _get(), sourcemap_check(), _stealth_ua(), _ua()
-
 ### Community 428 - "error_handler.py"
-Cohesion: 0.09
-Nodes (8): classify_and_handle(), GracefulFallback, safe_async(), decorator(), safe_call(), decorator(), wrapper(), TestCliVerbGuard
+Cohesion: 0.12
+Nodes (7): classify_and_handle(), GracefulFallback, safe_async(), decorator(), safe_call(), decorator(), wrapper()
 
-### Community 429 - "test_no_new_module_globals.py"
-Cohesion: 0.31
-Nodes (3): _current(), _module_mutables(), TestNoNewModuleGlobals
+### Community 429 - "payloadforge/main.py"
+Cohesion: 0.25
+Nodes (3): encode_chain(), rev_shell(), stager()
 
 ### Community 432 - "approvals.py"
-Cohesion: 0.15
-Nodes (16): approvals_decide(), approvals_list(), _approvals_path(), clear_session(), _clip(), decide(), decision_for(), get_item() (+8 more)
+Cohesion: 0.14
+Nodes (17): approvals_decide(), approvals_list(), _approvals_path(), clear_session(), _clip(), decide(), decision_for(), get_item() (+9 more)
 
 ### Community 434 - "test_banner.py"
 Cohesion: 0.10
 Nodes (5): _render(), TestArt, TestRender, TestRenderLine, _TtyShim
 
 ### Community 435 - "test_web_session.py"
-Cohesion: 0.15
-Nodes (3): _login(), TestDispatchChain, TestLaneProbes
+Cohesion: 0.11
+Nodes (4): _hermetic(), _login(), TestDispatchChain, TestLaneProbes
 
 ### Community 436 - "test_housekeeping.py"
 Cohesion: 0.23
@@ -2609,20 +2660,20 @@ Cohesion: 0.12
 Nodes (13): fs_append(), fs_delete(), fs_exists(), fs_list(), fs_mkdir(), fs_read(), fs_write(), outputs_path() (+5 more)
 
 ### Community 438 - "server/swarm/__init__.py"
-Cohesion: 0.15
-Nodes (17): append(), audit_path(), canonical(), read_chain(), record_hash(), verify(), _as(), swarm() (+9 more)
+Cohesion: 0.05
+Nodes (52): append(), audit_path(), canonical(), read_chain(), record_hash(), verify(), deny(), publish_allowed() (+44 more)
 
 ### Community 439 - "_ProxyHandler"
-Cohesion: 0.11
-Nodes (6): response(), _connect_upstream(), _ProxyHandler, record_traffic(), _UpstreamState, _ws_root()
+Cohesion: 0.14
+Nodes (5): response(), _connect_upstream(), _ProxyHandler, record_traffic(), _ws_root()
 
 ### Community 440 - "web_session.py"
 Cohesion: 0.13
 Nodes (12): _cred_of(), cross_credential_shortlist(), _endpoint_key(), _field_matrix(), hidden_params(), _observations(), _params_of(), record_send() (+4 more)
 
 ### Community 441 - "TestPayloadforge"
-Cohesion: 0.11
-Nodes (4): _FakeResp, load_pack(), TestContainerbreak, TestPayloadforge
+Cohesion: 0.20
+Nodes (3): _FakeResp, load_pack(), TestContainerbreak
 
 ### Community 442 - "ADR-002: JSON Knowledge Graph over Neo4j"
 Cohesion: 0.10
@@ -2644,9 +2695,9 @@ Nodes (35): availability, jwt_crack, jwt_decode, jwt_forge_hs256, jwt_forge_none
 Cohesion: 0.06
 Nodes (32): availability, encode_chain, rev_shell, stager, dependencies, description, check, description (+24 more)
 
-### Community 447 - "context.md — repo facts for every agent working here"
-Cohesion: 0.40
-Nodes (4): context.md — repo facts for every agent working here, Known debt (owned, ledgered — see bugs-ledger round 4 + agent-board), Standing rules that shape the code, What Suijin is
+### Community 447 - "test_console_provider_icons.py"
+Cohesion: 0.21
+Nodes (6): _isolated(), _network_down(), test_a_cached_icon_still_serves_its_bytes(), test_a_domain_without_artwork_serves_a_transparent_placeholder(), test_an_invalid_domain_still_404s(), test_the_github_avatar_route_serves_the_placeholder_too()
 
 ### Community 448 - "observation/__init__.py"
 Cohesion: 0.12
@@ -2657,8 +2708,8 @@ Cohesion: 0.12
 Nodes (6): _state(), TestDoctrine, TestGovernor, TestPosture, TestScoreboard, TestSurfaceQueue
 
 ### Community 450 - "test_local_toolkit.py"
-Cohesion: 0.23
-Nodes (5): _mod(), ops(), recon(), TestDispatchWiring, TestShellSessions
+Cohesion: 0.08
+Nodes (8): _mod(), ops(), recon(), TestDispatchWiring, TestForceCompact, TestLocalOps, TestLocalRecon, TestShellSessions
 
 ### Community 451 - "ai_env.py"
 Cohesion: 0.23
@@ -2672,13 +2723,9 @@ Nodes (12): Comparison, Install, Safety first, Sessions: authenticated by defaul
 Cohesion: 0.09
 Nodes (21): aliases, components, hooks, lib, ui, utils, iconLibrary, menuAccent (+13 more)
 
-### Community 454 - "_patch_sleep"
-Cohesion: 0.25
-Nodes (4): _patch_sleep(), idle_loop_stops_after(), fake_sleep(), test_pause_and_resume_are_states_the_console_can_see()
-
-### Community 455 - "containerbreak/main.py"
-Cohesion: 0.29
-Nodes (3): _api(), docker_analyze(), escape_check()
+### Community 457 - "_write_module"
+Cohesion: 0.20
+Nodes (3): TestControllerFaults, TestRegistryRootPrecedence, _write_module()
 
 ### Community 458 - "test_compliance.py"
 Cohesion: 0.11
@@ -2700,17 +2747,21 @@ Nodes (18): Add a first-party module, Add a pack (5 minutes), Add a skill (30 se
 Cohesion: 0.10
 Nodes (20): jobs, test, python-version, name, on, pull_request, push, branches (+12 more)
 
-### Community 467 - "cve_mirror.py"
-Cohesion: 0.09
-Nodes (9): KnowledgeModule, format_kev_results(), kev_status(), load_kev(), pull_kev(), search_kev(), _workspace_caches(), _FakeResp (+1 more)
+### Community 467 - "intel.py"
+Cohesion: 0.07
+Nodes (15): format_kev_results(), _db_path(), _extract_cvss(), _fts_match_expr(), __getattr__(), _is_kev(), NOTES_DIR(), record_finding() (+7 more)
 
-### Community 469 - "register_engagements"
-Cohesion: 0.13
-Nodes (11): data_store_kinds(), catalog(), get(), kinds(), refresh_engagements(), register(), Store, unregister() (+3 more)
+### Community 468 - "visible_provider_note"
+Cohesion: 0.28
+Nodes (3): _fmt(), visible_provider_note(), TestRender
+
+### Community 469 - "TestKbVerbs"
+Cohesion: 0.18
+Nodes (3): TestKbVerbs, boom(), TestPullCve
 
 ### Community 470 - "test_user_path_pty.py"
-Cohesion: 0.10
-Nodes (7): TestCanonicalPaths, TestInitRuntime, driven(), _free_port(), test_a_ended_run_is_saved_and_returns_to_the_menu(), test_suijin_menu_red_team_reaches_the_rich_tui(), test_the_crash_log_lands_in_outputs_logs()
+Cohesion: 0.18
+Nodes (5): driven(), _free_port(), test_a_ended_run_is_saved_and_returns_to_the_menu(), test_suijin_menu_red_team_reaches_the_rich_tui(), test_the_crash_log_lands_in_outputs_logs()
 
 ### Community 471 - "test_cve_version_relevance.py"
 Cohesion: 0.22
@@ -2737,24 +2788,20 @@ Cohesion: 0.07
 Nodes (30): availability, curl_build, http_download, raw_request_parse, check, description, parameters, why (+22 more)
 
 ### Community 479 - "subagent_node.py"
-Cohesion: 0.07
-Nodes (19): _build_system_prompt(), collect_finished_teams(), _compress_findings(), deploy_fireteam(), fireteam_status(), _gate_task(), _llm_timeout(), _load_archive() (+11 more)
+Cohesion: 0.11
+Nodes (15): _gen(), collect_finished_teams(), deploy_fireteam(), generate_fn(), _run_one(), fireteam_status(), _gate_task(), _load_archive() (+7 more)
 
 ### Community 480 - "credential_vault.py"
 Cohesion: 0.18
 Nodes (12): add_credential(), _derive(), export_credentials(), __getattr__(), init_vault(), _keystream_xor(), _legacy_path(), list_credentials() (+4 more)
 
 ### Community 481 - "test_mesh.py"
-Cohesion: 0.08
-Nodes (7): live_peer(), mesh_dir(), TestGhostNodes, TestMeshChat, TestMeshInContext, TestMeshRegistry, TestMeshTools
+Cohesion: 0.15
+Nodes (4): live_peer(), mesh_dir(), TestGhostNodes, TestMeshRegistry
 
 ### Community 482 - "make_box"
-Cohesion: 0.09
-Nodes (5): make_box(), TestDispatch, TestHitlTerminalApprovals, TestLifecycle, TestLiveHandlers
-
-### Community 483 - "record_finding"
-Cohesion: 0.29
-Nodes (3): record_finding(), _safe_route(), _verify_cve_claim()
+Cohesion: 0.13
+Nodes (4): make_box(), TestDispatch, TestLifecycle, TestLiveHandlers
 
 ### Community 484 - "The Arsenal Rule — a standing contract (2026-11-02)"
 Cohesion: 0.18
@@ -2765,16 +2812,16 @@ Cohesion: 0.29
 Nodes (5): history_from_records(), _replayed_attachments(), test_history_is_rebuilt_from_the_session_records(), test_history_replays_text_files_but_never_image_bytes(), test_only_recent_turns_are_replayed_and_history_starts_at_a_user_message()
 
 ### Community 488 - "test_http_session_tools.py"
-Cohesion: 0.07
-Nodes (6): RateLimitTracker, _FakeResp, TestHttpRequestTool, TestRateLimitTracker, TestSessionState, TestUserAgentRotation
+Cohesion: 0.13
+Nodes (4): _FakeResp, TestHttpRequestTool, TestSessionState, TestUserAgentRotation
 
 ### Community 489 - "banner.py"
 Cohesion: 0.36
 Nodes (5): art_width(), _lines(), render_boot_banner(), _render_line(), _terminal_width()
 
 ### Community 490 - "Suijin OS — Architecture"
-Cohesion: 0.20
-Nodes (9): Boot — the scene analysis, Enforcement (what keeps it an OS), History, History, Layout (v7.3.1 — where the code actually is), Suijin OS — Architecture, The kernel, Tiers (+1 more)
+Cohesion: 0.22
+Nodes (8): Boot — the scene analysis, Enforcement (what keeps it an OS), History, History, Layout (v7.3.1 — where the code actually is), Suijin OS — Architecture, Tiers, Writing a module — the lego brick
 
 ### Community 491 - "core_utils/manifest.json"
 Cohesion: 0.07
@@ -2792,9 +2839,9 @@ Nodes (29): availability, log_search, log_stats, log_tail, dependencies, descrip
 Cohesion: 0.07
 Nodes (29): availability, is_reachable, port_range_expand, tcp_ping, dependencies, description, check, description (+21 more)
 
-### Community 495 - "_runtime"
-Cohesion: 0.15
-Nodes (9): _agent_names(), _chat_doctor(), _chat_state_note(), _runtime(), fresh_cache(), test_an_unqualified_m1_keeps_the_configured_provider(), test_m1_wins_over_the_stale_provider_key(), test_without_m1_the_provider_model_still_answers() (+1 more)
+### Community 495 - "test_runtime_is_m1.py"
+Cohesion: 0.36
+Nodes (5): fresh_cache(), test_an_unqualified_m1_keeps_the_configured_provider(), test_m1_wins_over_the_stale_provider_key(), test_without_m1_the_provider_model_still_answers(), _with_config()
 
 ### Community 496 - "mesh_wire.py"
 Cohesion: 0.15
@@ -2804,25 +2851,21 @@ Nodes (6): MeshWireServer, _read_line(), request(), _suppress(), WireError, _wri
 Cohesion: 0.15
 Nodes (9): _dedup(), _model(), model_ready(), record_endpoint(), record_from_network(), record_high_value(), record_state_machine(), record_trust_boundary() (+1 more)
 
-### Community 499 - "agent_context.py"
-Cohesion: 0.22
-Nodes (3): get_phase_context(), set_phase_context(), set_tenant_context()
-
-### Community 501 - "_mascots"
+### Community 502 - "FFUF"
 Cohesion: 0.29
-Nodes (3): _dragon(), _mascots(), _rack()
-
-### Community 502 - "HTTP Request (`http_request`)"
-Cohesion: 0.18
-Nodes (10): All Parameters, Basic GET, Custom headers (JSON stored as escaped string), Default Headers (Browser Emulation), HTTP Request (`http_request`), Installation, JSON API call, POST with form data (+2 more)
+Nodes (6): FFUF, Fuzzing Keywords, Installation, Key Flags, Response Signals, Usage
 
 ### Community 503 - "burp_export.py"
-Cohesion: 0.40
-Nodes (3): export_burp_xml(), __getattr__(), _ws_dir()
+Cohesion: 0.28
+Nodes (3): mcp_nmap_scan(), __getattr__(), _ws_dir()
 
 ### Community 505 - "Journal"
-Cohesion: 0.13
-Nodes (3): Journal, TestJournalFlushRace, TestJournal
+Cohesion: 0.06
+Nodes (8): HealthTracker, Journal, enforce(), PermissionSet, TestJournalFlushRace, TestHealthTracker, TestJournal, TestSecurity
+
+### Community 506 - "unittest"
+Cohesion: 0.07
+Nodes (5): TestUmbrella, TestWelcomePromptCtrlC, TestIsKnownVerb, TestMainDispatchGate, TestWindowsGuard
 
 ### Community 507 - "gvm/manifest.json"
 Cohesion: 0.07
@@ -2832,21 +2875,13 @@ Nodes (28): availability, gvm_get_results, gvm_list_tasks, gvm_scan, dependencie
 Cohesion: 0.07
 Nodes (28): availability, mitm_analyze_flow, mitm_get_requests, mitm_start_capture, dependencies, description, check, description (+20 more)
 
-### Community 509 - "resolve_settings"
-Cohesion: 0.33
-Nodes (3): _int_from(), resolve_settings(), resolve_trigger()
-
 ### Community 510 - "loop_detection.py"
 Cohesion: 0.11
 Nodes (9): echo_for(), extract_signals(), is_progress(), ProgressSignals, record_tool_output(), RepeatDetector, RepeatVerdict, _short() (+1 more)
 
-### Community 511 - "tools/test_audit_trail.py"
-Cohesion: 0.11
-Nodes (5): clean(), test_completion_turn_does_not_erase_the_real_tool(), test_same_iteration_upserts_no_blank_stub(), TestLegacyAPI, TestMultiEngagement
-
 ### Community 512 - "resolve_workspace_path"
-Cohesion: 0.15
-Nodes (4): _boundary(), resolve_workspace_path(), TestWorkspacePathResolution, TestWorkspaceSymlinkSafety
+Cohesion: 0.16
+Nodes (3): resolve_workspace_path(), TestWorkspacePathResolution, TestWorkspaceSymlinkSafety
 
 ### Community 513 - "payload_mutate"
 Cohesion: 0.16
@@ -2864,21 +2899,21 @@ Nodes (18): Adding a New Attack Pattern Detector, Adding a New Tool, Architectur
 Cohesion: 0.11
 Nodes (17): Apache HTTP Server, Cloud / S3, Databases (general), Django (Python), Flask (Python), FTP (port 21), GraphQL, IIS (Microsoft) (+9 more)
 
-### Community 519 - "html_report.py"
-Cohesion: 0.40
-Nodes (3): export_html(), __getattr__(), _workspace_dir()
-
 ### Community 520 - "availability"
 Cohesion: 0.20
 Nodes (10): check, why, check, why, check, why, availability, ad_asrep_roast (+2 more)
+
+### Community 521 - "TestAppend"
+Cohesion: 0.09
+Nodes (3): log(), TestAppend, TestReplay
 
 ### Community 522 - "availability"
 Cohesion: 0.20
 Nodes (10): availability, aws_ec2, aws_enum, aws_s3, check, why, check, why (+2 more)
 
 ### Community 525 - "test_weaponizer.py"
-Cohesion: 0.14
-Nodes (5): plan_chains(), _st(), TestChainPlanner, TestFoothold, TestWeaponizer
+Cohesion: 0.20
+Nodes (4): plan_chains(), _st(), TestChainPlanner, TestFoothold
 
 ### Community 526 - "awsenumer/main.py"
 Cohesion: 0.19
@@ -2901,8 +2936,8 @@ Cohesion: 0.08
 Nodes (27): availability, cors_check, timing_stats, vhost_check, check, description, parameters, why (+19 more)
 
 ### Community 532 - "drive_bandit.py"
-Cohesion: 0.17
-Nodes (10): _arm(), attribution(), load(), on_confirmed(), order(), _policy_path(), record(), save() (+2 more)
+Cohesion: 0.10
+Nodes (19): _entropy(), entropy_check(), _arm(), attribution(), load(), on_confirmed(), order(), _policy_path() (+11 more)
 
 ### Community 534 - "verify.py"
 Cohesion: 0.14
@@ -2936,9 +2971,9 @@ Nodes (26): availability, extract_comments, extract_forms, extract_links, depend
 Cohesion: 0.08
 Nodes (26): availability, iptables_block, iptables_list, iptables_unblock, dependencies, description, check, description (+18 more)
 
-### Community 547 - "capability.py"
-Cohesion: 0.03
-Nodes (35): Ground truth (update after every round that changes it), tool_inventory(), available_catalog_context(), build_tool_catalog_prompt(), get_allowed_tools_for_phase(), is_tool_allowed_in_phase(), available_tools(), context_key() (+27 more)
+### Community 547 - "build_tool_catalog_prompt"
+Cohesion: 0.06
+Nodes (14): Ground truth (update after every round that changes it), tool_inventory(), available_catalog_context(), build_tool_catalog_prompt(), get_allowed_tools_for_phase(), is_tool_allowed_in_phase(), available_route_tools(), route_capabilities() (+6 more)
 
 ### Community 548 - "wordlistio/manifest.json"
 Cohesion: 0.08
@@ -2957,16 +2992,16 @@ Cohesion: 0.09
 Nodes (9): _isolated_ws(), home(), ws(), TestFailoverTelemetry, TestForecast, TestLeaderboard, TestProfiler, _trail() (+1 more)
 
 ### Community 554 - "John the Ripper"
-Cohesion: 0.20
-Nodes (7): john_crack(), Common Extraction Commands, Common Formats, Extract + Crack Workflow, Installation, John the Ripper, Usage
+Cohesion: 0.29
+Nodes (6): Common Extraction Commands, Common Formats, Extract + Crack Workflow, Installation, John the Ripper, Usage
 
 ### Community 561 - "start"
 Cohesion: 0.32
 Nodes (6): _handle_wire_dispatch(), start(), _beat(), _poll(), _start_wire(), _write_me()
 
-### Community 562 - "controller.py"
-Cohesion: 0.11
-Nodes (5): HealthTracker, enforce(), PermissionSet, TestHealthTracker, TestSecurity
+### Community 562 - "prior_work.py"
+Cohesion: 0.31
+Nodes (4): _catalog_entries(), check_prior_work(), gate_intent(), _tokens()
 
 ### Community 563 - "adenum/main.py"
 Cohesion: 0.21
@@ -3001,12 +3036,20 @@ Cohesion: 0.09
 Nodes (22): availability, ws_connect, ws_send_receive, dependencies, description, name, message, timeout (+14 more)
 
 ### Community 572 - "attack_memory.py"
-Cohesion: 0.19
-Nodes (5): _catalog_roots(), is_lab_target(), target_key(), what_worked(), TestPositiveMemory
+Cohesion: 0.16
+Nodes (6): _catalog_roots(), is_lab_target(), target_key(), what_worked(), relevant_for_step(), TestPositiveMemory
 
-### Community 575 - "registry_reader"
-Cohesion: 0.60
-Nodes (4): registry_reader(), counter(), load(), reader()
+### Community 574 - "test_provider_gate.py"
+Cohesion: 0.22
+Nodes (4): test_a_present_key_passes_the_gate(), test_a_registry_provider_missing_key_gates_with_its_own_wording(), test_amd_missing_key_stops_before_any_http(), test_keyless_providers_pass_the_gate()
+
+### Community 576 - "test_phase0_purity.py"
+Cohesion: 0.16
+Nodes (4): _imported_modules(), TestCanonicalPaths, TestImportPurity, TestInitRuntime
+
+### Community 577 - "test_daemon.py"
+Cohesion: 0.08
+Nodes (6): TestDocstrings, TestFastChildKeepsItsVerdict, TestGuidanceSeam, TestLiveness, TestPanicReachesDaemons, TestSettings
 
 ### Community 578 - "Metasploit Framework Methodology"
 Cohesion: 0.13
@@ -3016,9 +3059,17 @@ Nodes (14): 1. Verify Availability, 2. Search for Modules, 3. Execute a Module, 
 Cohesion: 0.29
 Nodes (14): ask_default(), banner(), fail(), have(), install_pkgs(), note(), ok(), python3() (+6 more)
 
+### Community 583 - "diff_responses"
+Cohesion: 0.28
+Nodes (4): diff_responses(), _extract_status(), quick_diff(), _diff_resp()
+
 ### Community 588 - "cacheinspect/main.py"
 Cohesion: 0.67
 Nodes (3): cache_probe(), _get(), _stealth_ua()
+
+### Community 592 - "perms.py"
+Cohesion: 0.36
+Nodes (3): check_perms(), _denied_patterns(), _matches()
 
 ### Community 598 - "connect_remote"
 Cohesion: 0.29
@@ -3032,9 +3083,9 @@ Nodes (3): env(), TestContracts, TestDetection
 Cohesion: 0.10
 Nodes (21): availability, mass_assign_probe, verb_tamper, dependencies, description, check, description, parameters (+13 more)
 
-### Community 601 - "marketplace.py"
-Cohesion: 0.23
-Nodes (7): run_market_cmd(), fetch_index(), install_pack(), list_installed(), search(), update_pack(), _user_modules_dir()
+### Community 601 - "shutil"
+Cohesion: 0.07
+Nodes (17): run_market_cmd(), fetch_index(), install_pack(), list_installed(), search(), update_pack(), _user_modules_dir(), ensure_tools() (+9 more)
 
 ### Community 602 - "dns_zone/manifest.json"
 Cohesion: 0.10
@@ -3072,37 +3123,37 @@ Nodes (21): availability, entropy_check, scan_secrets, dependencies, description
 Cohesion: 0.09
 Nodes (21): availability, shodan_domain, shodan_host, dependencies, description, name, domain, ip (+13 more)
 
-### Community 612 - "classify_error_class"
-Cohesion: 0.16
-Nodes (3): is_hard_blocked(), TestErrorHandler, TestHardGuardrail
+### Community 613 - "run_exploit_cmd"
+Cohesion: 0.25
+Nodes (3): run_exploit_cmd(), _run_exploit_demo(), run_exploit()
 
 ### Community 614 - "render_chat_block"
 Cohesion: 0.29
 Nodes (3): duplicate_work_line(), _last_lines(), render_chat_block()
 
 ### Community 615 - "_price_for"
-Cohesion: 0.10
-Nodes (4): _price_for(), TestProviderPricing, TestPricing, gen()
+Cohesion: 0.11
+Nodes (4): _price_for(), TestProviderPricing, TestPricingAccuracy, TestPricing
 
 ### Community 618 - "test_h5_verification_memory.py"
 Cohesion: 0.11
 Nodes (5): _isolated_ws(), TestEndOfRunMemoryWiring, TestH6Telemetry, TestMemoryRepair, TestScratchpadDedupe
 
 ### Community 621 - "_rec"
-Cohesion: 0.19
-Nodes (3): _rec(), TestListAndStopConsole, TestResolveId
+Cohesion: 0.06
+Nodes (6): _rec(), TestAttachConsole, TestChildLifecycle, TestListAndStopConsole, TestRecordIO, TestResolveId
+
+### Community 622 - "code_harness.py"
+Cohesion: 0.39
+Nodes (4): code_harness(), _run(), _sandbox_dir(), _triage_python()
 
 ### Community 623 - "test_longrun_performance.py"
-Cohesion: 0.09
-Nodes (5): TestAuditTrailWriteCadence, TestDaemonChildBoot, TestMemoryNote, TestWarningSuppressionAtTheHttpLayer, trail()
-
-### Community 625 - "emailharvest/main.py"
-Cohesion: 0.67
-Nodes (3): _get(), harvest_emails(), _stealth_ua()
+Cohesion: 0.15
+Nodes (4): TestDaemonChildBoot, TestMemoryNote, TestWarningSuppressionAtTheHttpLayer, trail()
 
 ### Community 627 - "discover_modules"
-Cohesion: 0.02
-Nodes (43): run_selftest(), check(), _kb_status(), _modules(), _workspace_anchor(), _default_pack_roots(), discover_modules(), _force_load_module() (+35 more)
+Cohesion: 0.03
+Nodes (37): run_modules_list(), run_tools_list(), discover_modules(), _force_load_module(), generation(), get_loaded_modules(), get_module_skills(), read_skill() (+29 more)
 
 ### Community 628 - "parameters"
 Cohesion: 0.22
@@ -3175,6 +3226,10 @@ Nodes (20): availability, header_diff, response_diff, dependencies, description,
 ### Community 645 - "ssrfcanary/manifest.json"
 Cohesion: 0.10
 Nodes (20): availability, ssrf_blind_probe, ssrf_canary, dependencies, description, name, token, url (+12 more)
+
+### Community 646 - "leader_refusal"
+Cohesion: 0.25
+Nodes (4): leader_refusal(), role_of(), tool_roles(), test_the_leader_role_only_registration_is_declared()
 
 ### Community 647 - "write_note/manifest.json"
 Cohesion: 0.11
@@ -3264,13 +3319,9 @@ Nodes (19): availability, param_table, url_parse, dependencies, description, nam
 Cohesion: 0.10
 Nodes (19): availability, wordlist_catalog, wordlist_fetch, dependencies, description, name, name, tools (+11 more)
 
-### Community 677 - "_state_result_message"
-Cohesion: 0.21
-Nodes (4): distill_result(), extract_secret_excerpts(), _state_result_message(), TestR1Distillation
-
 ### Community 681 - "datetime"
-Cohesion: 0.20
-Nodes (10): cron_explain(), cron_next(), _fields(), _parse_field(), _config_path(), __getattr__(), load_config(), send() (+2 more)
+Cohesion: 0.13
+Nodes (13): cron_explain(), cron_next(), _fields(), _parse_field(), _config_path(), __getattr__(), load_config(), send() (+5 more)
 
 ### Community 682 - "test_stream_watchdog.py"
 Cohesion: 0.21
@@ -3286,7 +3337,11 @@ Nodes (11): 1. The Core Principle, 2. The Verification Pipeline, 3. How to Use t
 
 ### Community 689 - "pathlib"
 Cohesion: 0.04
-Nodes (15): digest_args(), Unit, dockerfile_scan(), _read(), tf_scan(), generate_response_node(), _json_dumps_safe(), TestCliSurface (+7 more)
+Nodes (14): _api(), docker_analyze(), escape_check(), dockerfile_scan(), _read(), tf_scan(), store(), TestRender (+6 more)
+
+### Community 690 - "mesh-composer.tsx"
+Cohesion: 0.33
+Nodes (4): BeamPhase, useComposerAutosize(), MESH_BEAM, MeshAttachment
 
 ### Community 694 - "amass/manifest.json"
 Cohesion: 0.12
@@ -3352,13 +3407,13 @@ Nodes (5): intervention_precision(), record_outcome(), set_shadow_path(), shadow
 Cohesion: 0.20
 Nodes (4): dispatch_testers(), lane_coverage_class(), select_lanes(), TestCoverageLaneDrift
 
-### Community 716 - "_daemon_mod"
-Cohesion: 0.05
-Nodes (12): _daemon_mod(), _Namespace_with, run_attach_cmd(), run_daemon_start(), run_ps_cmd(), run_stop_cmd(), run_suijind(), run_suijind_run() (+4 more)
-
 ### Community 718 - "Suijin v4.3.0 — The Operator's Arsenal"
 Cohesion: 0.18
 Nodes (10): 1. Harness round 2 — +51 tools across 39 new packs, 2. Self-critique — the agent grades itself, 3. Sparring mode — detector regression gates, 4. Deploy: four turnkey paths, Breaking / policy changes, Fixed in this release, Highlights, Suijin v4.3.0 — The Operator's Arsenal (+2 more)
+
+### Community 720 - "palette.ts"
+Cohesion: 0.33
+Nodes (5): HandoffBeamProps, BJORK_PALETTE, BjorkTokens, BjorkTone, useBjorkTone()
 
 ### Community 723 - "backuphunter/manifest.json"
 Cohesion: 0.13
@@ -3456,6 +3511,10 @@ Nodes (10): All Parameters, Categories, Installation, Log a failed exploit, Log 
 Cohesion: 0.25
 Nodes (5): context_path(), guidance_path(), read_and_clear_guidance(), write_context_manifest(), write_guidance()
 
+### Community 748 - "sourcemap/main.py"
+Cohesion: 0.43
+Nodes (4): _get(), sourcemap_check(), _stealth_ua(), _ua()
+
 ### Community 749 - "profiler.py"
 Cohesion: 0.24
 Nodes (5): _chars(), profile_messages(), record(), render(), _window_tokens()
@@ -3466,7 +3525,7 @@ Nodes (5): append_note(), _is_recent_duplicate(), read_scratchpad(), scratchpad_
 
 ### Community 751 - "modes.py"
 Cohesion: 0.13
-Nodes (6): check_mode_restrictions(), _flag(), _guardrail_check(), _hitl_check(), _segment_binaries(), TestApprovals
+Nodes (5): check_mode_restrictions(), _flag(), _guardrail_check(), _segment_binaries(), TestApprovals
 
 ### Community 757 - "AGENTS.md — standing rules for any agent working in this repo"
 Cohesion: 0.20
@@ -3492,49 +3551,45 @@ Nodes (9): Engagement bundles (.sje), Engagement bundles (.sje), /exploit — in
 Cohesion: 0.24
 Nodes (4): cors_verdict(), header_audit(), security_score(), HeaderPeek
 
-### Community 766 - "metasploit/main.py"
-Cohesion: 0.48
-Nodes (6): _get_tools(), msf_check(), msf_command(), msf_run(), msf_sessions(), _stealth_ua()
+### Community 763 - "gvm/main.py"
+Cohesion: 0.43
+Nodes (4): _gvm_exec(), gvm_get_results(), gvm_list_tasks(), gvm_scan()
 
-### Community 772 - "[2.11.2] — 2026-08-18 — DEAD-CODE SWEEP (73 MODULES)"
-Cohesion: 0.67
-Nodes (3): [2.11.2] — 2026-08-18 — DEAD-CODE SWEEP (73 MODULES), Added, Removed
+### Community 771 - "_tool_reference_text"
+Cohesion: 0.15
+Nodes (5): _scope_tool_reference(), _tool_reference_text(), TestOffloadDigest, TestPrefixStability, TestSubagentScope
 
 ### Community 774 - "test_subsystem_truth.py"
-Cohesion: 0.10
-Nodes (20): _adopt_nested(), _blobs_root(), capture(), capture_into(), _entry_root(), _report_capture_failure(), _sha(), verify() (+12 more)
-
-### Community 775 - "[2.12.0] — 2026-08-18 — SUIJIN (FULL PRODUCT RENAME)"
-Cohesion: 0.67
-Nodes (3): [2.12.0] — 2026-08-18 — SUIJIN (FULL PRODUCT RENAME), Changed — Medusa is now Suijin, everywhere, Tests
-
-### Community 778 - "catalog_exploit"
 Cohesion: 0.07
-Nodes (19): Enforcement, Exploit Catalog — POC-backed records per engagement, False-positive memory, Storage — `suijin_agent/exploits/<engagement>/`, The contract, The terminal decides — no hallucination path, Verdicts and the retry loop, Numbers (+11 more)
+Nodes (26): docker_endpoint(), _live_unix_socket(), _adopt_nested(), _blobs_root(), capture(), capture_into(), _entry_root(), _report_capture_failure() (+18 more)
 
 ### Community 780 - "providers/test_registry.py"
-Cohesion: 0.07
-Nodes (7): fake_server(), _FakeCompatHandler, _spec_on_fake(), TestCompatEngine, TestCustomProviders, TestCustomProviderSetup, TestRegistryIntegrity
+Cohesion: 0.12
+Nodes (5): fake_server(), _spec_on_fake(), TestCompatEngine, TestCustomProviders, TestRegistryIntegrity
 
 ### Community 782 - "user_agent"
-Cohesion: 0.09
-Nodes (21): _stealth_ua(), bucket_check(), _stealth_ua(), crtsh_subdomains(), _get(), _stealth_ua(), _get(), ip_abuse_check() (+13 more)
+Cohesion: 0.10
+Nodes (19): _stealth_ua(), cloud_metadata_probe(), _stealth_ua(), _get(), harvest_emails(), _stealth_ua(), _get(), github_gist_scan() (+11 more)
 
 ### Community 796 - "compact.py"
-Cohesion: 0.18
-Nodes (10): _ai_summary(), apply_compaction(), _chars(), compact(), history_chars(), model_key(), needs_compaction(), plan_for() (+2 more)
+Cohesion: 0.09
+Nodes (16): _ai_summary(), apply_compaction(), _chars(), compact(), history_chars(), _int_from(), model_key(), needs_compaction() (+8 more)
 
 ### Community 802 - "demo_target.py"
-Cohesion: 0.29
+Cohesion: 0.33
 Nodes (5): admin(), redirect(), root(), user(), users()
 
 ### Community 805 - "cURL (`curl_request`)"
-Cohesion: 0.25
-Nodes (6): curl_request(), cURL (`curl_request`), Installation, Key curl Flags, Usage, Workflows
+Cohesion: 0.33
+Nodes (5): cURL (`curl_request`), Installation, Key curl Flags, Usage, Workflows
 
 ### Community 806 - "[2.6.0] — 2026-08-17 — FULLY INDEXED KB + ONE WORKSPACE"
 Cohesion: 0.50
 Nodes (4): [2.6.0] — 2026-08-17 — FULLY INDEXED KB + ONE WORKSPACE, Added, Changed, Fixed
+
+### Community 807 - "filekit/main.py"
+Cohesion: 0.60
+Nodes (5): archive_extract(), file_grep(), file_stat(), file_tree(), _ws()
 
 ### Community 810 - "asninfo/manifest.json"
 Cohesion: 0.14
@@ -3648,6 +3703,10 @@ Nodes (4): get(), producer(), register(), reset()
 Cohesion: 0.08
 Nodes (7): TestAffirmationDetection, TestAuthorizationArtifact, TestBbpPathFix, TestCoverageDefaultGuard, TestDeclineReason, TestDiagPath, TestMeshEngagementScoping
 
+### Community 841 - "test_config_loader_robustness.py"
+Cohesion: 0.08
+Nodes (4): _paths(), TestBadConfigPathBoots, TestPathOverrides, TestReadOnlyMountWrites
+
 ### Community 843 - "test_tester_fleet.py"
 Cohesion: 0.07
 Nodes (5): skill_lib(), TestDispatch, TestSelectionTable, TestSkillLibrary, TestToolSurface
@@ -3668,9 +3727,13 @@ Nodes (8): 1. When to Use search_cve, 2. How to Read search_cve Results, 3. The 
 Cohesion: 0.47
 Nodes (8): fail(), _launcher_body(), note(), ok(), kali-setup.sh script, step(), try_group(), warn()
 
+### Community 853 - "Socat (`socat_relay`)"
+Cohesion: 0.33
+Nodes (5): Essential Patterns, Installation, Socat (`socat_relay`), Usage, Workflows
+
 ### Community 855 - "test_engagement_review.py"
-Cohesion: 0.13
-Nodes (4): TestCatalogEngagementSlug, TestTrailTruth, TestVulnCounting, trail()
+Cohesion: 0.07
+Nodes (8): analyse_drift(), format_cause(), TestCatalogEngagementSlug, TestDriftFormattingAndExemptions, TestFireteamExploitCounting, TestStripFitLadder, TestTrailTruth, TestVulnCounting
 
 ### Community 856 - "scripts"
 Cohesion: 0.40
@@ -3688,10 +3751,6 @@ Nodes (6): Amass, Data Sources (passive includes), Flags, Installation, Usage, W
 Cohesion: 0.57
 Nodes (6): custom_cmd_define(), custom_cmd_delete(), custom_cmd_list(), custom_cmd_run(), _save(), _store()
 
-### Community 870 - "FFUF"
-Cohesion: 0.29
-Nodes (6): FFUF, Fuzzing Keywords, Installation, Key Flags, Response Signals, Usage
-
 ### Community 872 - "Nikto"
 Cohesion: 0.29
 Nodes (6): Installation, Key Flags, Nikto, Notable Findings (by severity), Usage, Workflows
@@ -3705,8 +3764,8 @@ Cohesion: 0.15
 Nodes (12): availability, gcp_whoami, dependencies, description, check, description, parameters, why (+4 more)
 
 ### Community 875 - "ux_tools.py"
-Cohesion: 0.11
-Nodes (11): mcp_browser_click(), mcp_browser_cookies(), mcp_browser_exec(), api_discover(), cache_clear(), dom_recon(), jwt_decode(), response_diff() (+3 more)
+Cohesion: 0.12
+Nodes (10): cache_check(), cache_clear(), _cache_key(), cache_record(), dom_recon(), jwt_decode(), smart_fetch(), _clean_ledgers() (+2 more)
 
 ### Community 876 - "v6.8.0 — Crash-Proof Engagements"
 Cohesion: 0.50
@@ -3716,29 +3775,33 @@ Nodes (4): Added, Changed, Fixed, v6.8.0 — Crash-Proof Engagements
 Cohesion: 0.67
 Nodes (3): backup_file_probe(), _get(), _stealth_ua()
 
-### Community 882 - "test_sjpack.py"
-Cohesion: 0.12
-Nodes (3): _isolated_ws(), TestBuild, TestRoundTrip
+### Community 883 - "test_wave_clears.py"
+Cohesion: 0.08
+Nodes (7): TestAskFlagGone, TestConfigSeams, TestLoaderCollisionWarning, TestOracleKgWrites, TestSchemaFindings, TestSweeps, _ws()
+
+### Community 884 - "knowledge_graph/main.py"
+Cohesion: 0.60
+Nodes (4): check_knowledge(), _get_tools(), record_finding(), _stealth_ua()
+
+### Community 886 - "mcp_metasploit/main.py"
+Cohesion: 0.60
+Nodes (3): mcp_msf_console(), mcp_msf_session(), _start_msf()
 
 ### Community 887 - "Feroxbuster"
 Cohesion: 0.33
 Nodes (5): Feroxbuster, Installation, Key Flags, Usage, vs Gobuster
 
+### Community 888 - "execute_terminal/main.py"
+Cohesion: 0.50
+Nodes (3): execute_terminal(), _get_tools(), _stealth_ua()
+
 ### Community 890 - "SSLScan"
 Cohesion: 0.33
 Nodes (5): Alternative: testssl.sh, Findings Severity, Installation, SSLScan, Usage
 
-### Community 891 - "_boot_browser"
-Cohesion: 0.25
-Nodes (4): _boot_browser(), _kill_stale_browsers(), _launch_chromium(), _memory_ok_for_browser()
-
 ### Community 892 - "planner.py"
 Cohesion: 0.25
 Nodes (3): apply_plan(), parse_plan(), should_wake_planner()
-
-### Community 893 - "proxy_capture"
-Cohesion: 0.50
-Nodes (3): proxy_capture(), _handle_client(), _serve()
 
 ### Community 895 - "Knowledge Graph (`check_knowledge`, `record_finding`)"
 Cohesion: 0.22
@@ -3752,13 +3815,33 @@ Nodes (27): description, parameters, description, parameters, description, descr
 Cohesion: 0.22
 Nodes (9): parameters, description, parameters, description, parameters, selector, text, mcp_browser_extract (+1 more)
 
+### Community 902 - "[2.3.0-beta] — 2026-08-13 — SHELLFORGE (BETA)"
+Cohesion: 0.50
+Nodes (4): [2.3.0-beta] — 2026-08-13 — SHELLFORGE (BETA), Added, Changed, Fixed
+
+### Community 908 - "[2.5.0] — 2026-08-17 — OFFLINE KNOWLEDGE BASE"
+Cohesion: 0.50
+Nodes (4): [2.5.0] — 2026-08-17 — OFFLINE KNOWLEDGE BASE, Added, Changed, Fixed
+
+### Community 909 - "crtshq/main.py"
+Cohesion: 0.67
+Nodes (3): crtsh_subdomains(), _get(), _stealth_ua()
+
 ### Community 911 - "dc"
 Cohesion: 0.38
 Nodes (7): parameters, parameters, parameters, dc, password, user, users
 
-### Community 919 - "filekit/main.py"
-Cohesion: 0.60
-Nodes (5): archive_extract(), file_grep(), file_stat(), file_tree(), _ws()
+### Community 912 - "output_offload.py"
+Cohesion: 0.32
+Nodes (3): _maybe_offload(), maybe_offload(), get_offload_mode()
+
+### Community 915 - "dnssec/main.py"
+Cohesion: 0.83
+Nodes (3): email_security_records(), spf_audit(), _txt()
+
+### Community 917 - "iprepq/main.py"
+Cohesion: 0.67
+Nodes (3): _get(), ip_abuse_check(), _stealth_ua()
 
 ### Community 928 - "adenum/manifest.json"
 Cohesion: 0.40
@@ -3788,10 +3871,6 @@ Nodes (5): a, b, description, parameters, text_diff
 Cohesion: 0.60
 Nodes (3): _shodan_api(), shodan_domain(), shodan_host()
 
-### Community 940 - "[2.5.0] — 2026-08-17 — OFFLINE KNOWLEDGE BASE"
-Cohesion: 0.50
-Nodes (4): [2.5.0] — 2026-08-17 — OFFLINE KNOWLEDGE BASE, Added, Changed, Fixed
-
 ### Community 942 - "ad_smb_shares"
 Cohesion: 0.50
 Nodes (4): description, parameters, host, ad_smb_shares
@@ -3804,9 +3883,9 @@ Nodes (8): Addons — zero-boilerplate tools (new module), Audit trail v2, Docke
 Cohesion: 0.25
 Nodes (7): Bugs this rig caught (history), Drive, Driving the TUI — the interactive review rig, Ground truth beyond the screen, Launch, Read, The loop
 
-### Community 946 - "recipes.py"
-Cohesion: 0.12
-Nodes (14): Suijin v4.4.0 — Wave 1: Cost Control, Recipes, Planning, The money features, The numbers, The platform features, The reuse features, Upgrade, What's new, run_recipes_cmd() (+6 more)
+### Community 946 - "Suijin v4.4.0 — Wave 1: Cost Control, Recipes, Planning"
+Cohesion: 0.25
+Nodes (7): Suijin v4.4.0 — Wave 1: Cost Control, Recipes, Planning, The money features, The numbers, The platform features, The reuse features, Upgrade, What's new
 
 ### Community 947 - "v6.6.0 — The Web Evidence Engine"
 Cohesion: 0.25
@@ -3817,7 +3896,7 @@ Cohesion: 0.25
 Nodes (7): 1. High-Speed Network Reconnaissance, 2. Advanced Web Content Discovery, 3. Cloud & IaC Auditing, 4. Binary Analysis & Reverse Engineering, 5. API & Token Assessment, 6. AI/ML Threat Auditing, Advanced Pentesting & Analytical Tool Methodology
 
 ### Community 954 - "questions.py"
-Cohesion: 0.36
+Cohesion: 0.31
 Nodes (4): get_question(), _q(), Question, questions()
 
 ### Community 958 - "test_settings_truth.py"
@@ -4064,10 +4143,6 @@ Nodes (4): Fixed, Removed — the focus cut, Removed — the recovery machinery,
 Cohesion: 0.67
 Nodes (3): mcp_browser_screenshot, check, why
 
-### Community 1029 - "githubdork/main.py"
-Cohesion: 0.50
-Nodes (3): _get(), github_gist_scan(), _stealth_ua()
-
 ### Community 1030 - "mcp_browser_snapshot"
 Cohesion: 0.67
 Nodes (3): mcp_browser_snapshot, check, why
@@ -4108,17 +4183,13 @@ Nodes (3): mcp_browser_wait, check, why
 Cohesion: 0.67
 Nodes (3): description, parameters, mcp_browser_console
 
-### Community 1043 - "[2.3.0-beta] — 2026-08-13 — SHELLFORGE (BETA)"
-Cohesion: 0.50
-Nodes (4): [2.3.0-beta] — 2026-08-13 — SHELLFORGE (BETA), Added, Changed, Fixed
-
 ### Community 1044 - "[2.4.0] — 2026-08-13 — BACK TO ROOTS"
 Cohesion: 0.50
 Nodes (4): [2.4.0] — 2026-08-13 — BACK TO ROOTS, Changed, Removed, Removed (emojis)
 
 ### Community 1045 - "test_desktop_polish.py"
-Cohesion: 0.18
-Nodes (6): _fake_gen_ok(), fireteam_env(), TestStateMirror, go(), go(), go()
+Cohesion: 0.28
+Nodes (5): _fake_gen_ok(), TestStateMirror, go(), go(), go()
 
 ### Community 1048 - "v6.7.0 — The Hardening Release"
 Cohesion: 0.50
@@ -4230,23 +4301,23 @@ Nodes (3): description, parameters, mcp_browser_wait
 
 ## Knowledge Gaps
 - **2 isolated node(s):** `suijin`, `SUIJIN_NO_PATH_EDIT`
-  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 10525 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
-- **641 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
+  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 10554 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
+- **666 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `route_tool()` connect `route_tool` to `payload_mutate`, `check_policy`, `test_exploit_catalog.py`, `verify.py`, `test_bypass_403.py`, `capability.py`, `[2.5.0] — 2026-08-17 — OFFLINE KNOWLEDGE BASE`, `recipes.py`, `EngagementUI`, `test_local_toolkit.py`, `dispatch.py`, `availability.py`, `bench.py`, `web_fetch`, `test_tester_fleet.py`, `test_chain_engine.py`, `test_mesh.py`, `record_finding`, `discover_modules`, `test_web_session.py`, `test_librarian.py`?**
-  _High betweenness centrality (0.008) - this node is a cross-community bridge._
+- **Why does `think_node()` connect `think_node` to `footholds.py`, `authorization.py`, `os`, `workspace.py`, `test_weaponizer.py`, `test_graph.py`, `normalize_decision`, `mode_governor.py`, `test_drive.py`, `test_decision_loop.py`, `engagement_order`, `coverage.py`, `web_session.py`, `time`, `dispatch.py`, `hypotheses.py`, `_detect_repeating_tool`, `contextlib`, `TestBandit`, `subagent_node.py`, `weaponization.py`, `live_guidance.py`, `build_agent_system_prompt`, `scratchpad.py`, `gen`, `TestCompletionGate`, `app_model.py`, `_run_think`, `test_librarian.py`, `TestThinkNodeWiring`?**
+  _High betweenness centrality (0.013) - this node is a cross-community bridge._
 - **Are the 160 inferred relationships involving `Tier` (e.g. with `The kernel` and `Unit`) actually correct?**
   _`Tier` has 160 INFERRED edges - model-reasoned connections that need verification._
 - **What connects `suijin`, `SUIJIN_NO_PATH_EDIT` to the rest of the system?**
   _2 weakly-connected nodes found - possible documentation gaps or missing edges._
-- **Should `Module` be split into smaller, more focused modules?**
-  _Cohesion score 0.04600301659125189 - nodes in this community are weakly interconnected._
-- **Why does `main()` connect `control.py` to `sys`, `availability.py`, `runtime.py`, `banner.py`, `workspace.py`, `time`, `contextlib`, `BusClient`, `lib/cli.py`, `suijin/main.py`, `ConsoleHooks`, `load_config`?**
-  _High betweenness centrality (0.008) - this node is a cross-community bridge._
-- **Should `shared/types.ts` be split into smaller, more focused modules?**
-  _Cohesion score 0.02197802197802198 - nodes in this community are weakly interconnected._
-- **Why does `_default_handlers()` connect `_default_handlers` to `check_policy`, `rich_console`, `approvals.py`, `execute_tool_node`, `RunBox`, `get_usage`, `kb`?**
-  _High betweenness centrality (0.008) - this node is a cross-community bridge._
+- **Should `server/tools/__init__.py` be split into smaller, more focused modules?**
+  _Cohesion score 0.03169014084507042 - nodes in this community are weakly interconnected._
+- **Why does `fetch_model_ids()` connect `fetch_model_ids` to `settings_tui.py`, `_drive`, `lib/cli.py`, `env_key`?**
+  _High betweenness centrality (0.010) - this node is a cross-community bridge._
+- **Should `box_registry.py` be split into smaller, more focused modules?**
+  _Cohesion score 0.06296656929568321 - nodes in this community are weakly interconnected._
+- **Why does `discover_modules()` connect `discover_modules` to `[2.3.0-beta] — 2026-08-13 — SHELLFORGE (BETA)`, `librarian.py`, `runtime.py`, `scan_drop_skills`, `sys`, `lib/cli.py`, `test_exploit_catalog.py`, `run_red_team_async`, `build_tool_catalog_prompt`, `route_tool`, `pathlib`, `test_housekeeping.py`, `self_improve.py`, `chat_operator.py`, `dispatch.py`, `compile_kb`, `Suijin — Developer Guide`, `addons/entry.py`, `test_control_plane.py`, `create_app`, `run_exploit_cmd`, `boot`, `gateway/__init__.py`, `test_wave_clears.py`, `get_module_tools`, `test_librarian.py`?**
+  _High betweenness centrality (0.010) - this node is a cross-community bridge._

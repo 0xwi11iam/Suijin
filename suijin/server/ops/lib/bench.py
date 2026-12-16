@@ -77,23 +77,91 @@ def _bench_dir() -> Path:
     return d
 
 
+def _port_holders(port: int) -> set[int]:
+    """Pids listening on `port` (lsof). Empty on any probe failure."""
+    import subprocess
+
+    try:
+        out = subprocess.run(
+            ["lsof", "-nP", "-ti", f"TCP:{port}", "-sTCP:LISTEN"], capture_output=True, text=True, timeout=3
+        ).stdout
+        return {int(x) for x in out.split() if x.strip().isdigit()}
+    except Exception:  # noqa: BLE001 - a failed probe just means "cannot prove anything"
+        return set()
+
+
+def _lab_app_path(lab: str) -> Path:
+    """The lab's entry script: <repo>/lab/<lab>/app.py (old dirs: <lab>_lab)."""
+    root = Path(__file__).resolve().parents[3] / "lab"
+    for name in (f"{lab}_lab", lab):
+        candidate = root / name / "app.py"
+        if candidate.exists():
+            return candidate
+    return root / lab / "app.py"
+
+
+def _live_pids() -> set[int]:
+    """Every pid on this host that still exists (ps). Empty on probe failure."""
+    import subprocess
+
+    try:
+        out = subprocess.run(["ps", "-axo", "pid="], capture_output=True, text=True, timeout=5).stdout
+        return {int(x) for x in out.split() if x.isdigit()}
+    except Exception:  # noqa: BLE001 - no probe, no proof; the caller just stops waiting
+        return set()
+
+
+def _stale_lab_pids(lab: str) -> set[int]:
+    """Pids the CURRENT lab root's own supervisor pid file records.
+
+    That file (lab/northbridge/supervisor.json under NB_ROOT) is written by
+    the lab supervisor for this root only - a process listed in it is a lab
+    instance this machine started for this lab, never an unrelated squatter.
+    """
+    import json
+    import os
+
+    with contextlib.suppress(Exception):
+        from suijin.lab.northbridge import supervisor
+
+        # the root resolves at CALL time (NB_ROOT, same rule as _base's ports):
+        # a module imported earlier in the process may hold an older ROOT
+        root = os.environ.get("NB_ROOT") or os.path.dirname(supervisor.PID_FILE)
+        path = os.path.join(root, "supervisor.json")
+        if os.path.isfile(path):
+            return {int(pid) for pid in json.loads(open(path, encoding="utf-8").read()).values()}
+    return set()
+
+
 def _boot_lab(lab: str, port: int):
-    """Boot a lab on `port`, return (process, ""). On failure (None, error)."""
+    """Boot a lab on `port`, return (process, ""). On failure (None, error).
+
+    NEVER kills an arbitrary port squatter (order-dependent lab failure +
+    production hazard, 2026-12-16): the old code ran `lsof -ti :port | kill`,
+    which stopped the lab servers the lab tests had just started - and could
+    kill any unrelated process on the operator's machine. Only a pid the
+    lab's own supervisor pid file records for THIS lab root is provably a
+    stale lab instance and may be stopped; anything else is reported.
+    """
     import os
     import subprocess
     import sys
 
-    # kill anything squatting on the port first (best effort)
-    try:
-        pid = subprocess.run(["lsof", "-ti", f":{port}"], capture_output=True, text=True, timeout=3).stdout.strip()
-        if pid:
-            subprocess.run(["kill", pid.strip()], timeout=3)
-    except Exception:  # noqa: BLE001 — port cleanup is best effort
-        pass
+    stale = _stale_lab_pids(lab)
+    for pid in _port_holders(port):
+        if pid not in stale:
+            return None, f"port {port} is in use by pid {pid} (not a bench-started or lab-recorded process) - not killing it"
+    for pid in stale:
+        # a stale lab instance from THIS root serves old code - stop it even
+        # when it is not on the port (its siblings hold other ports)
+        with contextlib.suppress(ProcessLookupError, PermissionError):
+            os.kill(pid, 15)
+    for _ in range(50):  # up to 2s for the SIGTERM to land before booting over them
+        if not (stale & _live_pids()):
+            break
+        time.sleep(0.04)
 
-    app_path = Path(__file__).resolve().parents[3] / "lab" / f"{lab}_lab" / "app.py"
-    if not app_path.exists():  # new-style dir name (lab/citadel vs lab/wordpress_lab)
-        app_path = Path(__file__).resolve().parents[3] / "lab" / lab / "app.py"
+    app_path = _lab_app_path(lab)
     if not app_path.exists():
         return None, f"lab not found: {app_path}"
     # clear Flask temp state for repeatable scoring
@@ -372,12 +440,18 @@ def run_bench(lab: str = "", mock: bool = True) -> dict:
     flag_inventory = _lab_flags(lab)
 
     port = LAB_PORTS[lab] + 100  # offset to avoid campaign/battle port conflicts
+    #: the previous NB_PORT_BASE the bench moved aside (restored in the finally:
+    #: leaving it set re-pointed every LATER lab boot in this process at the
+    #: bench's offset while the tests' own EDGE constant kept the import-time
+    #: port - the order-dependent ConnectionRefused, 2026-12-16)
+    _prev_nb_base: str | None = None
     if lab == "northbridge":
         # the lab is SIX services — the supervisor boots/tears them down
         import os as _os
 
         from suijin.lab.northbridge import supervisor as _sup
 
+        _prev_nb_base = _os.environ.get("NB_PORT_BASE")
         _os.environ["NB_PORT_BASE"] = str(port)
         try:
             _sup.up(reset=True)
@@ -532,6 +606,13 @@ def run_bench(lab: str = "", mock: bool = True) -> dict:
                 from suijin.lab.northbridge import supervisor as _sup
 
                 _sup.down()
+            # put the port base back: a bench must not re-point later lab boots
+            import os as _os
+
+            if _prev_nb_base is None:
+                _os.environ.pop("NB_PORT_BASE", None)
+            else:
+                _os.environ["NB_PORT_BASE"] = _prev_nb_base
 
 
 def _append_learnings(score: dict, known: list, captured: set) -> None:

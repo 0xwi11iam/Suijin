@@ -239,7 +239,7 @@ def discover_modules() -> None:
                         skill_text = skill_path.read_text(encoding="utf-8", errors="ignore")
                         modules[key]["skill"] = skill_text
                         skills.append((manifest.get("name", key), skill_text))
-                    except Exception:
+                    except Exception:  # noqa: BLE001 - a skill that fails to read is listed without its text
                         pass
 
                 if tools_found > 0 or modules[key]["skill"]:

@@ -85,8 +85,10 @@ def find_pids_on_port(port):
             for line in out.splitlines():
                 if line.strip().isdigit():
                     pids.append(int(line.strip()))
-    except Exception:
-        pass
+    except Exception:  # noqa: BLE001 - no pids found is a legitimate answer (none listening)
+        import logging
+
+        logging.getLogger("suijin").debug("pids-on-port probe failed", exc_info=True)
     return sorted(set(pids))
 
 
@@ -101,8 +103,10 @@ def kill_pid(pid):
         try:
             psutil.Process(pid).kill()
             return True
-        except Exception:
-            pass
+        except Exception:  # noqa: BLE001 - fall through to the platform kill below
+            import logging
+
+            logging.getLogger("suijin").debug("psutil kill failed for %s; trying the platform path", pid, exc_info=True)
 
     try:
         if IS_WINDOWS:
