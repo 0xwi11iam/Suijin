@@ -2959,15 +2959,20 @@ def _chat_generate(session: str, messages: list, on_delta) -> str:
     return generate(messages, cfg, on_delta=on_delta)
 
 
-def _chat_upload_notification(session: str) -> dict | None:
-    """The next-turn operator-upload notification for this chat, delivered once
-    (the same notification class as mesh wakes, never UI chrome)."""
+def _chat_upload_notification(session: str) -> list[dict]:
+    """The next-turn backend notifications for this chat, delivered once: the
+    operator-upload note and the general mesh note (the same notification
+    class as mesh wakes, never UI chrome)."""
+    notes: list[dict] = []
     try:
         from suijin.server.platform.lib import uploads
 
-        return uploads.take_notification(session)
+        for note in (uploads.take_notification(session), uploads.take_general_notification(session)):
+            if note:
+                notes.append(note)
     except Exception:  # noqa: BLE001 — a notification must never fail the turn
-        return None
+        pass
+    return notes
 
 
 def _chat_leader_vision() -> bool:
@@ -3464,6 +3469,14 @@ def _chat_tool(session: str, name: str, args) -> object:
     """A tool call from a chat turn: the two operator tools first, then any registered Suijin
     tool through the same door the hunt agents use (guardrails, policy, repeat guard)."""
     clean = dict(args) if isinstance(args, dict) else {}
+    if name == "read_mesh":
+        # HOUSEKEEPING (UPLOADS-BOXES-PLAN phase 3): the mesh read back.
+        # channel/message read the shared mesh; a DM thread needs this node's
+        # own folder, which a swarm agent has (its identity_dir) and a chat
+        # session does not — the dm verb says so honestly rather than guessing.
+        from suijin.server.swarm import mesh_files
+
+        return mesh_files.read_mesh(clean, base=None)
     if name == "read_attachment":
         # HOUSEKEEPING (UPLOADS-BOXES-PLAN phase 2): the message carries file IDs,
         # the AI reads contents here. Text is always words; an image is its block

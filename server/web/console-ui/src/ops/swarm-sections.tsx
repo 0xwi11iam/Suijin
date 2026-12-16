@@ -18,6 +18,7 @@ import {
 } from "./swarm";
 import { ConfirmAction, ControlButton, PromptDialog, SwarmState } from "./swarm-controls";
 import { useSwarmDetail, useSwarmRun } from "./swarm-api";
+import { shadeForAgent } from "@/console/create-swarm/create-swarm-model";
 
 export interface SwarmsData { swarms: OpsSwarm[] }
 
@@ -58,7 +59,7 @@ export function SwarmRow({ swarm, pending, onOpenChat }: {
           <ControlButton label="Stop" icon={Square} pending={pending} disabled={stopped} reason="This swarm is not running" onClick={() => void run(swarmPaths.fleet("stop"), { body: { swarm: swarm.id }, ok: "Swarm stopping" })} />
           <ControlButton label="Delete" icon={Trash2} variant="ghost" pending={pending} onClick={() => setRemove(true)} />
         </div>
-        {open && <SwarmDetailBody detail={detail.data} loading={detail.isPending} error={detail.error} pending={pending} onLeader={() => navigate(`/chats/leader-${encodeURIComponent(swarm.id)}`)} />}
+        {open && <SwarmDetailBody detail={detail.data} loading={detail.isPending} error={detail.error} pending={pending} swarmId={swarm.id} onLeader={() => navigate(`/chats/leader-${encodeURIComponent(swarm.id)}`)} />}
       </div>
     </Disclosure>
     <PromptDialog open={steer} onOpenChange={setSteer} title={`Steer ${swarm.title || swarm.id}`} placeholder="What should the agents know?" confirmLabel="Send" multiline pending={pending}
@@ -71,7 +72,7 @@ export function SwarmRow({ swarm, pending, onOpenChat }: {
   </div>;
 }
 
-function SwarmDetailBody({ detail, loading, error, pending, onLeader }: { detail?: SwarmDetail; loading: boolean; error: Error | null; pending: boolean; onLeader: () => void }) {
+function SwarmDetailBody({ detail, loading, error, pending, onLeader, swarmId }: { detail?: SwarmDetail; loading: boolean; error: Error | null; pending: boolean; onLeader: () => void; swarmId: string }) {
   const { run } = useSwarmRun();
   if (loading) return <p role="status" className="px-1 py-2 text-[11px] text-muted-foreground">Loading the swarm…</p>;
   if (error) return <p role="alert" className="px-1 py-2 text-[11px] text-destructive">{error.message}</p>;
@@ -84,7 +85,7 @@ function SwarmDetailBody({ detail, loading, error, pending, onLeader }: { detail
     <div>
       <h3 className="mb-1 text-[10px] font-medium uppercase tracking-wider text-muted-foreground/70">Agents</h3>
       {agents.length === 0 ? <p className="text-[11px] text-muted-foreground">No agents on the roster.</p> : <ul className="space-y-0.5">
-        {agents.map(agent => <AgentLine key={agent.id} swarmId="" agent={agent} pending={pending} run={run} />)}
+        {agents.map(agent => <AgentLine key={agent.id} swarmId={swarmId} agent={agent} pending={pending} run={run} />)}
       </ul>}
     </div>
     <div>
@@ -108,11 +109,15 @@ export function AgentLine({ agent, pending, run, swarmId }: {
   swarmId: string;
 }) {
   const [remove, setRemove] = useState(false);
+  const navigate = useNavigate();
+  const agentIndex = Number(/\((\d+)\)$/.exec(agent.id)?.[1] ?? 0);
   const state = String(agent.status ?? "unknown");
   const paused = state === "paused";
   return <li data-swarm-agent={agent.id} className="flex flex-wrap items-center gap-1.5 rounded-[var(--radius-control)] px-1 py-0.5 text-[11px] hover:bg-[var(--surface-hover)]">
-    <span className="size-1.5 shrink-0 rounded-full bg-muted-foreground/50" aria-hidden="true" />
-    <span className="min-w-0 flex-1 truncate font-mono text-foreground">{agent.id}</span>
+    {/* THE SHARED SHADE (operator 2026-12-16): the same deterministic teal family the
+        Create Swarm preview draws, keyed by the agent's position in the roster. */}
+    <span className="size-1.5 shrink-0 rounded-full" style={{ background: shadeForAgent(agentIndex) }} aria-hidden="true" />
+    <button type="button" className="min-w-0 flex-1 truncate text-left font-mono text-foreground hover:underline" onClick={() => navigate(`/swarm/${encodeURIComponent(swarmId)}/agent/${encodeURIComponent(agent.id)}`)}>{agent.id}</button>
     <span className="shrink-0 text-muted-foreground">{agent.intent || state}</span>
     <ControlButton label={paused ? "Resume" : "Pause"} icon={paused ? Play : Pause} size="icon-xs" variant="ghost" pending={pending} onClick={() => void run(swarmPaths.agent(agent.id, paused ? "resume" : "pause"), { ok: paused ? "Agent resumed" : "Agent pausing" })} />
     <ControlButton label="Stop" icon={Square} size="icon-xs" variant="ghost" pending={pending} onClick={() => void run(swarmPaths.agent(agent.id, "stop"), { ok: "Agent stopping" })} />

@@ -27,6 +27,8 @@ import { ModelsPage } from "@/pages/models-page";
 import { MeshPage } from "@/pages/mesh-page";
 import { SwarmPage } from "@/pages/swarm-page";
 import { CreateSwarmPage } from "@/pages/create-swarm-page";
+import { MarketplacePage } from "@/pages/marketplace-page";
+import { AgentDetailPage } from "@/pages/agent-detail-page";
 import { canonicalWorkspacePath } from "@/lib/workspace-navigation";
 import { RenderBoundary } from "@/components/render-boundary";
 
@@ -121,6 +123,8 @@ export function OperationsApp() {
           <Route path="/engagements/:id" element={<EngagementsPage />} />
           <Route path="/swarm" element={<SwarmPage />} />
           <Route path="/swarm/new" element={<CreateSwarmPage />} />
+          <Route path="/marketplace" element={<MarketplacePage />} />
+          <Route path="/swarm/:swarmId/agent/:agentId" element={<AgentDetailPage />} />
           <Route path="/mesh" element={<MeshPage />} />
           <Route path="/scope" element={<Navigate to="/engagements" replace />} />
           <Route path="/scope/:id" element={<Navigate to="/engagements" replace />} />

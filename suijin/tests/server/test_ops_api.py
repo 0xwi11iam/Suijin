@@ -713,6 +713,43 @@ def test_a_mission_can_be_set_for_a_swarm_and_for_one_agent(runtime):
     assert runtime["sent"][-1] == ("/cmd/mission", {"mission": "probe the login", "agent": "agent-1490-ab09"})
 
 
+def test_begin_launches_through_the_one_real_path_and_arms_the_clock(runtime, monkeypatch):
+    """The Create Swarm Begin button posts /api/ops/swarms with start=true: the
+    existing define+launch path runs (no second path), the swarm ends running,
+    and the clock arms at launch from the stored time limit."""
+    started = []
+
+    def up(verify=True):
+        return ("127.0.0.1", 5000)
+
+    monkeypatch.setattr(bus_module, "discover_bus", up)
+    monkeypatch.setattr(
+        lifecycle,
+        "_spawn_agent",
+        lambda port, mission="", swarm="", model="", mode="", permissions="", agent_kind="engagement", role="host": started.append((swarm, role)) or ("agent-1-aa", 4242),
+    )
+    monkeypatch.setattr(lifecycle, "spawn_capacity_check", lambda host, boxed: (True, ""))
+    result = ops_api.ops_swarm_define({
+        "target": "example.com", "title": "begin test", "host": 1, "boxed": 0,
+        "brain": {"m1": "zai:glm-5.3", "m2": "zai:glm-5.3", "time_limit": "2h"}, "start": True,
+    })
+    assert result["ok"], result
+    swarm = result["swarm"]
+    assert swarm["status"] == "running"
+    assert started == [(swarm["id"], "host")]
+    # THE CLOCK ARMED AT LAUNCH, from the definition's stored limit
+    assert swarm["clock"]["limit_s"] == 7200 and swarm["clock"]["armed_at"]
+    from suijin.server.swarm import registry
+
+    on_disk = json.loads((registry.find_folder(swarm["id"]) / "swarm.json").read_text())
+    assert on_disk["clock"]["limit_s"] == 7200
+    # adding agents later never resets it (the plan: only the operator extends the clock)
+    armed_at = on_disk["clock"]["armed_at"]
+    ops_api.ops_swarm_spawn({"host": 1, "swarm": swarm["id"], "mission": "keep going"})
+    again = json.loads((registry.find_folder(swarm["id"]) / "swarm.json").read_text())
+    assert again["clock"]["armed_at"] == armed_at and again["clock"]["limit_s"] == 7200
+
+
 def test_agents_are_spawned_the_way_the_terminal_spawns_them(runtime, monkeypatch):
     started, boxes = [], []
 

@@ -161,8 +161,38 @@ def mesh_inject(thread_id: str, body: str, *, publish=None) -> dict:
         return {"error": str(exc)}
     _audit_operator_inject(kind, slug, envelope)
     _wake_mentioned(kind, slug, envelope, members)
+    _notify_recipients(kind, slug, envelope, members)
     published = bool(publish(_live_topic(kind, slug), {"kind": "mesh.message", "envelope": envelope})) if publish else False
     return {"ok": True, "envelope": envelope, "published": published}
+
+
+def _notify_recipients(kind: str, slug: str, envelope: dict, members: list[str]) -> None:
+    """The general backend notification (UPLOADS-BOXES-PLAN phase 3): a mesh
+    message or DM queues ONE note for each recipient's next turn. A DM notifies
+    only its ``to``; a channel message notifies every member except the sender.
+    The note names the message id and any uploaded file ids its body carries."""
+    try:
+        from suijin.server.platform.lib import uploads
+        from suijin.server.swarm import mesh_envelope, mesh_files
+
+        to = str(envelope.get("to") or "")
+        sender = str(envelope.get("from") or "")
+        # a DM's recipient may be an agent outside ``members`` (a leader writing to
+        # one agent, agents on another swarm's roster); a channel message goes to
+        # every member but its sender.
+        is_dm = bool(to) and to != mesh_envelope.TO_CHANNEL
+        recipients = [to] if is_dm else [m for m in members if m != sender]
+        ids = mesh_files.file_ids(str(envelope.get("body") or ""))
+        files = f" (file ids: {', '.join(ids)})" if ids else ""
+        for member in recipients:
+            uploads.queue_general(
+                member,
+                f"mesh: a message arrived in {kind}:{slug} from {sender}"
+                f" (msg {envelope.get('msg_id')}){files} — read it with read_mesh.",
+            )
+    except Exception:  # noqa: BLE001 — a notification must never fail the message
+        pass
+
 
 
 def _live_topic(kind: str, slug: str) -> str:

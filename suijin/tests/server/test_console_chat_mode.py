@@ -1088,3 +1088,21 @@ def test_the_upload_notification_reaches_the_next_turn_once(isolated_console, mo
     console_api.session_message(slug, {"text": "and again"})
     _settle(slug)
     assert not any("Operator has uploaded" in str(m.get("content")) for m in seen2[0])
+
+
+def test_the_general_mesh_notification_reaches_the_next_turn_once(isolated_console, monkeypatch):
+    """A mesh message or DM queues a general backend note for the recipient's
+    next turn (UPLOADS-BOXES-PLAN phase 3) — one block, delivered once."""
+    from suijin.server.platform.lib import uploads
+
+    slug = _chat()
+    uploads.queue_general(slug, "mesh: a message arrived in swarm:s-1 from operator (msg m-42) — read it with read_mesh.")
+    seen = _script(monkeypatch, [FINAL])
+    console_api.session_message(slug, {"text": "thanks"})
+    _settle(slug)
+    notes = [m["content"] for m in seen[0] if isinstance(m.get("content"), str) and "mesh: a message arrived" in str(m.get("content"))]
+    assert len(notes) == 1 and "m-42" in notes[0]
+    seen2 = _script(monkeypatch, [FINAL])
+    console_api.session_message(slug, {"text": "and again"})
+    _settle(slug)
+    assert not any("mesh: a message arrived" in str(m.get("content")) for m in seen2[0])

@@ -4,7 +4,9 @@ import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useStat
 import { useNavigate } from "react-router-dom";
 import { Link } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronDown, Crosshair, Monitor, Search, Server, Trash2, MessageSquare, Folder } from "lucide-react";
+import { Archive, Box, ChevronDown, Copy, Crosshair, Eye, Folder, MessageSquare, Monitor, MoveRight, Pencil, Play, Search, Server, Square, Trash2 } from "lucide-react";
+import { useBoxes, useSwarms, useSwarmRun } from "@/ops/swarm-api";
+import { IconContextMenu } from "@/console/icon-context-menu";
 import { BackendDescriptorSchema, parseBackendHandshake, type BackendDescriptor } from "@/engine/shared/backend-protocol";
 import { createBackendApi, localControlFetch, useBackendApi } from "@/api";
 import { useBackendSelection } from "@/backend-context";
@@ -37,6 +39,17 @@ interface HostHistoryProps {
 }
 
 /** Lists only registered hosts; every query and action retains its host identity. */
+/** One box-level row: This Computer or a box, collapsed by default persistence, its
+ *  contents at ONE indent level (a box can hold many swarms/engagements). */
+function BoxDisclosure({ name, icon: Icon, status, rows, forceOpen }: { name: string; icon: typeof Monitor; status?: string; rows: () => React.ReactNode; forceOpen?: boolean }) {
+  const [open, setOpen] = usePersistentState<Record<string, boolean>>("host-sidebar-boxes", {});
+  const isOpen = open[name] ?? (name === "This Computer");
+  useEffect(() => { if (forceOpen) setOpen(current => ({ ...current, [name]: true })); }, [forceOpen]);
+  return <Disclosure open={isOpen} onOpenChange={value => setOpen(current => ({ ...current, [name]: value }))} className="mb-0.5" triggerClassName="group flex h-7 w-full items-center gap-1.5 rounded-[var(--radius-control)] px-2 text-xs text-muted-foreground hover:bg-muted/50" summary={<><Icon className="size-3.5 shrink-0" /><span className="min-w-0 flex-1 truncate text-left font-medium text-foreground/80">{name}</span>{status && <span className="shrink-0 text-[10px] text-muted-foreground/70">{status}</span>}<ChevronDown className="size-3 shrink-0 transition-transform group-aria-expanded:rotate-180" /></>}>
+    <div className="mb-1 flex flex-col gap-0.5 pl-2">{rows()}</div>
+  </Disclosure>;
+}
+
 export function HostSidebarChatHistory(props: HostHistoryProps) {
   const navigate = useNavigate();
   const selection = useBackendSelection();
@@ -77,6 +90,7 @@ export function HostSidebarChatHistory(props: HostHistoryProps) {
 }
 
 const HostChatGroup = memo(function HostChatGroup({ host, navigationVersion, onSelect, onPendingChatChange, isPendingChatCurrent, onOpenDockChat, onCreate, selectedId, selectedBackendId, sort = "updated", filter = "" }: HostHistoryProps & { host: BackendDescriptor; navigationVersion: RefObject<number> }) {
+  const boxes = useBoxes();
   const navigate = useNavigate();
   const currentApi = useBackendApi();
   const cache = useQueryClient();
@@ -235,6 +249,14 @@ const HostChatGroup = memo(function HostChatGroup({ host, navigationVersion, onS
   };
   const Icon = host.id === "local" ? Monitor : Server;
   if (offline && rows.length === 0) return null;
+  const boxRows = boxes.data?.sandboxes ?? [];  // this row's own read (the component owns its boxes)
+  const [boxOpen, setBoxOpen] = useState<string | null>(null);
+  const { run } = useSwarmRun();
+  const swarms = useSwarms();
+  /** The swarm behind a folder: by target label, else by the folder's own id being a swarm id. */
+  const swarmFor = (folderKey: string, folderLabel: string) =>
+    (swarms.data?.swarms ?? []).find(item => (item.target_label || item.target || "").toLowerCase() === folderLabel.toLowerCase())
+    ?? (swarms.data?.swarms ?? []).find(item => item.id === folderKey);
   return <Disclosure open={groupOpen} onOpenChange={setGroupOpen} className="mb-2" triggerClassName="group flex h-8 w-full items-center gap-2.5 rounded-[var(--radius-control)] border border-transparent px-1.5 text-xs text-muted-foreground hover:bg-muted/50" summary={<><Icon className="size-4 shrink-0" /><span className="min-w-0 truncate text-left">{host.id === "local" && /darwin|mac/i.test(host.platform?.os ?? "") ? "My Mac" : host.name}</span><ChevronDown className="size-3 transition-transform group-aria-expanded:rotate-180" /></>}>
     {history.isError && !history.data ? <Button size="xs" variant="ghost" onClick={() => void history.refetch()}>Retry loading chats</Button> : history.isPending ? <ChatHistorySkeleton /> : <div className="relative isolate">
       <SelectionHighlight activeKey={`${selectedBackendId}:${openingId ?? selectedId}`} revision={rows.map(row => row.key).join(":") + JSON.stringify(folderState)} />
@@ -242,15 +264,41 @@ const HostChatGroup = memo(function HostChatGroup({ host, navigationVersion, onS
         <Button variant="row" size="sm" asChild className="justify-start px-3 font-normal text-muted-foreground"><Link to="/chats?new=1"><MessageSquare className="size-3.5" />New chat</Link></Button>
         <Button variant="row" size="sm" asChild className="justify-start px-3 font-normal text-muted-foreground"><Link to="/chats?new=1&kind=engagement"><Crosshair data-rail-icon="New engagement" className="size-3.5" />New engagement</Link></Button>
       </div>
-      {folders.length === 0 && <p className="px-3 py-2 text-xs text-muted-foreground">{filter ? "No matching chats." : "No chats yet."}</p>}
-      {folders.map(folder => {
-        const open = folderState[folder.key] ?? true;
-        return <Disclosure key={folder.key} open={open} onOpenChange={value => setFolderState(current => ({ ...current, [folder.key]: value }))} className="mb-0.5" triggerClassName="group flex h-7 w-full items-center gap-1.5 rounded-[var(--radius-control)] px-2 text-xs text-muted-foreground hover:bg-muted/50" summary={<>{folder.chat ? <MessageSquare className="size-3.5 shrink-0" /> : <Folder className="size-3.5 shrink-0" />}<span className="min-w-0 flex-1 truncate text-left font-medium text-foreground/80">{folder.label}</span><span className="shrink-0 rounded-full bg-muted px-1.5 py-0.5 font-mono text-[10px] tabular-nums">{folder.rows.length}</span><ChevronDown className="size-3 shrink-0 transition-transform group-aria-expanded:rotate-180" /></>}>
-          <div className="mb-1 flex flex-col gap-0.5 pl-2">
-            {folder.rows.map(row => renderRow(row))}
-          </div>
-        </Disclosure>;
-      })}
+      {/* BOXES AT ONE INDENT LEVEL (operator 2026-12-16): This Computer first, then each
+          box; a box holds many swarms/engagements, so its chats nest one level deeper. */}
+      <BoxDisclosure name="This Computer" icon={Monitor} rows={() => <>
+        {folders.length === 0 && <p className="px-3 py-2 text-xs text-muted-foreground">{filter ? "No matching chats." : "No chats yet."}</p>}
+        {folders.map(folder => {
+          const open = folderState[folder.key] ?? true;
+          const row = <Disclosure key={folder.key} open={open} onOpenChange={value => setFolderState(current => ({ ...current, [folder.key]: value }))} className="mb-0.5" triggerClassName="group flex h-7 w-full items-center gap-1.5 rounded-[var(--radius-control)] px-2 text-xs text-muted-foreground hover:bg-muted/50" summary={<>{folder.chat ? <MessageSquare className="size-3.5 shrink-0" /> : <Folder className="size-3.5 shrink-0" />}<span className="min-w-0 flex-1 truncate text-left font-medium text-foreground/80">{folder.label}</span><span className="shrink-0 rounded-full bg-muted px-1.5 py-0.5 font-mono text-[10px] tabular-nums">{folder.rows.length}</span><ChevronDown className="size-3 shrink-0 transition-transform group-aria-expanded:rotate-180" /></>}>
+            <div className="mb-1 flex flex-col gap-0.5 pl-2">
+              {folder.rows.map(row => renderRow(row))}
+            </div>
+          </Disclosure>;
+          const swarmId = swarmFor(folder.key, folder.label)?.id ?? "";
+          const swarmRunning = Boolean(swarmId) && (swarmFor(folder.key, folder.label)?.status ?? "") !== "done";
+          return <IconContextMenu key={folder.key} ariaLabel={`${folder.label} menu`} entries={folder.chat ? [
+            { label: "Pause / Resume", icon: <Play className="size-3.5" />, onSelect: () => void run("/api/ops/swarm/pause", { ok: "Pause requested" }) },
+            { label: "Stop", icon: <Square className="size-3.5" />, onSelect: () => void run("/api/ops/swarm/stop", { ok: "Stop requested" }) },
+            { label: "Delete", icon: <Trash2 className="size-3.5" />, danger: true, confirm: `Delete ${folder.label}? This permanently removes its history.`, onSelect: () => void run(`/api/ops/swarms/${encodeURIComponent(swarmId)}`, { method: "DELETE", ok: "Deleted" }) },
+            { label: "Move", icon: <MoveRight className="size-3.5" />, reason: "the backend has no folder move for chats" },
+            { label: "Archive", icon: <Archive className="size-3.5" />, reason: "the backend has no chat archive route" },
+          ] : [
+            { label: "Kill", icon: <Square className="size-3.5" />, ...(swarmId ? { onSelect: () => void run(`/api/ops/swarm/${encodeURIComponent(swarmId)}/stop`, { ok: "Kill requested" }) } : { reason: "no swarm behind this folder right now" }) },
+            { label: "Message", icon: <MessageSquare className="size-3.5" />, ...(swarmId ? { onSelect: () => navigate(`/chats/leader-${encodeURIComponent(swarmId)}`) } : { reason: "no swarm behind this folder right now" }) },
+            { label: "Move", icon: <MoveRight className="size-3.5" />, reason: "the backend has no swarm move" },
+          ]}>{row}</IconContextMenu>;
+        })}
+      </>} />
+      {boxRows.map(box => <IconContextMenu key={box.name} ariaLabel={`${box.name} menu`} entries={[
+        { label: "Show", icon: <Eye className="size-3.5" />, onSelect: () => setBoxOpen(box.name) },
+        { label: box.running ? "Stop" : "Start", icon: box.running ? <Square className="size-3.5" /> : <Play className="size-3.5" />, onSelect: () => void run(`/api/ops/boxes/sandboxes/${encodeURIComponent(box.name)}/${box.running ? "stop" : "start"}`, { ok: box.running ? "Box stopping" : "Box starting" }) },
+        { label: "Delete", icon: <Trash2 className="size-3.5" />, danger: true, reason: "the backend has no per-box delete route (boxes retire through destroy-idle)" },
+        { label: "Archive", icon: <Archive className="size-3.5" />, reason: "the backend has no box archive" },
+        { label: "Rename", icon: <Pencil className="size-3.5" />, reason: "the backend has no box rename" },
+        { label: "Duplicate", icon: <Copy className="size-3.5" />, reason: "the backend has no box duplicate" },
+        { label: "Move", icon: <MoveRight className="size-3.5" />, reason: "the backend has no box move" },
+      ]}><BoxDisclosure name={box.name} icon={Box} forceOpen={boxOpen === box.name} status={box.running ? "running" : box.status} rows={() => <p className="px-3 py-2 text-xs text-muted-foreground">No chats filed under this box yet.</p>} /></IconContextMenu>)}
     </div>}
     {error && <p role="alert" className="px-2 py-1 text-xs text-destructive">{error}</p>}
   </Disclosure>;

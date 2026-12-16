@@ -45,6 +45,7 @@ import { type CatalogProvider } from "./model-picker";
 import { unconfiguredModelHint } from "../model-key-hint";
 import { stripProvider } from "../model-source";
 import { registerSuijinBrandImages } from "./brand-art";
+import { BoxSelector } from "./box-selector";
 import { mountStudioBackground, type StudioBackgroundOptions } from "./studio-background";
 import { heroQuote } from "./hero-quotes";
 import {
@@ -541,6 +542,7 @@ export const SuijinHome = forwardRef<HeroBridge, SuijinHomeProps>(function Suiji
             <div className="flex min-h-8 min-w-0 items-center justify-between gap-3 pb-1.5 pl-4 pr-4 text-muted-foreground">
               <div className="flex min-w-0 flex-1 items-center gap-3">
                 <ContextSelector label="Start a" value={kind} options={KINDS} onChange={chooseKind} disabled={closed} />
+                <BoxSelector disabled={closed} />
                 {isEngagement && (
                   <ContextSelector label="Mode" value={mode} options={MODES} onChange={chooseMode} disabled={closed} />
                 )}

@@ -536,10 +536,11 @@ def test_operator_tool_schemas_are_complete():
         assert spec["description"].strip()
         for arg, arg_spec in spec["args"].items():
             assert arg_spec["type"] and arg_spec["description"], (name, arg)
-    assert set(chat.OPERATOR_TOOLS) == {"start_engagement", "suijin_doctor", "read_attachment"}
+    assert set(chat.OPERATOR_TOOLS) == {"start_engagement", "suijin_doctor", "read_attachment", "read_mesh"}
     assert chat.OPERATOR_TOOLS["suijin_doctor"]["args"] == {}
     # housekeeping is a manifest field on the tool that declares it
     assert chat.OPERATOR_TOOLS["read_attachment"].get("housekeeping") is True
+    assert chat.OPERATOR_TOOLS["read_mesh"].get("housekeeping") is True
 
 
 def test_an_unmatched_error_retries_three_attempts_then_shows_the_raw_card(monkeypatch):

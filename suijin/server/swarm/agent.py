@@ -83,6 +83,11 @@ def _install_signal_cleanup() -> None:
             _signal.signal(sig, _clean_exit)
 
 
+#: identity → (input_tokens, output_tokens) already written to the spend ledger.
+#: The provider tally is cumulative, so the ledger takes deltas (hunt clock plan).
+_SPEND_SEEN: dict[str, tuple[int, int]] = {}
+
+
 class SwarmAgent:
     """A worker — claims intents, executes them, reports.
 
@@ -828,6 +833,21 @@ class SwarmAgent:
                     {"agent": self._identity, "turn": turn, "calls": u.get("calls", 0),
                      "input_tokens": u.get("input_tokens", 0), "output_tokens": u.get("output_tokens", 0)},
                 )
+                # THE SPEND LEDGER (LEADER-HUNT-CLOCK-PLAN): the provider-reported
+                # tally is cumulative, so the swarm's ledger takes the DELTA since
+                # this agent last reported; the referee sums it against the cap.
+                from suijin.server.swarm import hunt_clock
+
+                now_in = int(u.get("input_tokens", 0) or 0)
+                now_out = int(u.get("output_tokens", 0) or 0)
+                last = _SPEND_SEEN.get(self._identity) or (0, 0)
+                if (now_in, now_out) != last:
+                    _SPEND_SEEN[self._identity] = (now_in, now_out)
+                    _provider, _, _model = str(self._model or "").partition(":")
+                    hunt_clock.record_spend(
+                        str(self._swarm), _provider, _model,
+                        now_in - last[0], now_out - last[1],
+                    )
             # EMIT the operator console's events.jsonl format — the swarm
             # console's details pane renders the SAME panel (thought →
             # tool+args → observation). Written into the engagement dir,
@@ -876,6 +896,20 @@ class SwarmAgent:
                         f"mesh wake: {wake.get('from')} mentioned you in {wake.get('channel')} "
                         f"(msg {wake.get('msg_id')}) — read the thread with mesh_inbox"
                     )
+            # THE HUNT CLOCK, EVERY TURN (LEADER-HUNT-CLOCK-PLAN): the leader plans
+            # against the time left; the workers see it too so they pace themselves.
+            with contextlib.suppress(Exception):
+                from suijin.server.swarm import hunt_clock
+
+                notes.append(hunt_clock.briefing_line(str(self._swarm)))
+            # MESH MESSAGES/DMs since my last turn (UPLOADS-BOXES-PLAN phase 3):
+            # the general backend notification, delivered ONCE, same class as wakes.
+            with contextlib.suppress(Exception):
+                from suijin.server.platform.lib import uploads
+
+                general = uploads.take_general_notification(self._identity)
+                if general and general.get("text"):
+                    notes.append(general["text"])
             return "; ".join(notes) or None
 
         return execute_intent(

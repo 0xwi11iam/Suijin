@@ -445,6 +445,12 @@ class SwarmCoordinator:
                 sweep_db.close()
                 self._autopilot_check(now)
                 self._swarm_done_check(now)
+                # THE REFEREE (LEADER-HUNT-CLOCK-PLAN): expire running swarms at
+                # zero time or over their spend cap, with a chain record.
+                with contextlib.suppress(Exception):
+                    from suijin.server.swarm import hunt_clock
+
+                    hunt_clock.referee(now)
                 # LEDGER ON THE BUS — REMOVED (field 2026-12-06, review): this
                 # block was dead twice over. The `rows = ... if False else []`
                 # assignment computed nothing, and the publish below called
@@ -772,6 +778,20 @@ class _BusEventListener:
                     else:
                         self._coord._db.execute("UPDATE agents SET status = 'stopped' WHERE status != 'dead'")
                     self._coord._db.commit()
+            # THE CLOCK FOLLOWS PAUSE/RESUME (LEADER-HUNT-CLOCK-PLAN): paused time
+            # never counts against the hunt, resumed time does.
+            if cmd in ("pause", "resume"):
+                with contextlib.suppress(Exception):
+                    from suijin.server.swarm import hunt_clock, registry
+
+                    swarm_id = str((payload or {}).get("swarm") or "")
+                    definition = registry.load(swarm_id) if swarm_id else None
+                    if definition and definition.get("clock"):
+                        if cmd == "pause":
+                            hunt_clock.paused(definition["clock"], now=time.time())
+                        else:
+                            hunt_clock.resumed(definition["clock"], now=time.time())
+                        registry.save(definition)
             # /cmd/steer lands in gc.log via the web adapter; nothing here
         if "/swarm/status" in topic:
             if event == "agent_joined":

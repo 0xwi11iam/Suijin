@@ -119,6 +119,18 @@ OPERATOR_TOOLS: dict[str, dict] = {
         "args": {"id": {"type": "string", "required": True, "description": "The file id, e.g. notes-1a2b3c4d."}},
         "housekeeping": True,
     },
+    "read_mesh": {
+        "description": "Read the mesh: a channel's recent messages, a DM thread, or one message by id. "
+        "Housekeeping: cheap, silent, call it freely.",
+        "args": {
+            "verb": {"type": "string", "required": True, "description": "channel | dm | message"},
+            "channel": {"type": "string", "required": False, "description": "For verb=channel: <kind>:<slug>."},
+            "peer": {"type": "string", "required": False, "description": "For verb=dm: the peer's id."},
+            "id": {"type": "string", "required": False, "description": "For verb=message: the message id."},
+            "limit": {"type": "number", "required": False, "description": "For verb=channel: how many (default 10)."},
+        },
+        "housekeeping": True,
+    },
 }
 
 
@@ -876,7 +888,7 @@ def run_turn(
     pending: Callable[[], str | dict | None] | None = None,
     max_steps: int = CHAT_MAX_STEPS,
     supports_images: Callable[[], bool] | None = None,
-    notifications: Callable[[], dict | None] | None = None,
+    notifications: Callable[[], list[dict]] | None = None,
 ) -> dict:
     """Run one conversation turn for ``user_text``.
 
@@ -931,13 +943,14 @@ def run_turn(
         user_message(user_text, turn_files),
     ]
     if notifications is not None:
-        # THE OPERATOR-UPLOAD NOTIFICATION (UPLOADS-BOXES-PLAN phase 1): one
-        # backend block in the next turn's context, the same notification class
-        # as mesh wakes — never UI chrome. take() returns each note once.
+        # THE BACKEND NOTIFICATIONS (UPLOADS-BOXES-PLAN phases 1 + 3): operator
+        # uploads and mesh messages/DMs, one block each in the next turn's
+        # context — the same notification class as mesh wakes, never UI chrome.
+        # Each take() returns its notes once.
         with contextlib.suppress(Exception):
-            note = notifications()
-            if note and note.get("text"):
-                messages.append({"role": "user", "content": str(note["text"])})
+            for note in notifications() or []:
+                if isinstance(note, dict) and note.get("text"):
+                    messages.append({"role": "user", "content": str(note["text"])})
     steps = 0
     # PAUSE HOLDS AT THE ROUND BOUNDARY (operator 2026-12-09): the messages accumulated
     # so far are the state; the same conversation continues on unpause. Nothing is

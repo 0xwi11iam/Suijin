@@ -47,6 +47,7 @@ IMAGE_TYPES = ("image/png", "image/jpeg", "image/webp", "image/gif", "image/bmp"
 _LOCK = threading.Lock()
 _MANIFEST = "manifest.json"
 _PENDING = "pending-notifications.json"
+_GENERAL = "pending-general.json"
 
 
 class UploadError(ValueError):
@@ -263,7 +264,10 @@ def read(file_id: str, *, reads_images: bool = True) -> dict:
     return {"kind": "text", "name": name, "text": body.decode("utf-8", errors="replace")}
 
 
-# ── the next-turn notification ───────────────────────────────────────────
+# ── the next-turn notifications ──────────────────────────────────────────
+# Two classes, one delivery: an OPERATOR UPLOAD (the ids to read) and the
+# GENERAL mesh note (a message or DM arrived). Both are backend context for
+# the recipient's next turn, never UI chrome, and each is delivered once.
 
 
 def _read_pending(d: Path) -> dict:
@@ -275,6 +279,40 @@ def _read_pending(d: Path) -> dict:
         if isinstance(data, dict):
             return data
     return {}
+
+
+def queue_general(scope: str, text: str) -> None:
+    """Queue one general notification (a mesh message or DM) for ``scope``'s next turn."""
+    with _LOCK:
+        d = _uploads_dir()
+        pending = _read_general(d)
+        pending.setdefault(str(scope or ""), []).append(str(text or ""))
+        _write_json_atomic(d / _GENERAL, pending)
+
+
+def _read_general(d: Path) -> dict:
+    path = d / _GENERAL
+    if not path.is_file():
+        return {}
+    with contextlib.suppress(Exception):
+        data = json.loads(path.read_text(encoding="utf-8"))
+        if isinstance(data, dict):
+            return data
+    return {}
+
+
+def take_general_notification(scope: str) -> dict | None:
+    """The general notifications for ``scope`` since the last turn, as ONE note
+    (delivered once). None when there are none."""
+    with _LOCK:
+        d = _uploads_dir()
+        pending = _read_general(d)
+        lines = pending.pop(str(scope or ""), None)
+        if lines is not None:
+            _write_json_atomic(d / _GENERAL, pending)
+    if not lines:
+        return None
+    return {"text": "\n".join(lines)}
 
 
 def take_notification(scope: str) -> dict | None:

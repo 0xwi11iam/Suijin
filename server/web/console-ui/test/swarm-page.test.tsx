@@ -158,7 +158,9 @@ describe("a swarm row expands into its agents and queue, and every verb is a rou
     fireEvent.click(await screen.findByRole("button", { name: /acme hunt/ }));
     // The swarm's own Pause is the first control; the agent rows sit inside the detail.
     const agentRow = await waitFor(() => { const row = document.querySelector('[data-swarm-agent="agent-0001-host"]'); expect(row).toBeTruthy(); return row!; });
-    fireEvent.click(agentRow.querySelector("button[aria-label], button")!);  // the agent's Pause
+    // the agent's Pause, by its text: the row's first button is the agent-name link
+    const pause = Array.from(agentRow.querySelectorAll("button")).find(button => button.textContent?.trim() === "Pause");
+    fireEvent.click(pause!);
     await waitFor(() => expect(calls.some(call => call.path.startsWith("/api/ops/agents/") && call.path.endsWith("/pause"))).toBe(true));
     fireEvent.click(screen.getByRole("button", { name: "Drop" }));
     await waitFor(() => expect(calls.find(call => call.path === "/api/ops/intents/intent-1")?.init?.method).toBe("DELETE"));

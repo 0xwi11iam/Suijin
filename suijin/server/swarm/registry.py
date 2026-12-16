@@ -28,7 +28,7 @@ import uuid
 from pathlib import Path
 from typing import Any
 
-SWARM_STATUSES = ("defining", "running", "paused", "stopped", "done")
+SWARM_STATUSES = ("defining", "running", "paused", "stopped", "done", "expired")
 _LEGACY_STATUSES = ("legacy",)
 
 # THE LEADER'S AUTHORITY (operator 2026-12-07): every axis a leader can be granted,

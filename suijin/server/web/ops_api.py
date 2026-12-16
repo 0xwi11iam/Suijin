@@ -1590,6 +1590,16 @@ def ops_swarm_define(body: dict | None = None):
     if error:
         return JSONResponse({**error[0], "swarm": definition}, status_code=error[1])
     definition = registry.set_status(swarm, "running") or definition
+    # THE CLOCK ARMS AT LAUNCH (LEADER-HUNT-CLOCK-PLAN): never when the form was
+    # filled — a swarm can sit defined for hours. Re-launching never resets it.
+    from suijin.server.swarm import hunt_clock as _clock
+
+    if not definition.get("clock"):
+        armed = _clock.arm(definition.get("brain"), now=time.time())
+        if armed:
+            definition["clock"] = armed
+            registry.save(definition)
+            note_parts.append(f"hunt clock armed ({armed['limit_s'] // 60}m)")
     note_parts.append(f"{len(spawned['host'])} host and {len(spawned['boxed'])} boxed agent(s) started")
     return {"ok": True, "swarm": definition, "spawned": spawned, "note": "; ".join(note_parts)}
 
@@ -1798,6 +1808,26 @@ def _sandbox_name(name: str) -> bool:
 @router.get("/boxes")
 def ops_boxes() -> dict:
     return box_status.snapshot()
+
+
+@router.get("/marketplace")
+def ops_marketplace() -> dict:
+    """THE MARKETPLACE CATALOG (operator 2026-12-16): the real pack list from the
+    marketplace loader (suijin.modules.marketplace) — the remote index, or the bundled
+    catalog when it is unreachable. The page is WIP by its own label; the data is never
+    invented, and an unreadable index answers its error sentence."""
+    try:
+        from suijin.modules import marketplace
+
+        index = marketplace.fetch_index()
+    except Exception as error:  # noqa: BLE001 — the page shows the sentence; never a crash
+        return {"packs": [], "error": str(error)[:200]}
+    packs = [
+        {"id": str(pack_id), **{k: v for k, v in (meta or {}).items() if k != "id"}}
+        for pack_id, meta in (index.get("packs") or {}).items()
+        if isinstance(meta, dict)
+    ]
+    return {"packs": packs, "error": ""}
 
 
 @router.post("/boxes/refresh")
