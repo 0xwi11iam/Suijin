@@ -71,9 +71,10 @@ export function AgentDetailPage() {
         <p className="mt-0.5 truncate text-sm text-muted-foreground" data-agent-path>{path}</p>
       </div>
       <div className="flex shrink-0 gap-2">
-        <Button size="sm" disabled={pending || !agent} className="bg-destructive text-white hover:bg-destructive/90" onClick={remove}>Delete</Button>
-        <Button size="sm" disabled={pending || !agent} className="bg-destructive text-white hover:bg-destructive/90" onClick={pause}>Pause</Button>
-        <Button size="sm" disabled={pending || !agent} className="bg-primary text-primary-foreground hover:bg-primary/90" onClick={divert}>Divert attention</Button>
+        {/* the sketch: outlined pills, red for Delete and Pause, blue for Divert */}
+        <Button size="sm" variant="outline" disabled={pending || !agent} className="border-destructive/70 text-destructive hover:bg-destructive/10 hover:text-destructive" onClick={remove}>Delete</Button>
+        <Button size="sm" variant="outline" disabled={pending || !agent} className="border-destructive/70 text-destructive hover:bg-destructive/10 hover:text-destructive" onClick={pause}>Pause</Button>
+        <Button size="sm" variant="outline" disabled={pending || !agent} className="border-sky-500/70 text-sky-400 hover:bg-sky-500/10 hover:text-sky-300" onClick={divert}>Divert attention</Button>
       </div>
     </header>
     {!agent && <p className="mt-2 text-sm text-muted-foreground">This agent is not in the swarm's roster right now. Its controls are disabled; the records below are the swarm's.</p>}
@@ -85,7 +86,8 @@ export function AgentDetailPage() {
     <div className="mt-4 grid gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
       <section aria-label="Findings" className="rounded-[var(--radius-panel)] border border-border/60 bg-card p-4">
         <h2 className="text-sm font-medium">Findings</h2>
-        {findings.length ? <ul className="mt-2 space-y-1.5">
+        {/* No findings = an empty card (the standing no-notes rule). */}
+        {findings.length > 0 && <ul className="mt-2 space-y-1.5">
           {findings.map(row => <li key={row.ref} className="flex min-w-0 items-baseline gap-3 rounded-[var(--radius-control)] bg-muted/30 px-3 py-2 text-sm">
             <span className="shrink-0 font-mono text-xs text-muted-foreground">{row.ref}</span>
             <span className="flex shrink-0 items-center gap-1.5 text-xs tabular-nums" style={{ color: CVSS_COLORS[row.band] }}>
@@ -94,7 +96,7 @@ export function AgentDetailPage() {
             </span>
             <span className="min-w-0 truncate">{row.title}</span>
           </li>)}
-        </ul> : <p className="mt-2 text-sm text-muted-foreground">No findings recorded.</p>}
+        </ul>}
       </section>
       <div className="space-y-3">
         <StampCard label="Last Tool Call" stamp={lastStamp(rows, "tool.call")} />

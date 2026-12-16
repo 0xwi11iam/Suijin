@@ -4,6 +4,9 @@ import {
   completeDraft,
   completionsFor,
   enterAction,
+  helpEntries,
+  inlineHint,
+  jsonResult,
   navigateHistory,
   parseHelpCommands,
 } from "../src/console/dev-console-model";
@@ -129,5 +132,50 @@ describe("navigateHistory", () => {
   });
   it("an empty history is a no-op", () => {
     expect(navigateHistory([], { cursor: -1, draft: "" }, "up", "draft")).toEqual({ text: "draft", cursor: -1, draft: "draft" });
+  });
+});
+
+describe("help entries with descriptions", () => {
+  const DESCRIBED =
+    "commands: sessions — list the chats | msg <session> <text> — deliver a message | pause/resume/stop <session> | py <expr> — backend python";
+  it("keeps the usage and the backend's own description, deduped by name", () => {
+    const entries = helpEntries(DESCRIBED);
+    expect(entries.map(e => e.name)).toEqual(["sessions", "msg", "pause", "py"]);
+    expect(entries[1]).toEqual({ name: "msg", usage: "msg <session> <text>", description: "deliver a message" });
+  });
+  it("a bare entry has no invented description", () => {
+    expect(helpEntries(DESCRIBED).find(e => e.name === "pause")?.description).toBe("");
+  });
+  it("parseHelpCommands stays the names of the same list", () => {
+    expect(parseHelpCommands(DESCRIBED)).toEqual(helpEntries(DESCRIBED).map(e => e.name));
+  });
+});
+
+describe("inline hints while typing", () => {
+  const entries = helpEntries("commands: sessions — list the chats | send <text> | scope");
+  it("an empty draft gets the short tip", () => {
+    expect(inlineHint("", entries).kind).toBe("tip");
+  });
+  it("an exact verb shows its usage line", () => {
+    expect(inlineHint("sessions", entries)).toEqual({ kind: "usage", text: "sessions — list the chats" });
+  });
+  it("a prefix lists the matches with their descriptions", () => {
+    const hint = inlineHint("se", entries);
+    expect(hint.kind).toBe("list");
+    expect(hint.text).toContain("sessions");
+  });
+  it("once arguments are typed, the hint steps back", () => {
+    expect(inlineHint("send hello", entries).kind).toBe("tip");
+  });
+});
+
+describe("JSON answers", () => {
+  it("parses a JSON answer and prettifies it", () => {
+    const got = jsonResult('{"a": 1, "b": [2]}');
+    expect(got?.pretty.split("\n")).toEqual(['{', '  "a": 1,', '  "b": [', '    2', '  ]', '}']);
+  });
+  it("plain text is not JSON", () => {
+    expect(jsonResult("(no sessions)")).toBeNull();
+    expect(jsonResult("{not json")).toBeNull();
   });
 });

@@ -600,12 +600,23 @@ def run_swarm_spawn(args=None) -> int:
             console.print("[yellow]sandbox image missing — building it now (one-time)…[/yellow]")
             hv.build_image(on_log=console.print)
         box_addr = hv.coordinator_addr_for_boxes(addr[1])
+        # ONE BOX PER SWARM (operator 2026-12-16): the same swarm-box the web spawn
+        # uses, so the one-box rule holds on every path - the runner included.
+        from suijin.server.box import box_registry as _box_reg
+
+        _swarm_box = next((row for row in _box_reg.listing() if row.get("name") == "swarm-box"), None) \
+            or _box_reg.create("swarm-box")
+        with contextlib.suppress(Exception):  # a box hiccup never fails the spawn
+            if _swarm_box.get("state") != "running":
+                _swarm_box = _box_reg.start(str(_swarm_box["id"]))
+            _box_reg.touch_box(str(_swarm_box["id"]))
         names = []
         for _ in range(sandbox_n):
             identity = f"agent-{int(time.time()) % 10000}-{os.urandom(2).hex()}-sbx"
             _mission = str(getattr(args, "mission", "") or "")
             name = hv.spawn_sandbox_agent(
-                box_addr, identity, swarm_name or "default", on_log=console.print, mission=_mission
+                box_addr, identity, swarm_name or "default", on_log=console.print, mission=_mission,
+                box_id=str(_swarm_box["id"]),
             )
             if name:
                 names.append(name)

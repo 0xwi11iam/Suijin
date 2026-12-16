@@ -97,3 +97,13 @@ describe("the define request", () => {
     expect((body.brain as Record<string, string>)).toMatchObject({ m1: "zai:glm-5.3", time_limit: "6h", spend_cap: "30" });
   });
 });
+
+
+describe("the box choice", () => {
+  it("rides the define body when picked, and is absent for this host", () => {
+    const base = { ...EMPTY_SWARM, name: "exal", host: 1, m1: "zai:glm-5.3", m2: "zai:glm-5.3", target: "Google" };
+    expect(defineBody(base)).not.toHaveProperty("box");
+    expect(defineBody({ ...base, box: "box-001" }).box).toBe("box-001");
+    expect(defineBody({ ...base, box: "  " })).not.toHaveProperty("box");
+  });
+});

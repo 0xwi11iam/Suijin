@@ -45,7 +45,7 @@ import { type CatalogProvider } from "./model-picker";
 import { unconfiguredModelHint } from "../model-key-hint";
 import { stripProvider } from "../model-source";
 import { registerSuijinBrandImages } from "./brand-art";
-import { BoxSelector } from "./box-selector";
+import { BoxSelector, HERO_BOX_KEY } from "./box-selector";
 import { mountStudioBackground, type StudioBackgroundOptions } from "./studio-background";
 import { heroQuote } from "./hero-quotes";
 import {
@@ -150,6 +150,16 @@ const MODES: Choice<HeroMode>[] = [
 ];
 
 /** What the send button starts — the slot 0 gives its project selector above the composer. */
+/** The location the operator picked in the hero (persisted by the selector). */
+function readHeroBox(): string | undefined {
+  try {
+    const value = JSON.parse(localStorage.getItem(HERO_BOX_KEY) ?? "null");
+    return typeof value === "string" && value !== "this-computer" ? value : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 const KINDS: Choice<HeroKind>[] = [
   { id: "chat", label: "Chat", icon: MessageSquare, hint: "Talk to Suijin. It answers, looks things up, runs tools, and starts an engagement when you ask." },
   { id: "engagement", label: "Engagement", icon: Crosshair, hint: "An autonomous hunt. Suijin works the target on its own and reports what it finds." },
@@ -455,7 +465,7 @@ export const SuijinHome = forwardRef<HeroBridge, SuijinHomeProps>(function Suiji
 
   const submit = () => {
     if (!canSend) return;
-    const message: HeroSubmitMessage = { type: "suijin:hero:submit", text: draft.trim().slice(0, HERO_MAX_TEXT), permissions, mode, kind, attachments, model: current ? `${current.providerId}:${current.model}` : undefined };
+    const message: HeroSubmitMessage = { type: "suijin:hero:submit", text: draft.trim().slice(0, HERO_MAX_TEXT), permissions, mode, kind, attachments, box: readHeroBox(), model: current ? `${current.providerId}:${current.model}` : undefined };
     onSubmit(message);
     setSubmitting(message);
   };
@@ -500,7 +510,7 @@ export const SuijinHome = forwardRef<HeroBridge, SuijinHomeProps>(function Suiji
     if (send) {
       // send directly: submit() closes over `draft`, which the state update
       // above has not propagated yet (the chip sent an empty composer).
-      const message: HeroSubmitMessage = { type: "suijin:hero:submit", text: prompt.slice(0, HERO_MAX_TEXT), permissions, mode, kind, attachments: [], model: current ? `${current.providerId}:${current.model}` : undefined };
+      const message: HeroSubmitMessage = { type: "suijin:hero:submit", text: prompt.slice(0, HERO_MAX_TEXT), permissions, mode, kind, attachments: [], box: readHeroBox(), model: current ? `${current.providerId}:${current.model}` : undefined };
       onSubmit(message);
       setSubmitting(message);
       return;

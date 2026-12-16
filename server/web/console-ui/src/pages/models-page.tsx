@@ -282,11 +282,11 @@ export function ModelsPage() {
       </div>}
 
       <div className="flex items-center gap-2">
-        <Button size="sm" onClick={() => void connect()} disabled={spec.local && !urlEditable}>Connect</Button>
-        <Button size="sm" variant="outline" onClick={() => void fetchModels()} disabled={fetching}>{fetching ? "fetching…" : "Fetch models"}</Button>
+        {/* ONE ACTION (operator 2026-12-16: drop the fetch button): Connect saves the key and
+            the base URL, then the model list loads from the saved connection on its own. */}
+        <Button size="sm" onClick={() => { void connect().then(() => fetchModels()); }} disabled={spec.local && !urlEditable}>Connect</Button>
         {connectMsg && <span className="text-xs text-muted-foreground">{connectMsg}</span>}
       </div>
-      {!spec.local && !spec.configured && !apiKey && <p className="text-xs text-amber-500">Enter your API key and connect first — fetching needs it to authenticate.</p>}
       {fetched && <p className="text-xs text-muted-foreground">{fetched.models.length ? `${fetched.models.length} models served` : `no list served${fetched.note ? ` — ${fetched.note}` : " — type the model id"}`}</p>}
     </section>}
 

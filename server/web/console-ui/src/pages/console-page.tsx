@@ -120,8 +120,8 @@ function ConsolePageContent({embeddedSessionId,embeddedBackendId,onOpenDockChat,
   const [heroAttachments, setHeroAttachments] = useState<ComposerAttachment[]>([]);
   // The landing frame hands over a whole submission. `submit` reads the hero settings from this
   // ref rather than its render closure, so a session is never created with the previous selection.
-  const heroSettings = useRef({ permissions: heroPermissions, mode: heroMode, kind: heroKind, attachments: heroAttachments, model: undefined as string | undefined });
-  heroSettings.current = { permissions: heroPermissions, mode: heroMode, kind: heroKind, attachments: heroAttachments, model: heroSettings.current.model };
+  const heroSettings = useRef({ permissions: heroPermissions, mode: heroMode, kind: heroKind, attachments: heroAttachments, model: undefined as string | undefined, box: undefined as string | undefined });
+  heroSettings.current = { permissions: heroPermissions, mode: heroMode, kind: heroKind, attachments: heroAttachments, model: heroSettings.current.model, box: heroSettings.current.box };
   // The landing waits to hear whether its submission became a session; it keeps the text if not.
   const heroBridge = useRef<HeroBridge | null>(null);
   // A session deleted from the SIDEBAR while it is open here: leave the dead route
@@ -146,7 +146,7 @@ function ConsolePageContent({embeddedSessionId,embeddedBackendId,onOpenDockChat,
     // stale closure — two creates, the prompt bubble doubled). The
     // composer submit owns creation: draft + submit is enough.
     if (!submission.text.trim()) return;
-    heroSettings.current = { permissions: submission.permissions, mode: submission.mode, kind: submission.kind, attachments: submission.attachments, model: submission.model };
+    heroSettings.current = { permissions: submission.permissions, mode: submission.mode, kind: submission.kind, attachments: submission.attachments, model: submission.model, box: submission.box };
     setHeroPermissions(submission.permissions);
     setHeroMode(submission.mode);
     setHeroKind(submission.kind);
@@ -582,7 +582,7 @@ function ConsolePageContent({embeddedSessionId,embeddedBackendId,onOpenDockChat,
           // A CHAT is a conversation with Suijin and never spawns a hunt; an ENGAGEMENT does.
           const chat = hero.kind !== "engagement";
           if (!chat && hero.mode === "pentest" && !hero.attachments.length) { setNotice("Upload a text scope document before starting a pentest."); heroBridge.current?.reject("Upload a text scope document before starting a pentest."); return; }
-          const created = await createOwnedSession({ title: text.slice(0, 120), spawn: !chat && !hero.attachments.length, kind: chat ? "chat" : "engagement", role: "audit", autonomyMode: DEFAULT_AUTONOMY_MODE, permissions: hero.permissions, mode: hero.mode, model: hero.model } as ConsoleCreateSessionInput).catch((error: unknown) => { setNotice(error instanceof Error ? error.message : "Couldn't start the chat. Try again."); return null; });
+          const created = await createOwnedSession({ title: text.slice(0, 120), spawn: !chat && !hero.attachments.length, kind: chat ? "chat" : "engagement", role: "audit", autonomyMode: DEFAULT_AUTONOMY_MODE, permissions: hero.permissions, mode: hero.mode, model: hero.model, ...(hero.box && !chat ? { box: hero.box } : {}) } as ConsoleCreateSessionInput).catch((error: unknown) => { setNotice(error instanceof Error ? error.message : "Couldn't start the chat. Try again."); return null; });
           if (!created) { setNotice("Couldn't start the chat. Try again."); heroBridge.current?.reject("Couldn't start the chat. Try again."); return; }
           justCreated.current = created.id;
           // clear the typed draft BEFORE remapping so the new session's

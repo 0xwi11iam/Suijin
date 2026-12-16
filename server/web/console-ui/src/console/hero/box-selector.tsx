@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
+import { usePersistentState } from "@/lib/use-persistent-state";
 import { useQuery } from "@tanstack/react-query";
-import { ChevronDown, Monitor } from "lucide-react";
+import { Box, ChevronDown, Monitor } from "lucide-react";
 import { DropdownMenu } from "@/ui/components/dropdown-menu";
 import { Button } from "@/components/ui/button";
 import { LoadingDots } from "@/console/loading-state";
@@ -20,10 +21,14 @@ export const DEFAULT_BOX_NAME = "box-001";
 
 const suffix = (n: number) => String(n).padStart(3, "0");
 
+/** The picked location, shared with the hero submit: "this-computer" or a box name. */
+export const HERO_BOX_KEY = "suijin-hero-box";
+
 export function BoxSelector({ disabled, onBoxChange }: { disabled?: boolean; onBoxChange?: (box: string) => void }) {
   const { webFetchJson } = useBackendApi();
   const boxes = useQuery({ queryKey: ["ops", "boxes", "hero"], queryFn: ({ signal }) => webFetchJson<OpsBoxes>("/api/ops/boxes", { signal }), refetchInterval: 5000 });
-  const [selected, setSelected] = useState("this-computer");
+  // THE CHOICE IS PERMANENT (operator 2026-12-16): a picked box survives a reload.
+  const [selected, setSelected] = usePersistentState<string>(HERO_BOX_KEY, "this-computer");
   const [overlay, setOverlay] = useState<string | null>(null);
   const [answer, setAnswer] = useState<{ text: string; failed: boolean } | null>(null);
   const [pending, setPending] = useState(false);
@@ -39,6 +44,18 @@ export function BoxSelector({ disabled, onBoxChange }: { disabled?: boolean; onB
       let n = 1;
       while (taken.has(`box-${suffix(n)}`)) n += 1;
       setOverlay(`box-${suffix(n)}`);
+      return;
+    }
+    const box = sandboxes.find(item => item.name === value);
+    if (box && !box.running) {
+      // A SLEEPING BOX WAKES ON FIRST USE (operator 2026-12-16): boxes sleep when
+      // idle, so acting on one starts it - the Starting screen shows until it
+      // really runs (the same screen a fresh box gets, never a fake progress).
+      setSelected(value);
+      setStarting({ phase: "starting", name: value, polls: 0 });
+      setStartAttempt(attempt => attempt + 1);
+      void webFetchJson(`/api/ops/boxes/sandboxes/${encodeURIComponent(value)}/start`, { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" })
+        .catch(() => { /* the poll reports the real state, including a failure */ });
       return;
     }
     setSelected(value);
@@ -82,7 +99,8 @@ export function BoxSelector({ disabled, onBoxChange }: { disabled?: boolean; onB
           if (!alive) return;
           const boxes = [...(next.pool?.members ?? []), ...(next.sandboxes ?? [])];
           const box = boxes.find(item => item.name === starting.name) ?? boxes[0];
-          setStarting(current => (current ? nextBoxState(current, box ? { found: true, running: Boolean(box.running), name: box.name } : { found: false }) : current));
+          // the operator's name stays the label; the container name is internal
+          setStarting(current => (current ? nextBoxState(current, box ? { found: true, running: Boolean(box.running), name: current.name } : { found: false }) : current));
         })
         .catch((cause: unknown) => {
           if (!alive) return;
@@ -104,7 +122,9 @@ export function BoxSelector({ disabled, onBoxChange }: { disabled?: boolean; onB
       <DropdownMenu>
         <DropdownMenu.Trigger aria-label="Where the swarm runs" disabled={disabled}>
           <Button type="button" variant="ghost" size="sm" className="h-8 gap-1.5 px-2 text-[13px] font-[450] text-muted-foreground-1 hover:text-foreground">
-            <Monitor aria-hidden="true" className="size-3.5 shrink-0" strokeWidth={1} />
+            {selected === "this-computer"
+              ? <Monitor aria-hidden="true" className="size-3.5 shrink-0" strokeWidth={1} />
+              : <Box aria-hidden="true" className="size-3.5 shrink-0" strokeWidth={1} />}
             <span className="max-w-32 truncate">{label}</span>
             <ChevronDown aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground-3" strokeWidth={1.5} />
           </Button>

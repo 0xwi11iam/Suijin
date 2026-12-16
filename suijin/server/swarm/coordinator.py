@@ -462,6 +462,13 @@ class SwarmCoordinator:
                     from suijin.server.swarm import hunt_clock
 
                     hunt_clock.referee(now)
+                # THE BOX IDLE LIFECYCLE (operator 2026-12-16): a box unused for the
+                # idle period sleeps; the next action wakes it. One policy function
+                # (box_idle.idle_decision) decides, this only ticks it.
+                with contextlib.suppress(Exception):
+                    from suijin.server.box import box_idle
+
+                    box_idle.sleep_idle_boxes(now)
                 # LEDGER ON THE BUS — REMOVED (field 2026-12-06, review): this
                 # block was dead twice over. The `rows = ... if False else []`
                 # assignment computed nothing, and the publish below called

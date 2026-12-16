@@ -385,3 +385,36 @@ describe("thread view: fixture data through the api boundary", () => {
     expect(screen.getByRole("button", { name: "Try again" })).toBeTruthy();
   });
 });
+
+describe("visual polish: sentence-case headers, deeper nesting, composer metrics", () => {
+  it("section headers are sentence case with no uppercase transform", () => {
+    wrap(createElement(MeshRail, { rail: RAIL, onOpen: () => {} }));
+    for (const heading of document.querySelectorAll("[data-mesh-section]")) {
+      expect(heading.textContent).toBe(heading.textContent === "Engagements" ? "Engagements" : "Swarms");
+      expect(getComputedStyle(heading as Element).textTransform).not.toBe("uppercase");
+      expect((heading as Element).className).not.toContain("uppercase");
+    }
+  });
+
+  it("the swarm chat is one step under the folder and the agent rows one more", () => {
+    wrap(createElement(MeshRail, { rail: RAIL, onOpen: () => {} }));
+    const folderBody = document.querySelector("[data-mesh-folder-body]");
+    const chatNest = folderBody?.querySelector("[data-mesh-chat-nest]");
+    const chatRow = chatNest?.querySelector("[data-mesh-thread-id]");
+    const agentRow = chatNest?.querySelector("[data-mesh-dm-agent]");
+    // chat directly in the folder body's nest; agents inside the chat's own nested list
+    expect(chatRow).toBeTruthy();
+    expect(agentRow).toBeTruthy();
+    expect(agentRow!.closest("[data-mesh-folder-body]")).toBe(folderBody);
+    expect(agentRow!.parentElement?.className).toContain("ml-3");
+    expect(chatRow!.parentElement).toBe(chatNest);
+  });
+
+  it("the composer keeps the console composer's height and radius", () => {
+    wrap(createElement(MeshComposer, { draft: "", onDraftChange: () => {}, onSend: () => {} }));
+    const box = document.querySelector("[data-mesh-composer]");
+    expect(box?.className).toContain("rounded-xl");
+    expect(box?.className).toContain("py-1.5");
+    expect(box?.className).toContain("border-white/25");
+  });
+});

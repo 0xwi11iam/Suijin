@@ -1,11 +1,15 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { JsonView } from "@/console/json-view";
 import {
   classifyResult,
   completeDraft,
   completionsFor,
   enterAction,
+  helpEntries,
+  inlineHint,
+  jsonResult,
   navigateHistory,
-  parseHelpCommands,
+  type HelpEntry,
 } from "./dev-console-model";
 
 /* THE DEV CONSOLE (operator 2026-12-09): the rail footer's terminal icon (and the
@@ -30,7 +34,7 @@ export function DevConsole() {
   const [lines, setLines] = useState<Line[]>([]);
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
-  const [commands, setCommands] = useState<string[]>([]);
+  const [entries, setEntries] = useState<HelpEntry[]>([]);
   const [history, setHistory] = useState<string[]>([]);
   // The walk carries the stashed draft: Down past the newest entry restores what was
   // typed before the first Up (Beta 2026-12-14).
@@ -47,6 +51,16 @@ export function DevConsole() {
 
   useEffect(() => {
     if (!open) return;
+    // KEEP THE WHOLE WINDOW ON SCREEN (phone widths): the remembered position plus the
+    // window's own width may not fit a narrow viewport — pull it back inside.
+    setPos(current => {
+      const width = Math.min(460, window.innerWidth - 16);
+      const height = Math.min(window.innerHeight * 0.8, 480);
+      return {
+        x: Math.max(0, Math.min(current.x, window.innerWidth - width - 8)),
+        y: Math.max(0, Math.min(current.y, window.innerHeight - height - 8)),
+      };
+    });
     input.current?.focus();
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "Escape") setOpen(false);
@@ -58,17 +72,17 @@ export function DevConsole() {
   // THE COMPLETION SOURCE IS THE BACKEND'S OWN HELP (one list, no second opinion).
   // Read once per session; a miss leaves the list empty and the run path reports.
   useEffect(() => {
-    if (!open || commands.length) return;
+    if (!open || entries.length) return;
     void (async () => {
       try {
         const res = await fetch("/api/devconsole", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ command: "help" }) });
         const body = (await res.json()) as { result?: string };
-        setCommands(parseHelpCommands(String(body.result ?? "")));
+        setEntries(helpEntries(String(body.result ?? "")));
       } catch {
         /* the run path surfaces misses; completion just stays empty until one works */
       }
     })();
-  }, [open, commands.length]);
+  }, [open, entries.length]);
 
   useEffect(() => {
     const move = (e: PointerEvent) => {
@@ -81,7 +95,9 @@ export function DevConsole() {
     return () => { window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up); };
   }, []);
 
+  const commands = useMemo(() => entries.map((entry) => entry.name), [entries]);
   const matches = completionsFor(draft, commands);
+  const hint = inlineHint(draft, entries);
 
   const run = async () => {
     const cmd = draft.trim();
@@ -151,23 +167,33 @@ export function DevConsole() {
   };
 
   if (!open) return null;
-  return <div data-dev-console style={{ left: pos.x, top: pos.y }} className="fixed z-[9999] w-[460px] overflow-hidden rounded-xl border border-white/15 bg-black/95 text-[12px] text-foreground shadow-2xl backdrop-blur">
+  // COMFORTABLE BESIDE A DESKTOP, USABLE ON A PHONE (operator 2026-12-16): the window
+  // takes the width it can (460px is its size at 1280, the viewport minus its margins at
+  // 390) and its body scrolls instead of the window overflowing.
+  return <div data-dev-console style={{ left: pos.x, top: pos.y }} className="fixed z-[9999] flex max-h-[80dvh] w-[min(460px,calc(100vw-16px))] flex-col overflow-hidden rounded-xl border border-white/15 bg-black/95 text-[12px] text-foreground shadow-2xl backdrop-blur">
     {/* drag bar + THE RED CROSS, TOP-LEFT (operator spec in the plan) */}
     <div className="flex items-center gap-2 border-b border-white/10 px-3 py-1.5" onPointerDown={e => { drag.current = { dx: e.clientX - pos.x, dy: e.clientY - pos.y }; }}>
       <button type="button" aria-label="Close dev console" onClick={() => setOpen(false)} className="grid size-5 shrink-0 place-items-center rounded text-red-500 hover:bg-red-500/15 hover:text-red-400">✕</button>
       <span className="select-none font-mono text-[11px] text-muted-foreground">dev console — backend only, no ai</span>
     </div>
-    <div ref={out} className="max-h-72 min-h-24 overflow-y-auto px-3 py-2 font-mono leading-5">
+    <div ref={out} className="max-h-72 min-h-24 shrink overflow-y-auto px-3 py-2 font-mono leading-5">
       {lines.length === 0 && <p className="text-muted-foreground/60">{HELP_HINT}</p>}
       {lines.map((line, i) => <div key={i} className="mb-2">
         {/* EVERY OUTPUT IS LABELED WITH THE COMMAND THAT PRODUCED IT */}
         <p className="text-cyan-400">› {line.cmd}</p>
         {line.cmd === "help" && line.result.startsWith("commands:") ? (
-          <ul className="ml-3 mt-0.5 border-l border-white/10 pl-2">
-            {line.result.split(":").slice(1).join(":").split("|").map((entry, n) => (
-              <li key={n} className="whitespace-nowrap text-foreground/85">{entry.trim()}</li>
+          <ul aria-label="Commands" className="ml-3 mt-0.5 space-y-0.5 border-l border-white/10 pl-2">
+            {helpEntries(line.result).map((entry) => (
+              <li key={entry.name} className="flex min-w-0 flex-wrap items-baseline gap-x-2">
+                <span className="shrink-0 text-cyan-300">{entry.usage}</span>
+                {entry.description && <span className="min-w-0 text-muted-foreground">{entry.description}</span>}
+              </li>
             ))}
           </ul>
+        ) : jsonResult(line.result) ? (
+          /* THE OPERATOR'S JSON RULE: every JSON on screen is a coloured, collapsible
+             tree, never a raw one-line dump. */
+          <div className="rounded-md bg-black/60 px-1 py-0.5"><JsonView value={jsonResult(line.result)!.parsed} maxHeight={220} bare /></div>
         ) : (
           <p className={`whitespace-pre-wrap ${line.kind === "error" ? "text-red-400" : "text-foreground/85"}`}>{line.result}</p>
         )}
@@ -176,7 +202,7 @@ export function DevConsole() {
     </div>
     {matches.length > 0 && <div className="flex flex-wrap gap-1 border-t border-white/10 px-3 pt-2">
       {matches.slice(0, 8).map(match => (
-        <button key={match} type="button" tabIndex={-1} onClick={() => { setDraft(match); input.current?.focus(); }} className="rounded border border-white/10 bg-white/5 px-1.5 py-0.5 font-mono text-[11px] text-cyan-300 hover:bg-white/10">{match}</button>
+        <button key={match} type="button" tabIndex={-1} title={entries.find(entry => entry.name === match)?.description ?? ""} onClick={() => { setDraft(match); input.current?.focus(); }} className="rounded border border-white/10 bg-white/5 px-1.5 py-0.5 font-mono text-[11px] text-cyan-300 hover:bg-white/10">{match}</button>
       ))}
     </div>}
     <div className="border-t border-white/10 px-3 py-2">
@@ -185,10 +211,15 @@ export function DevConsole() {
         value={draft}
         onChange={e => setDraft(e.target.value)}
         onKeyDown={onKeyDown}
-        placeholder="command… (Tab completes, ↑ history)"
+        placeholder="command…"
+        aria-label="Command"
+        aria-describedby="dev-console-hint"
         spellCheck={false}
         className="w-full bg-transparent font-mono text-[12px] text-foreground placeholder:text-muted-foreground/50 outline-none"
       />
+      {/* THE INLINE HINT (operator 2026-12-16): while typing, what matches and what each
+          does, in the backend's own words; an exact verb shows its usage line. */}
+      <p id="dev-console-hint" data-hint-kind={hint.kind} className={`mt-1 truncate font-mono text-[11px] ${hint.kind === "usage" ? "text-cyan-300/90" : "text-muted-foreground/70"}`}>{hint.text}</p>
     </div>
   </div>;
 }

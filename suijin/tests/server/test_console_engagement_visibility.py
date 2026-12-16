@@ -117,28 +117,23 @@ def no_hunt(rt, monkeypatch):
 # ── the title a sidebar can show, and the mission kept whole ────────────────────────────────
 
 
-def test_a_title_is_the_first_sentence_or_clause_never_a_wall_of_text():
-    short = console_api._short_title
+def test_a_title_is_the_name_as_written_never_a_semantic_trim():
+    """NAMING CLEANUP (operator 2026-12-16): no first-sentence/clause cutting.
+    The name is used verbatim; only mechanical safety applies."""
+    short = console_api._safe_display
     assert short("map the login flow") == "map the login flow"
-    assert short(
-        "Can you organise a bug bounty engagement against Example? We already have a few findings, time to push further"
-    ) == ("Can you organise a bug bounty engagement against Example?")
-    # longer than a sidebar line: its first clause
-    assert short(
-        "Use the local_sys_info tool, then answer in one short sentence: is everything healthy right now?"
-    ) == ("Use the local_sys_info tool")
-    assert short(
-        "Bug bounty hunt against example.com's public attack surface (example.com web assets, APIs). Build on the findings."
-    ) == ("Bug bounty hunt against example.com's public attack surface")
-    # no clause to cut at: a word boundary, and never inside a host
-    assert short("Review the complete authentication flow of the customer portal and report every weakness", 56) == (
-        "Review the complete authentication flow of the customer…"
-    )
-    assert (
-        short("https://example.com/a/very/long/path/without/any/space/in/it/at/all/whatsoever", 32)
-        == "https://example.com/a/very/long…"
-    )
+    whole = "Can you organise a bug bounty engagement against Example? We already have a few findings, time to push further"
+    assert short(whole) == whole  # not cut at the question mark
+    named = "Bug bounty hunt against example.com's public attack surface (example.com web assets, APIs). Build on the findings."
+    assert short(named) == named  # not cut at the clause
+    # the cap is a plain length cut, never a host-aware rewrite; and a path
+    # separator is a mechanically-unsafe display char, so it becomes a space
+    long_url = "https://example.com/a/very/long/path/without/any/space/in/it/at/all/whatsoever"
+    collapsed = " ".join(long_url.replace("/", " ").split())
+    assert short(long_url, 32) == collapsed[:32]
     assert short("") == "" and short("   \n ") == ""
+    # the one thing it does clean: characters a filesystem cannot carry
+    assert short("a/b\\c\x00d") == "a b c d"
 
 
 def test_a_new_session_has_a_short_title_and_keeps_its_whole_text_as_the_mission(rt):
@@ -153,33 +148,18 @@ def test_a_new_session_has_a_short_title_and_keeps_its_whole_text_as_the_mission
     assert console_api._mission_with_settings(made["id"]).startswith(LONG_MISSION)  # the agent gets every word
 
 
-def test_a_chat_title_is_shortened_the_same_way(rt):
-    made = console_api.sessions_create(
-        {
-            "title": "Use the local_sys_info tool, then answer in one short sentence: is everything healthy?",
-            "kind": "chat",
-        }
-    )["session"]
-    assert made["title"] == "Use the local_sys_info tool" and made["kind"] == "chat" and made["targetKey"] == ""
+def test_a_chat_title_is_kept_verbatim(rt):
+    title = "Use the local_sys_info tool, then answer in one short sentence: is everything healthy?"
+    made = console_api.sessions_create({"title": title, "kind": "chat"})["session"]
+    assert made["title"] == title and made["kind"] == "chat" and made["targetKey"] == ""
 
 
-def test_a_session_made_before_short_titles_is_shown_short_without_rewriting_its_file(rt):
-    for name, description, expected in (
-        (
-            LONG_MISSION,
-            LONG_MISSION,
-            "Hunt the login and session handling of example.com",
-        ),  # both held the whole prompt
-        (
-            "Quarterly review notes " + "x" * 90,
-            LONG_MISSION,
-            "Quarterly review notes " + "x" * 90,
-        ),  # renamed by hand: left alone
-    ):
+def test_a_stored_name_is_shown_verbatim_without_rewriting_its_file(rt):
+    for name in (LONG_MISSION, "Quarterly review notes " + "x" * 90):
         folder = rt.ws / "engagements" / "legacy"
         folder.mkdir(parents=True, exist_ok=True)
-        (folder / "engagement.json").write_text(json.dumps({"name": name, "description": description, "kind": "chat"}))
-        assert console_api._desk_session("legacy")["title"] == expected
+        (folder / "engagement.json").write_text(json.dumps({"name": name, "description": LONG_MISSION, "kind": "chat"}))
+        assert console_api._desk_session("legacy")["title"] == name
 
 
 # ── the chat that starts an engagement belongs with it ───────────────────────────────────────

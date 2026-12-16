@@ -145,9 +145,17 @@ def test_the_delete_route_is_bound_to_session_close():
     DELETE endpoint calls (a helper inserted under the decorator once took its place)."""
     from fastapi.routing import APIRoute
 
+    def flat(router):
+        """Every real route, domains included (the assembled router nests them)."""
+        for route in router.routes:
+            if hasattr(route, "original_router"):
+                yield from flat(route.original_router)
+            else:
+                yield route
+
     deletes = {
         route.path: route.endpoint
-        for route in console_api.router.routes
+        for route in flat(console_api.router)
         if isinstance(route, APIRoute) and "DELETE" in (route.methods or set())
     }
     assert deletes.get("/api/console/sessions/{session_id}") is console_api.session_close

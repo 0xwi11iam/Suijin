@@ -84,7 +84,7 @@ function SwarmDetailBody({ detail, loading, error, pending, onLeader, swarmId }:
     </div>
     <div>
       <h3 className="mb-1 text-[10px] font-medium uppercase tracking-wider text-muted-foreground/70">Agents</h3>
-      {agents.length === 0 ? <p className="text-[11px] text-muted-foreground">No agents on the roster.</p> : <ul className="space-y-0.5">
+      {agents.length > 0 && <ul className="space-y-0.5">
         {agents.map(agent => <AgentLine key={agent.id} swarmId={swarmId} agent={agent} pending={pending} run={run} />)}
       </ul>}
     </div>

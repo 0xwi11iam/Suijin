@@ -15,9 +15,11 @@ export interface CreateSwarmState {
   spend: string;
   target: string;
   lanes: string[];
+  /** The box the swarm runs on (a registered box name); empty = this host. */
+  box: string;
 }
 
-export const EMPTY_SWARM: CreateSwarmState = { name: "", host: 0, boxed: 0, m1: "", m2: "", timeLimit: "none", spend: "", target: "", lanes: [] };
+export const EMPTY_SWARM: CreateSwarmState = { name: "", host: 0, boxed: 0, m1: "", m2: "", timeLimit: "none", spend: "", target: "", lanes: [], box: "" };
 
 /** The backend's caps (ops_swarm_define clamps host to 8, boxed to 16, lanes to 16). */
 export const MAX_HOST = 8;
@@ -95,29 +97,31 @@ export function homeTarget(typed: string, knownTargets: readonly string[]): { va
 /** The steppers' bounds (the backend's own clamps). */
 export const stepCount = (value: number, delta: number, max: number): number => Math.max(0, Math.min(max, value + delta));
 
-/** Begin's gate. Per the Leader's amendment the button is INERT until the real launch is
- *  wired: this reports whether the form is COMPLETE (for its title and the tester), and
- *  the component disables Begin regardless.
+/** Begin's gate: the form is COMPLETE (a name, an agent, both models). Begin refuses
+ *  an incomplete form and says what is missing; a complete one launches.
  */
 export function formComplete(state: CreateSwarmState): boolean {
   return state.name.trim().length > 0 && state.host + state.boxed > 0 && Boolean(state.m1.trim()) && Boolean(state.m2.trim());
 }
 
-/** The define request the form would send (the existing ops_swarm_define contract) plus
- *  the two registry-backed fields riding `brain` (time limit, spend cap). */
-export function defineBody(state: CreateSwarmState): Record<string, unknown> {
+/** The define request the form sends (the existing ops_swarm_define contract) plus
+ *  the two registry-backed fields riding `brain` (time limit, spend cap). `start`
+ *  defaults false (define only); Begin passes true so the one proven launch path
+ *  (define + start) boots the coordinator, arms the clock and spawns the agents. */
+export function defineBody(state: CreateSwarmState, start = false): Record<string, unknown> {
   return {
     target: state.target.trim(),
     title: state.name.trim(),
     lanes: [...state.lanes],
     host: state.host,
     boxed: state.boxed,
+    ...(state.box.trim() ? { box: state.box.trim() } : {}),
     brain: {
       m1: state.m1.trim(),
       m2: state.m2.trim(),
       time_limit: state.timeLimit,
       spend_cap: state.spend.trim(),
     },
-    start: false,
+    start,
   };
 }

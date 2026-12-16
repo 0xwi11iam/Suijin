@@ -55,6 +55,18 @@ function ModelSelect({ definition, value, disabled, onChange }: { definition: Se
   const [open, setOpen] = useState(false);
   const [anchor, setAnchor] = useState<{ right: number; top: number; bottom: number } | null>(null);
   const boxRef = useRef<HTMLDivElement>(null);
+  // ONLY A COMPLETE, VALID CHOICE WRITES (baseline finding 2026-12-16): the field used to
+  // PATCH on every keystroke, so "example" mid-typing answered 400 each time. The typed
+  // text is local; the write fires when it names a model the catalog lists (or the
+  // current saved value, so re-typing it is a no-op) — one request per real choice.
+  const [typed, setTyped] = useState<string | null>(null);
+  const shown = typed ?? value;
+  const isKnown = (candidate: string) => options.some(m => m.value === candidate) || candidate === value;
+  const commit = (candidate: string) => {
+    setTyped(null);
+    if (candidate !== value) onChange(candidate);
+  };
+  const unmatched = typed !== null && typed.trim().length > 0 && !isKnown(typed);
   const syncAnchor = () => {
     const r = boxRef.current?.getBoundingClientRect();
     if (r) setAnchor({ right: r.right, top: r.bottom, bottom: window.innerHeight - r.bottom });
@@ -88,8 +100,8 @@ function ModelSelect({ definition, value, disabled, onChange }: { definition: Se
   })() : { left: 8, top: 8, width: 352, maxHeight: 320 };
   return <div className="space-y-1" ref={boxRef}>
     <div className="flex gap-1.5">
-      <Input value={value} onChange={e => onChange(e.target.value)} disabled={disabled}
-        title={value} placeholder="provider:model — pick from the list or type it" className="w-full" autoComplete="off" />
+      <Input value={shown} onChange={e => { const next = e.target.value; setTyped(next); if (isKnown(next)) commit(next); }} onBlur={() => { if (typed !== null && isKnown(typed)) commit(typed); }} onKeyDown={e => { if (e.key === "Enter" && typed !== null) { if (isKnown(typed)) commit(typed); else setTyped(null); } }} disabled={disabled}
+        title={shown} placeholder="provider:model — pick from the list or type it" className="w-full" autoComplete="off" aria-invalid={unmatched || undefined} />
       <Button type="button" variant="outline" size="icon" aria-label="Show models" aria-expanded={open}
         disabled={disabled || options.length === 0} onClick={toggle} className="shrink-0">
         <ChevronDown aria-hidden="true" className="size-4" />
@@ -106,7 +118,7 @@ function ModelSelect({ definition, value, disabled, onChange }: { definition: Se
         {matches.length === 0
           ? <p className="px-3 py-2 text-xs text-muted-foreground">{options.length ? "No models match." : "No models available."}</p>
           : matches.map(m => <button key={m.value} type="button" role="option" aria-selected={m.value === value}
-              onClick={() => { onChange(m.value); setOpen(false); }}
+              onClick={() => { setTyped(null); commit(m.value); setOpen(false); }}
               className={`block w-full rounded-[var(--radius-control,8px)] px-2.5 py-1.5 text-left ${m.value === value ? "bg-muted" : "hover:bg-muted/60"}`}>
               <span className="block w-full truncate text-sm leading-5">{m.label}</span>
               <span className="block w-full truncate text-xs leading-4 text-muted-foreground">{m.providerLabel}</span>
@@ -114,10 +126,14 @@ function ModelSelect({ definition, value, disabled, onChange }: { definition: Se
         </div>
       </div>, document.body)}
     <p className="flex items-center gap-1.5 text-xs leading-4 text-muted-foreground">
-      {routeLabel && <ProviderIcon providerId={routeId} className="size-3 shrink-0" />}
-      {routeLabel ? `via ${routeLabel}` : list.isPending ? "Fetching connected providers' models…"
-        : list.isError ? "Model list unreachable — type a provider:model id."
-        : "Pick a provider:model from the list, or type one"}
+      {unmatched
+        ? <span role="status" className="text-warning">{typed!.trim()} is not a model any provider lists — pick one from the list</span>
+        : <>
+          {routeLabel && <ProviderIcon providerId={routeId} className="size-3 shrink-0" />}
+          {routeLabel ? `via ${routeLabel}` : list.isPending ? "Fetching connected providers' models…"
+            : list.isError ? "Model list unreachable — type a provider:model id."
+            : "Pick a provider:model from the list, or type one"}
+        </>}
     </p>
   </div>;
 }
@@ -185,8 +201,6 @@ function ExecutionControl() {
   return <div className="space-y-3 py-4">
     <QueryState pending={status.isPending} error={status.error} retry={status.refetch} />
     {execution && <>
-      <div className="space-y-1"><p className="flex flex-wrap items-center justify-between gap-2 text-sm"><span className="font-medium">Tool environment</span><span className="text-xs text-muted-foreground">{ready ? "Ready" : "Needs setup"}</span></p>{!ready && <p role="status" className="max-w-lg text-xs leading-5 text-muted-foreground">{execution.platformSupported === false ? "Isolated workspaces are unavailable on this host. Choose another host or run tools directly on this host." : "Finish configuring an isolated workspace, or choose a host that already has one."}</p>}</div>
-      {isolated && !ready && <div className="flex flex-wrap gap-2"><Button asChild size="sm" variant="outline"><Link to="/doctor">Check setup</Link></Button><Button asChild size="sm" variant="ghost"><Link to="/engines">Choose host</Link></Button></div>}
       <Disclosure summary="Runtime details" triggerClassName="rounded-[var(--radius-control)] px-1 py-2 text-xs text-muted-foreground hover:text-foreground" contentClassName="space-y-3 px-1 pb-2"><dl className="grid gap-x-4 gap-y-2 text-xs sm:grid-cols-[8rem_minmax(0,1fr)]">
         {isolated && <><dt className="text-muted-foreground">Workspace setup</dt><dd>{execution.configured ? "Configured" : "Not configured"}</dd><dt className="text-muted-foreground">Runtime</dt><dd>{execution.runtimeReady ? "Available" : "Unavailable"}</dd><dt className="text-muted-foreground">Image</dt><dd>{execution.imageApproved ? "Approved" : "Not approved"}</dd></>}
         {execution.workspace && <><dt className="text-muted-foreground">Workspace</dt><dd className="break-all">{execution.workspace}</dd></>}

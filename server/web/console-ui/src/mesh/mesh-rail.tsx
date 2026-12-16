@@ -5,7 +5,7 @@
  * nothing under it does not either. Unread dot per row; the open row is highlighted.
  */
 import { useState, type ReactNode } from "react";
-import { ChevronDown, Folder as FolderIcon, MessageSquare, type LucideIcon } from "lucide-react";
+import { ChevronDown } from "lucide-react";
 import { Disclosure } from "@/components/ui/disclosure";
 import { cn } from "@/lib/utils";
 import { MeshSwarmFolder } from "./mesh-swarms";
@@ -32,16 +32,15 @@ function ThreadRow({ thread, active, onOpen }: { thread: MeshThreadSummary; acti
     onClick={onOpen}
     className={cn("flex h-7 w-full min-w-0 items-center gap-1.5 rounded-[var(--radius-control)] px-2 text-xs", active ? "bg-[var(--surface-selected)] text-foreground" : "text-muted-foreground hover:bg-[var(--surface-hover)]")}
   >
-    <MessageSquare className="size-3.5 shrink-0" aria-hidden="true" />
     <span className="min-w-0 flex-1 truncate text-left">{meshThreadTitle(thread)}</span>
     <UnreadDot unread={thread.unread} />
   </button>;
 }
 
-function Folder({ label, icon: Icon, count, children, defaultOpen = true }: { label: string; icon: LucideIcon; count: number; children: ReactNode; defaultOpen?: boolean }) {
+function Folder({ label, count, children, defaultOpen = true }: { label: string; count: number; children: ReactNode; defaultOpen?: boolean }) {
   const [open, setOpen] = useState(defaultOpen);
+  // TEXT ROWS ONLY (operator 2026-12-16): the sketch has no icons in the rail.
   return <Disclosure open={open} onOpenChange={setOpen} className="mb-0.5" triggerClassName="group flex h-7 w-full items-center gap-1.5 rounded-[var(--radius-control)] px-2 text-xs text-muted-foreground hover:bg-[var(--surface-hover)]" summary={<>
-    <Icon className="size-3.5 shrink-0" aria-hidden="true" />
     <span className="min-w-0 flex-1 truncate text-left font-medium text-foreground/80">{label}</span>
     <span className="shrink-0 rounded-full bg-muted px-1.5 py-0.5 font-mono text-[10px] tabular-nums">{count}</span>
     <ChevronDown className="size-3 shrink-0 transition-transform group-aria-expanded:rotate-180" aria-hidden="true" />
@@ -51,8 +50,10 @@ function Folder({ label, icon: Icon, count, children, defaultOpen = true }: { la
 }
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
+  // SENTENCE CASE, NO ALL-CAPS (operator 2026-12-16): the header reads as written, in
+  // the app's mono token (the repo's one type opinion: no uppercase micro-labels).
   return <section aria-label={title} className="space-y-1">
-    <h2 className="px-2 pt-2 text-[10px] font-medium uppercase tracking-wider text-muted-foreground/70">{title}</h2>
+    <h2 data-mesh-section="" className="px-2 pt-2 font-mono text-[11px] font-normal tracking-normal text-muted-foreground/70">{title}</h2>
     {children}
   </section>;
 }
@@ -73,7 +74,7 @@ export function MeshRail({ rail, loading, error, activeThreadId, activeDmAgent, 
   if (!engagements.length && !swarms.length) return <p className="p-3 text-xs text-muted-foreground">No mesh conversations yet. A chat appears here once a swarm or engagement starts talking.</p>;
   return <nav aria-label="Mesh conversations" className="min-h-0 flex-1 overflow-y-auto px-2 pb-3 [scrollbar-width:thin]">
     <Section title="Engagements">
-      {engagements.length ? engagements.map(folder => <Folder key={folder.slug} label={folder.target} icon={FolderIcon} count={folder.threads.length}>
+      {engagements.length ? engagements.map(folder => <Folder key={folder.slug} label={folder.target} count={folder.threads.length}>
         {folder.threads.map(thread => <ThreadRow key={thread.id} thread={thread} active={!activeDmAgent && activeThreadId === thread.id} onOpen={() => onOpen({ threadId: thread.id, title: meshThreadTitle(thread) })} />)}
       </Folder>) : <p className="px-2 text-[11px] text-muted-foreground/70">Nothing yet.</p>}
     </Section>

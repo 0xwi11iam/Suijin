@@ -36,7 +36,6 @@ import re
 import socket
 import time
 import urllib.parse
-import uuid
 from typing import Callable
 
 import requests
@@ -936,13 +935,12 @@ def _run_tool_calls(calls, *, run_tool, record, steps, after_tool) -> dict | Non
     and a FAILING housekeeping call renders its error like any other failure.
     Returns the turn-ending result dict when a call ended the turn, else None.
     """
-    single = len(calls) == 1
-    for offset, entry in enumerate(calls):
+    from suijin.server.tools.lib import tool_ids
+
+    minter = tool_ids.Minter()  # one per iteration: name first, -2/-3 on repeats
+    for entry in calls:
         name, args = entry["tool_name"], entry["tool_args"]
-        call_id = (
-            f"chat-{steps}-{uuid.uuid4().hex[:8]}" if single
-            else f"chat-{steps}-{offset}-{uuid.uuid4().hex[:8]}"
-        )
+        call_id = minter.mint(name)
         housekeeping = is_housekeeping(name)
         if not housekeeping:
             record("tool.call", id=call_id, name=name, args=args)

@@ -5,7 +5,9 @@ export const WORKSPACE_DESTINATIONS = [
   { to: "/chats", label: "Chat", icon: MessageSquare },
   { to: "/findings", label: "Findings", icon: ShieldCheck },
   { to: "/engagements", label: "Engagements", icon: Crosshair },
-  { to: "/swarm", label: "Swarm", icon: Network },
+  // The Swarm destination IS the Create Swarm entry (operator 2026-12-16): an existing
+  // swarm opens from its folder in the sidebar, not from a fleet dashboard.
+  { to: "/swarm/new", label: "Swarm", icon: Network },
   { to: "/mesh", label: "Mesh", icon: MessagesSquare },
   { to: "/data", label: "Data", icon: Database },
   { to: "/files", label: "Files", icon: FolderOpen },

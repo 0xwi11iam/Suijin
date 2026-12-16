@@ -36,17 +36,23 @@ class TestContractDrift:
         import inspect
 
         from suijin.modules.tools.lib import dispatch
+        from suijin.server.web import chat_operator
 
-        dispatch_src = inspect.getsource(dispatch)
+        # THE TOOL SURFACE IS TWO TABLES (2026-12-16): the redteam dispatch and
+        # the chat operator's own tools (start_engagement lives only in chat).
+        # A contract must be routed by ONE of them, and its params read by the
+        # same one - checking dispatch alone flagged a real chat tool as drift.
+        surfaces = {"dispatch": inspect.getsource(dispatch), "chat_operator": inspect.getsource(chat_operator)}
         failures = []
         for name, schema in _schema_tools():
-            if name not in dispatch_src:
-                failures.append(f"{name}: contract exists, dispatch has no route")
+            owner = next((src for src in surfaces.values() if name in src), None)
+            if owner is None:
+                failures.append(f"{name}: contract exists, no tool surface routes it")
                 continue
             props = schema.get("properties") or {}
             for prop in props:
-                if f'"{prop}"' not in dispatch_src and f"'{prop}'" not in dispatch_src:
-                    failures.append(f"{name}: contract advertises '{prop}', dispatch never reads it")
+                if f'"{prop}"' not in owner and f"'{prop}'" not in owner:
+                    failures.append(f"{name}: contract advertises '{prop}', its route never reads it")
         assert not failures, "CONTRACT DRIFT (the model follows the contract and crashes):\n  " + "\n  ".join(failures[:12])
 
     def test_required_params_are_required_in_code(self):

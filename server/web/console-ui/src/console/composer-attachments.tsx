@@ -1,5 +1,5 @@
 import { useRef, useState, type ClipboardEvent, type DragEvent } from "react";
-import { FileCode, FileText, X } from "lucide-react";
+import { FileCode, FileText, Paperclip, X } from "lucide-react";
 import { addAttachments, attachmentCount, attachmentsSize, duplicateMessage, intakeFromTransfer, isImageFile, MAX_FILES, MAX_TOTAL, policyRefusalMessage, refusedByPolicy, removeAttachment, shortName, splitNew, type ComposerAcceptPolicy, type ComposerAttachment } from "./composer-attachment-model";
 import { RenderBoundary } from "@/components/render-boundary";
 
@@ -95,7 +95,20 @@ export function useComposerAttachments({ attachments, onChange, disabled = false
     else if (plan.action === "refuse") { event.preventDefault(); setError(plan.reason); }
   };
   const onDragOver = (event: DragEvent<HTMLElement>) => { if (event.dataTransfer.types.includes("Files")) event.preventDefault(); };
-  return { loading, addFiles, onPaste, onDrop, onDragOver, count: attachmentCount(attachments), maxFiles: MAX_FILES, open: () => input.current?.click(), controls: <>
+  // THE ONE ATTACH AFFORDANCE (operator 2026-12-16: "make it a paperclip attach button"):
+  // every composer renders `attach` instead of drawing its own + / paperclip.
+  const attach = <button
+    type="button"
+    aria-label="Attach files"
+    title="Attach files (text or image)"
+    data-attach-affordance=""
+    disabled={disabled || loading}
+    onClick={() => input.current?.click()}
+    className="grid size-8 shrink-0 place-items-center rounded-[var(--radius-control)] text-muted-foreground transition-colors hover:bg-foreground/10 hover:text-foreground disabled:cursor-default disabled:opacity-40"
+  >
+    <Paperclip className="size-4" aria-hidden="true" />
+  </button>;
+  return { loading, addFiles, onPaste, onDrop, onDragOver, count: attachmentCount(attachments), maxFiles: MAX_FILES, attach, open: () => input.current?.click(), controls: <>
     <input ref={input} type="file" multiple hidden aria-label="Attach images or text files" accept={accept} disabled={disabled || loading} onChange={event => { if (event.target.files) void addFiles(event.target.files); event.target.value = ""; }} />
     {/* THE ROW SITS AT THE TOP OF THE INPUT BOX (operator 2026-12-13): small cards, the cross at the
         TOP-LEFT of each, wrapping, with a live count. An empty row renders nothing. */}

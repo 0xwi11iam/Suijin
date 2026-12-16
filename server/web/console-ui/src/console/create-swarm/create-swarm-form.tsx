@@ -1,4 +1,5 @@
 import { useMemo, useRef, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { ChevronDown, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu } from "@/components/ui/dropdown-menu";
@@ -7,7 +8,7 @@ import { useBackendApi } from "@/api";
 import { useModelCatalog } from "@/console/use-model-catalog";
 import { ModelCatalog, type CatalogModel } from "@/console/hero/model-picker";
 import { stripProvider } from "@/console/model-source";
-import { addLane, DEFAULT_SWARM_NAME, homeTarget, MAX_BOXED, MAX_HOST, removeLane, stepCount, TIME_LIMITS, type CreateSwarmState } from "./create-swarm-model";
+import { addLane, DEFAULT_SWARM_NAME, defineBody, formComplete, homeTarget, MAX_BOXED, MAX_HOST, removeLane, stepCount, TIME_LIMITS, type CreateSwarmState } from "./create-swarm-model";
 
 /**
  * THE FORM PANE (operator 2026-12-16, mockup as the pixel contract): every dropdown is
@@ -61,17 +62,47 @@ function TimeLimitPicker({ value, onChange }: { value: string; onChange: (next: 
   </DropdownMenu>;
 }
 
-export function CreateSwarmForm({ state, setState, knownTargets }: { state: CreateSwarmState; setState: (update: (previous: CreateSwarmState) => CreateSwarmState) => void; knownTargets: readonly string[] }) {
+export function CreateSwarmForm({ state, setState, knownTargets, knownBoxes }: { state: CreateSwarmState; setState: (update: (previous: CreateSwarmState) => CreateSwarmState) => void; knownTargets: readonly string[]; knownBoxes: readonly string[] }) {
   const { client, webFetchJson } = useBackendApi();
+  const navigate = useNavigate();
   const catalog = useModelCatalog({ backendId: client.backendId, webFetchJson });
   const models = useMemo(() => (catalog.data?.models ?? []).map(model => ({ id: model.id, provider: model.provider })), [catalog.data]);
   const [laneDraft, setLaneDraft] = useState("");
   const [submitted, setSubmitted] = useState(false);
+  const [starting, setStarting] = useState(false);
+  const [launchError, setLaunchError] = useState("");
   const laneInput = useRef<HTMLInputElement>(null);
   const target = homeTarget(state.target, knownTargets);
   const nameError = submitted && !state.name.trim() ? "Give the swarm a name." : "";
   const modelError = submitted && (!state.m1 || !state.m2) ? "Pick M1 and M2." : "";
   const agentError = submitted && state.host + state.boxed === 0 ? "Add at least one agent." : "";
+
+  /**
+   * BEGIN LAUNCHES (Leader 2026-12-16): validate first (an incomplete form says what
+   * is missing and never calls the backend), then submit the definition with
+   * start=true to the proven define endpoint - it boots the coordinator, arms the
+   * hunt clock, spawns the agents and creates the leader session. Success goes to
+   * the swarm page; a failure keeps the page (and every form value, the state is
+   * the parent's) and shows the backend's own sentence - never a silent no-op.
+   */
+  const begin = async () => {
+    setSubmitted(true);
+    setLaunchError("");
+    if (!formComplete(state)) return;
+    setStarting(true);
+    try {
+      await webFetchJson<{ ok: boolean; swarm: { id: string } }>("/api/ops/swarms", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(defineBody(state, true)),
+      });
+      navigate("/swarm");
+    } catch (error) {
+      setLaunchError(error instanceof Error ? error.message : "The swarm did not launch. Try again.");
+    } finally {
+      setStarting(false);
+    }
+  };
 
   const addLaneNow = () => {
     setState(previous => ({ ...previous, lanes: addLane(previous.lanes, laneDraft) }));
@@ -125,6 +156,12 @@ export function CreateSwarmForm({ state, setState, knownTargets }: { state: Crea
         <input id="swarm-target" className={`${FIELD} ${target.existing ? "pr-16" : ""}`} value={state.target} spellCheck={false} autoComplete="off" onChange={event => setState(previous => ({ ...previous, target: event.target.value }))} onBlur={() => setState(previous => ({ ...previous, target: homeTarget(previous.target, knownTargets).value }))} />
         {target.existing && <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-sm text-muted-foreground/60">existing</span>}
       </div>
+
+      <label htmlFor="swarm-box" className="text-[15px] font-medium text-muted-foreground">Where it runs</label>
+      <select id="swarm-box" className={FIELD} value={state.box} onChange={event => setState(previous => ({ ...previous, box: event.target.value }))}>
+        <option value="">This host</option>
+        {knownBoxes.map(box => <option key={box} value={box}>{box}</option>)}
+      </select>
     </div>
 
     <div className="flex flex-col gap-[5px]">
@@ -141,11 +178,10 @@ export function CreateSwarmForm({ state, setState, knownTargets }: { state: Crea
       </div>
     </div>
 
-    <div className="mt-auto flex pt-[18px]">
-      {/* BEGIN IS INERT (Leader amendment 2026-12-16): the real launch is not wired yet.
-          The click still validates so an incomplete form says what is missing. */}
-      <Button type="button" aria-disabled={true} data-begin="" className="h-10 bg-foreground px-5.5 text-base font-medium text-background hover:bg-foreground/90" onClick={() => setSubmitted(true)}>Begin</Button>
+    <div className="mt-auto flex items-center gap-3 pt-[18px]">
+      <Button type="button" data-begin="" disabled={starting} className="h-10 bg-foreground px-5.5 text-base font-medium text-background hover:bg-foreground/90" onClick={() => void begin()}>{starting ? "Starting…" : "Begin"}</Button>
+      {launchError && <p role="alert" className="min-w-0 flex-1 text-xs text-destructive">{launchError}</p>}
     </div>
-    <span className="sr-only" aria-live="polite">{submitted ? "Begin is not wired to a launch yet." : ""}</span>
+    <span className="sr-only" aria-live="polite">{starting ? "Launching the swarm." : ""}</span>
   </div>;
 }

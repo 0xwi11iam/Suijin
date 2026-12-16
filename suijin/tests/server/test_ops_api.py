@@ -774,7 +774,7 @@ def test_agents_are_spawned_the_way_the_terminal_spawns_them(runtime, monkeypatc
     monkeypatch.setattr(
         hypervisor,
         "spawn_sandbox_agent",
-        lambda addr, identity, swarm, on_log=print, mission="": (
+        lambda addr, identity, swarm, on_log=print, mission="", box_id="": (
             boxes.append((identity, swarm)) or f"suijin-sbx-{swarm}-{identity}"
         ),
     )

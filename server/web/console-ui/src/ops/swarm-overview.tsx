@@ -37,9 +37,9 @@ export function SwarmFleet({ overview, swarms, pending }: { overview?: OpsOvervi
     </div>
     <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-6">
       <Count label="Swarms" value={rows.length} />
-      <Count label="Agents alive" value={alive} hint={`${counts.agents ?? 0} on the roster`} />
-      <Count label="Configured" value={`${configured.host} + ${configured.boxed}`} hint="host + boxed" />
-      <Count label="Queue" value={Number(counts.open ?? 0) + Number(counts.running ?? 0)} hint={`${counts.open ?? 0} open · ${counts.running ?? 0} running`} />
+      <Count label="Agents alive" value={alive} />
+      <Count label="Configured" value={`${configured.host} + ${configured.boxed}`} />
+      <Count label="Queue" value={Number(counts.open ?? 0) + Number(counts.running ?? 0)} />
       <Count label="Boxed alive" value={Number(counts.boxed ?? 0)} />
       <Count label="Fleet" value={paused ? "paused" : "running"} />
     </div>

@@ -39,11 +39,19 @@ interface HostHistoryProps {
 }
 
 /** Lists only registered hosts; every query and action retains its host identity. */
+/** The host's display name: the local machine is "This Host" - a host, never a
+ *  hardcoded Mac; other hosts keep their own name. */
+function hostLabel(host: { id?: string; name?: string; platform?: { os?: string } }): string {
+  const named = typeof host.name === "string" ? host.name.trim() : "";
+  if (host.id === "local") return "This Host";
+  return named || "This Host";
+}
+
 /** One box-level row: This Computer or a box, collapsed by default persistence, its
  *  contents at ONE indent level (a box can hold many swarms/engagements). */
-function BoxDisclosure({ name, icon: Icon, status, rows, forceOpen }: { name: string; icon: typeof Monitor; status?: string; rows: () => React.ReactNode; forceOpen?: boolean }) {
+function BoxDisclosure({ name, icon: Icon, status, rows, forceOpen }: { name: string; icon: React.ComponentType<{ className?: string }>; status?: string; rows: () => React.ReactNode; forceOpen?: boolean }) {
   const [open, setOpen] = usePersistentState<Record<string, boolean>>("host-sidebar-boxes", {});
-  const isOpen = open[name] ?? (name === "This Computer");
+  const isOpen = open[name] ?? (name === "This Host");
   useEffect(() => { if (forceOpen) setOpen(current => ({ ...current, [name]: true })); }, [forceOpen]);
   return <Disclosure open={isOpen} onOpenChange={value => setOpen(current => ({ ...current, [name]: value }))} className="mb-0.5" triggerClassName="group flex h-7 w-full items-center gap-1.5 rounded-[var(--radius-control)] px-2 text-xs text-muted-foreground hover:bg-muted/50" summary={<><Icon className="size-3.5 shrink-0" /><span className="min-w-0 flex-1 truncate text-left font-medium text-foreground/80">{name}</span>{status && <span className="shrink-0 text-[10px] text-muted-foreground/70">{status}</span>}<ChevronDown className="size-3 shrink-0 transition-transform group-aria-expanded:rotate-180" /></>}>
     <div className="mb-1 flex flex-col gap-0.5 pl-2">{rows()}</div>
@@ -247,7 +255,7 @@ const HostChatGroup = memo(function HostChatGroup({ host, navigationVersion, onS
     // (SidebarDeleteDialog) — a route flip can no longer close it mid-confirm.
     requestSidebarDelete({ id, title: askTitle, hostName: host.name, perform: () => remove(id, saved) });
   };
-  const Icon = host.id === "local" ? Monitor : Server;
+  const Icon = Server;
   if (offline && rows.length === 0) return null;
   const boxRows = boxes.data?.sandboxes ?? [];  // this row's own read (the component owns its boxes)
   const [boxOpen, setBoxOpen] = useState<string | null>(null);
@@ -257,16 +265,18 @@ const HostChatGroup = memo(function HostChatGroup({ host, navigationVersion, onS
   const swarmFor = (folderKey: string, folderLabel: string) =>
     (swarms.data?.swarms ?? []).find(item => (item.target_label || item.target || "").toLowerCase() === folderLabel.toLowerCase())
     ?? (swarms.data?.swarms ?? []).find(item => item.id === folderKey);
-  return <Disclosure open={groupOpen} onOpenChange={setGroupOpen} className="mb-2" triggerClassName="group flex h-8 w-full items-center gap-2.5 rounded-[var(--radius-control)] border border-transparent px-1.5 text-xs text-muted-foreground hover:bg-muted/50" summary={<><Icon className="size-4 shrink-0" /><span className="min-w-0 truncate text-left">{host.id === "local" && /darwin|mac/i.test(host.platform?.os ?? "") ? "My Mac" : host.name}</span><ChevronDown className="size-3 transition-transform group-aria-expanded:rotate-180" /></>}>
+  return <div className="mb-2">
     {history.isError && !history.data ? <Button size="xs" variant="ghost" onClick={() => void history.refetch()}>Retry loading chats</Button> : history.isPending ? <ChatHistorySkeleton /> : <div className="relative isolate">
       <SelectionHighlight activeKey={`${selectedBackendId}:${openingId ?? selectedId}`} revision={rows.map(row => row.key).join(":") + JSON.stringify(folderState)} />
       <div className="mb-1 flex flex-col gap-0.5">
-        <Button variant="row" size="sm" asChild className="justify-start px-3 font-normal text-muted-foreground"><Link to="/chats?new=1"><MessageSquare className="size-3.5" />New chat</Link></Button>
+        {/* The dev console also opens by right-click here (operator 2026-12-16): the rail's
+            Memory row is the desktop-only entry; this row exists at every width. */}
+        <Button variant="row" size="sm" asChild className="justify-start px-3 font-normal text-muted-foreground" onContextMenu={event => { event.preventDefault(); window.dispatchEvent(new CustomEvent("suijin-devconsole")); }}><Link to="/chats?new=1"><MessageSquare className="size-3.5" />New chat</Link></Button>
         <Button variant="row" size="sm" asChild className="justify-start px-3 font-normal text-muted-foreground"><Link to="/chats?new=1&kind=engagement"><Crosshair data-rail-icon="New engagement" className="size-3.5" />New engagement</Link></Button>
       </div>
       {/* BOXES AT ONE INDENT LEVEL (operator 2026-12-16): This Computer first, then each
           box; a box holds many swarms/engagements, so its chats nest one level deeper. */}
-      <BoxDisclosure name="This Computer" icon={Monitor} rows={() => <>
+      <BoxDisclosure name="This Host" icon={Monitor} rows={() => <>
         {folders.length === 0 && <p className="px-3 py-2 text-xs text-muted-foreground">{filter ? "No matching chats." : "No chats yet."}</p>}
         {folders.map(folder => {
           const open = folderState[folder.key] ?? true;
@@ -298,8 +308,8 @@ const HostChatGroup = memo(function HostChatGroup({ host, navigationVersion, onS
         { label: "Rename", icon: <Pencil className="size-3.5" />, reason: "the backend has no box rename" },
         { label: "Duplicate", icon: <Copy className="size-3.5" />, reason: "the backend has no box duplicate" },
         { label: "Move", icon: <MoveRight className="size-3.5" />, reason: "the backend has no box move" },
-      ]}><BoxDisclosure name={box.name} icon={Box} forceOpen={boxOpen === box.name} status={box.running ? "running" : box.status} rows={() => <p className="px-3 py-2 text-xs text-muted-foreground">No chats filed under this box yet.</p>} /></IconContextMenu>)}
+      ]}><BoxDisclosure name={box.name} icon={Box} forceOpen={boxOpen === box.name} status={box.running ? "" : box.status === "starting" ? "starting" : ""} rows={() => <p className="px-3 py-2 text-xs text-muted-foreground">No chats filed under this box yet.</p>} /></IconContextMenu>)}
     </div>}
     {error && <p role="alert" className="px-2 py-1 text-xs text-destructive">{error}</p>}
-  </Disclosure>;
+  </div>;
 });

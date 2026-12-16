@@ -26,7 +26,7 @@ function HostStatsBlock() {
     const timer = window.setInterval(read, 2000);
     return () => { alive = false; window.clearInterval(timer); };
   }, [webFetchJson]);
-  const disk = [stats.diskPercent !== undefined ? `${Math.round(stats.diskPercent)}%` : "", stats.diskMbs !== undefined ? `${stats.diskMbs} MB/s` : ""].filter(Boolean).join(" · ");
+  const disk = stats.diskMbs !== undefined ? `${stats.diskMbs} MB/s` : "";
   const rows: [string, string][] = [
     ["RAM", stats.ramPercent !== undefined ? `${Math.round(stats.ramPercent)}%` : "—"],
     ["Disk", disk || "—"],
@@ -45,6 +45,20 @@ export function CreateSwarmPage() {
   const { webFetchJson } = useBackendApi();
   // Target homing reads the folders the operator actually has (the sidebar's own grouping).
   const [knownTargets, setKnownTargets] = useState<string[]>([]);
+  // The location picker reads the boxes the operator actually has (the registry).
+  const [knownBoxes, setKnownBoxes] = useState<string[]>([]);
+  useEffect(() => {
+    let alive = true;
+    webFetchJson<{ boxes?: Array<{ id?: string; name?: string; state?: string }> }>("/api/ops/boxes/registry")
+      .then(data => {
+        if (!alive) return;
+        setKnownBoxes((data.boxes ?? [])
+          .filter(box => (box.state ?? "") !== "archived")
+          .map(box => String(box.name || box.id || "")).filter(Boolean));
+      })
+      .catch(() => {});
+    return () => { alive = false; };
+  }, [webFetchJson]);
   useEffect(() => {
     let alive = true;
     webFetchJson<{ sessions?: Array<{ targetLabel?: string; target?: string }> }>("/api/console/sessions")
@@ -65,7 +79,7 @@ export function CreateSwarmPage() {
   // breakpoint); the two-pane grid only starts where both minimums fit.
   return <main aria-label="Create Swarm" className="min-h-0 flex-1 overflow-y-auto bg-background min-[861px]:grid min-[861px]:h-full min-[861px]:grid-cols-[minmax(440px,1fr)_minmax(340px,0.85fr)] min-[861px]:overflow-hidden">
     <section aria-label="Swarm form" className="flex min-h-0 min-w-0 flex-col px-5 py-7 min-[861px]:px-14 min-[861px]:pb-7 min-[861px]:pt-10">
-      <CreateSwarmForm state={state} setState={update} knownTargets={knownTargets} />
+      <CreateSwarmForm state={state} setState={update} knownTargets={knownTargets} knownBoxes={knownBoxes} />
     </section>
     <aside aria-label="Preview" className="flex min-h-0 min-w-0 flex-col gap-[18px] border-t border-border bg-card px-5 py-7 min-[861px]:border-l min-[861px]:border-t-0 min-[861px]:px-10 min-[861px]:pb-[30px] min-[861px]:pt-10">
       <TypewriterPreview state={state} />

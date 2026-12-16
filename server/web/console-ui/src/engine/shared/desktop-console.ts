@@ -408,6 +408,8 @@ export interface ConsoleEventsPage {
 
 export interface ConsoleCreateSessionInput {
   workerPolicy?: ConsoleWorkerPolicy;
+  /** The box the session runs on (a registered box name); absent = this host. */
+  box?: string;
   /** Bind this chat to editing an existing workflow; never starts it. */
   workflowId?: string;
   /** Current skill being edited; follows an editable copy when customized. */

@@ -7,6 +7,7 @@ import { useLocation, useNavigate } from "react-router-dom";
 import { useDashboardPanel } from "@/components/dashboard-panel";
 import { SharedWorkspaceLayout, MobileNavigation } from "@/components/shared-workspace-layout";
 import { ConsoleNavigationRail } from "@/console/navigation-rail";
+import { DevConsole } from "@/console/dev-console";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 
 export function AppShell({ children }: { children: ReactNode }) {
@@ -23,7 +24,12 @@ export function AppShell({ children }: { children: ReactNode }) {
   const isOnboarding = ["/onboarding", "/setup", "/console/onboarding", "/console/setup"].includes(pathname.replace(/\/$/, ""));
   if (isOnboarding) return <AppNoticeProvider><div className="console-frame relative console-onboarding-frame flex min-w-0 flex-col overflow-hidden bg-background text-foreground"><AppNoticeHost /><main className="min-h-0 flex-1 overflow-y-auto">{children}</main></div></AppNoticeProvider>;
   // Keep the rail mounted across route changes so its hover/focus survives.
-  return <SidebarHistoryContext.Provider value={historySlot}><AppNoticeProvider><div className="console-frame relative flex min-w-0 flex-col overflow-hidden text-foreground bg-background"><AppNoticeHost /><div className="flex min-h-0 min-w-0 flex-1 overflow-hidden">
+  return <SidebarHistoryContext.Provider value={historySlot}><AppNoticeProvider><div className="console-frame relative flex min-w-0 flex-col overflow-hidden text-foreground bg-background"><AppNoticeHost />
+    {/* THE DEV CONSOLE LIVES AT THE ROOT (operator 2026-12-16, found live): mounted inside the
+        rail it vanished at phone width, where the rail is display:none. Here it is a real
+        viewport overlay at every width. */}
+    <DevConsole />
+    <div className="flex min-h-0 min-w-0 flex-1 overflow-hidden">
     <ConsoleNavigationRail onHistorySlot={setHistorySlot} settingsHref={isConsole ? `/settings${controlsQuery}` : "/settings"} />
     {!isConsole && historySlot && createPortal(<HostSidebarChatHistory />, historySlot)}
     <div className="flex min-h-0 min-w-0 flex-1 flex-col">

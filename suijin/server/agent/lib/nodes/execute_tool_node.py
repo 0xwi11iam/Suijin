@@ -346,7 +346,9 @@ async def execute_tool_node(state: dict, *, route_tool_fn) -> dict:
     def _adopt() -> str:
         """Adopt the still-running thread into THE registry (no orphan)."""
         with _jr()._job_lock:
-            job_id = __import__("uuid").uuid4().hex[:8]
+            from suijin.server.tools.lib import tool_ids
+
+            job_id = tool_ids.Minter().mint(str(tool_name or "job"))
             _jr()._jobs[job_id] = {
                 "job_id": job_id,
                 "tool_name": tool_name,

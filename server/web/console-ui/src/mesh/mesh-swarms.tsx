@@ -49,7 +49,7 @@ export function MeshSwarmFolder({ folder, activeThreadId, activeDmAgent, onOpen 
         <ChevronDown className={cn("size-3 shrink-0 transition-transform", open && "rotate-180")} aria-hidden="true" />
       </button>
     </div>
-    {open && <div className="ml-3 mt-0.5 space-y-0.5 border-l border-border/60 pl-2">
+    {open && <div data-mesh-folder-body="" className="ml-3 mt-0.5 space-y-0.5 border-l border-border/60 pl-2">
       <div className="flex flex-wrap items-center gap-1 px-1 py-0.5" data-mesh-swarm-controls="">
         <ControlButton label={paused ? "Resume" : "Pause"} icon={paused ? Play : Pause} size="xs" variant="ghost" pending={pending} onClick={() => void run(swarmPaths.fleet(paused ? "resume" : "pause"), { body: { swarm: folder.swarm_id }, ok: paused ? "Swarm resumed" : "Swarm pausing" })} />
         <ControlButton label="Steer" icon={Send} size="xs" variant="ghost" pending={pending} onClick={() => setSteer(true)} />
@@ -57,29 +57,35 @@ export function MeshSwarmFolder({ folder, activeThreadId, activeDmAgent, onOpen 
         <ControlButton label="Boxes" icon={Boxes} size="xs" variant="ghost" pending={false} onClick={() => setBoxesOpen(value => !value)} />
       </div>
       {boxesOpen && <div className="px-1 pb-1"><SwarmBoxes boxes={boxes.data} swarmId={folder.swarm_id} pending={pending} /></div>}
-      {main && <button
-        type="button"
-        data-mesh-row=""
-        data-mesh-thread-id={main.id}
-        aria-current={(!activeDmAgent && activeThreadId === main.id) || undefined}
-        onClick={() => onOpen({ threadId: main.id, title: meshThreadTitle(main) })}
-        className={cn("flex h-7 w-full min-w-0 items-center gap-1.5 rounded-[var(--radius-control)] px-2 text-xs", !activeDmAgent && activeThreadId === main.id ? "bg-[var(--surface-selected)] text-foreground" : "text-muted-foreground hover:bg-[var(--surface-hover)]")}
-      >
-        <span className="min-w-0 flex-1 truncate text-left">{meshThreadTitle(main)}</span>
-        <UnreadDot unread={main.unread} />
-      </button>}
-      {agents.map(agent => <button
-        key={agent}
-        type="button"
-        data-mesh-row=""
-        data-mesh-dm-agent={agent}
-        aria-current={(activeDmAgent === agent && activeThreadId === main?.id) || undefined}
-        onClick={() => main && onOpen({ threadId: main.id, dm: { swarmId: folder.swarm_id, agentId: agent }, title: `${agent} (DM)` })}
-        className={cn("flex h-7 w-full min-w-0 items-center gap-1.5 rounded-[var(--radius-control)] px-2 pl-5 text-xs", activeDmAgent === agent ? "bg-[var(--surface-selected)] text-foreground" : "text-muted-foreground hover:bg-[var(--surface-hover)]")}
-      >
-        <span className="size-1.5 shrink-0 rounded-full bg-muted-foreground/50" aria-hidden="true" />
-        <span className="min-w-0 flex-1 truncate text-left">{agent}</span>
-      </button>)}
+      {/* NESTED DEEPER (operator 2026-12-16): the folder is one step; its chat is the next
+          step (the DM rows hang under THE CHAT, one more indent). */}
+      {main && <div data-mesh-chat-nest="" className="space-y-0.5">
+        <button
+          type="button"
+          data-mesh-row=""
+          data-mesh-thread-id={main.id}
+          aria-current={(!activeDmAgent && activeThreadId === main.id) || undefined}
+          onClick={() => onOpen({ threadId: main.id, title: meshThreadTitle(main) })}
+          className={cn("flex h-7 w-full min-w-0 items-center gap-1.5 rounded-[var(--radius-control)] px-2 text-xs", !activeDmAgent && activeThreadId === main.id ? "bg-[var(--surface-selected)] text-foreground" : "text-muted-foreground hover:bg-[var(--surface-hover)]")}
+        >
+          <span className="min-w-0 flex-1 truncate text-left">{meshThreadTitle(main)}</span>
+          <UnreadDot unread={main.unread} />
+        </button>
+        <div className="ml-3 space-y-0.5 border-l border-border/60 pl-2">
+          {agents.map(agent => <button
+            key={agent}
+            type="button"
+            data-mesh-row=""
+            data-mesh-dm-agent={agent}
+            aria-current={(activeDmAgent === agent && activeThreadId === main?.id) || undefined}
+            onClick={() => main && onOpen({ threadId: main.id, dm: { swarmId: folder.swarm_id, agentId: agent }, title: `${agent} (DM)` })}
+            className={cn("flex h-7 w-full min-w-0 items-center gap-1.5 rounded-[var(--radius-control)] px-2 text-xs", activeDmAgent === agent ? "bg-[var(--surface-selected)] text-foreground" : "text-muted-foreground hover:bg-[var(--surface-hover)]")}
+          >
+            <span className="size-1.5 shrink-0 rounded-full bg-muted-foreground/50" aria-hidden="true" />
+            <span className="min-w-0 flex-1 truncate text-left">{agent}</span>
+          </button>)}
+        </div>
+      </div>}
     </div>}
     <PromptDialog open={steer} onOpenChange={setSteer} title={`Steer ${folder.title || folder.swarm_id}`} placeholder="What should the agents know?" confirmLabel="Send" multiline pending={pending}
       onSubmit={async value => { await run(swarmPaths.fleet("steer"), { body: { swarm: folder.swarm_id, message: value }, ok: "Steer sent" }); setSteer(false); }} />

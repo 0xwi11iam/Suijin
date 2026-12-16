@@ -60,7 +60,12 @@ export function MeshComposer({ draft, onDraftChange, onSend, sending, error, dis
       reach={18}
       className="mx-auto w-full max-w-3xl"
     >
-      <div data-mesh-composer="" className="flex w-full flex-col gap-1 rounded-[var(--radius-panel)] border border-border bg-[var(--field-surface)] px-3 py-2">
+      {/* MATCHES THE CONSOLE COMPOSER (operator 2026-12-16): the printer bar's own
+          metrics — 12px radius, white/25 hairline, near-black surface, tight vertical
+          padding. The shared ChatInput is not a component (each composer carries its
+          own markup), so a third copy would be duplication; matching by hand is the
+          second branch of the instruction. */}
+      <div data-mesh-composer="" className="flex w-full flex-col gap-1 rounded-xl border border-white/25 bg-black/70 px-3 py-1.5">
         {attachmentUI.controls}
         <div className="flex items-end gap-2">
           <button
@@ -87,7 +92,7 @@ export function MeshComposer({ draft, onDraftChange, onSend, sending, error, dis
             onDrop={attachmentUI.onDrop}
             onDragOver={attachmentUI.onDragOver}
             style={autosize}
-            className="min-w-0 flex-1 resize-none bg-transparent text-[13.5px] leading-6 text-foreground outline-none placeholder:text-muted-foreground/60 disabled:cursor-not-allowed"
+            className="min-w-0 flex-1 resize-none bg-transparent py-1 text-[13.5px] leading-6 text-foreground outline-none placeholder:text-muted-foreground/60 disabled:cursor-not-allowed"
           />
           <button
             type="button"

@@ -14,7 +14,6 @@ import { usePersistentState } from "@/lib/use-persistent-state";
 import { useQuery } from "@tanstack/react-query";
 import { useBackendApi } from "@/api";
 import { WORKSPACE_DESTINATIONS, canonicalWorkspacePath } from "@/lib/workspace-navigation";
-import { DevConsole } from "./dev-console";
 
 /** Pinned navigation reserves space; temporary hover/focus expansion overlays it. */
 export function ConsoleNavigationRail({ settingsHref, onHistorySlot }: { settingsHref: string; onHistorySlot?: (element: HTMLDivElement | null) => void }) {
@@ -114,7 +113,6 @@ export function ConsoleNavigationRail({ settingsHref, onHistorySlot }: { setting
           <div className={cn("h-8 shrink-0 [&_button]:h-8 [&_button]:rounded-[var(--radius-control)]", compact ? "w-8" : "w-full")}><TeamAccount rail collapsed={compact} /></div>
         </div>}
       </div>
-      <DevConsole />
     </nav>
   </div>;
 }

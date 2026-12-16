@@ -303,8 +303,23 @@ def _mac_home_suijin() -> Path:
     return base_dir()  # ~/.suijin
 
 
-def sandbox_spec(name: str, coordinator: str, identity: str, engagement: str = "default", mission: str = "") -> dict:
-    """Everything needed to `docker create` one agent sandbox."""
+def _box_workspace(box_id: str) -> Path:
+    """The box's own workspace on the host (its isolated world inside the box)."""
+    path = _mac_home_suijin() / "boxes" / box_id / "box"
+    for sub in ("engagements", "config"):
+        (path / sub).mkdir(parents=True, exist_ok=True)
+    return path
+
+
+def sandbox_spec(name: str, coordinator: str, identity: str, engagement: str = "default", mission: str = "", box_id: str = "") -> dict:
+    """Everything needed to `docker create` one agent sandbox.
+
+    ISOLATION (operator 2026-12-16: "everything the agent runs and does is
+    isolated to its own folder"): with a box_id the agent's workspace is the
+    BOX's own folder mounted at /box (SUIJIN_WORKSPACE), so nothing it writes
+    lands in the operator's real tree; only the swarm db is shared, because the
+    coordinator and every agent coordinate through it. Without a box_id the old
+    layout is kept for adopted containers."""
     home = _mac_home_suijin()
     (home / "engagements").mkdir(parents=True, exist_ok=True)
     env = {
@@ -314,6 +329,8 @@ def sandbox_spec(name: str, coordinator: str, identity: str, engagement: str = "
         # config loader resolves ~/.suijin/config; HOME=/root in image
         "HOME": "/root",
     }
+    if box_id:
+        env["SUIJIN_WORKSPACE"] = "/box"
     # THE SWARM ID REACHES THE AGENT (operator 2026-12-15): without it the
     # boxed agent runs as swarm "default" and its mesh mail, mission and
     # journal rows land outside the swarm that spawned it.
@@ -321,10 +338,16 @@ def sandbox_spec(name: str, coordinator: str, identity: str, engagement: str = "
     if mission:
         env["SUIJIN_MISSION"] = mission  # the engagement title — followed when the queue runs dry
         argv += ["--mission", mission]
-    return {
-        "name": name,
-        "image": image_tag(),
-        "mounts": [
+    if box_id:
+        mounts = [
+            f"{_box_workspace(box_id) / 'config'}:/root/.suijin/config:ro",
+            # shared swarm db (coordinator on the host + every agent coordinate through it)
+            f"{home / 'swarm'}:/root/.suijin/swarm:rw",
+            # the box's OWN workspace - every write stays inside it (no window on the real tree)
+            f"{_box_workspace(box_id)}:/box:rw",
+        ]
+    else:
+        mounts = [
             # config ro — credentials/sessions/settings live-update by
             # construction (same file through a window; no sync step)
             f"{home / 'config'}:/root/.suijin/config:ro",
@@ -336,7 +359,11 @@ def sandbox_spec(name: str, coordinator: str, identity: str, engagement: str = "
             # mounted a single slug, agent wrote to _default, data died
             # with the box (2026-11-06).
             f"{home / 'engagements'}:/root/.suijin/engagements:rw",
-        ],
+        ]
+    return {
+        "name": name,
+        "image": image_tag(),
+        "mounts": mounts,
         "env": env,
         "args": argv,
     }
@@ -463,8 +490,8 @@ def destroy_idle_boxes(on_log=print) -> int:
     return n
 
 
-def create_sandbox(name: str, coordinator: str, identity: str, engagement: str = "default", mission: str = "", sleeping: bool = False) -> bool:
-    spec = sandbox_spec(name, coordinator, identity, engagement, mission=mission)
+def create_sandbox(name: str, coordinator: str, identity: str, engagement: str = "default", mission: str = "", sleeping: bool = False, box_id: str = "") -> bool:
+    spec = sandbox_spec(name, coordinator, identity, engagement, mission=mission, box_id=box_id)
     if not image_exists():
         return False
     # --rm: the box DESTROYS ITSELF the moment its agent exits — engaged
@@ -488,7 +515,7 @@ def create_sandbox(name: str, coordinator: str, identity: str, engagement: str =
     return rc == 0
 
 
-def spawn_sandbox_agent(coordinator: str, identity: str, engagement: str = "default", on_log=print, mission: str = "") -> str | None:
+def spawn_sandbox_agent(coordinator: str, identity: str, engagement: str = "default", on_log=print, mission: str = "", box_id: str = "") -> str | None:
     """One agent in a box, sub-second: pop a pooled (pre-created)
     container or create fresh, re-point it, start it. mission = the
     engagement title (title-following when the queue runs dry)."""
@@ -497,7 +524,7 @@ def spawn_sandbox_agent(coordinator: str, identity: str, engagement: str = "defa
     if pooled:
         # take one, re-create under its real name with the real env
         _docker("rm", "-f", pooled[0], timeout=30)
-    if not create_sandbox(name, coordinator, identity, engagement, mission=mission):
+    if not create_sandbox(name, coordinator, identity, engagement, mission=mission, box_id=box_id):
         on_log(f"  ✗ cannot create {name} (image missing? run: suijin box image build)")
         return None
     rc, out = _docker("start", name, timeout=60)

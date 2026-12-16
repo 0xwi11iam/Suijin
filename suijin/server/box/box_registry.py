@@ -286,6 +286,15 @@ def _stop_container(row: dict, force: bool = False) -> None:
         hypervisor._docker("stop", name, timeout=60, wake=False)
 
 
+def touch_box(box_id: str) -> dict:
+    """Record a real use of the box (the idle lifecycle reads this stamp)."""
+    from suijin.server.box import box_idle
+
+    row = box_idle.touch(_read(box_id))
+    _write(row)
+    return row
+
+
 def start(box_id: str) -> dict:
     """Start (or create) the box's container. Refuses honestly with no engine."""
     from suijin.server.box import hypervisor
@@ -302,6 +311,9 @@ def start(box_id: str) -> dict:
         raise BoxError(f"could not start {name}: {out.strip()[:200]}")
     row["container"] = name
     row["state"] = "running"
+    from suijin.server.box import box_idle
+
+    box_idle.touch(row)
     _write(row)
     _audit(row, "start", {"container": name})
     return row

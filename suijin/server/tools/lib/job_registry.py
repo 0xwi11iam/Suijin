@@ -24,7 +24,10 @@ _MAX_TRACKED = 200  # bound memory on long engagements
 
 def spawn(tool_name: str, tool_args: dict, fn, label: str = "") -> str:
     """Run fn(tool_name, tool_args, config) on a daemon thread; return job_id."""
-    job_id = uuid.uuid4().hex[:8]
+    from suijin.server.tools.lib import tool_ids
+
+    # READABLE, not a hex blob (operator 2026-12-16): the tool name, a suffix on repeats
+    job_id = tool_ids.Minter().mint(str(tool_name or "job"))
     entry = {
         "job_id": job_id,
         "tool_name": tool_name,

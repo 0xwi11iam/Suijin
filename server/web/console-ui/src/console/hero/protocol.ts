@@ -49,6 +49,8 @@ export interface HeroSubmitMessage {
   mode: HeroMode;
   kind: HeroKind;
   attachments: ComposerAttachment[];
+  /** The box the operator picked as the location ("this-computer" is not sent). */
+  box?: string;
 }
 export interface HeroReadyMessage {
   type: "suijin:hero:ready";

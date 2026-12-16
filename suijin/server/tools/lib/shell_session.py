@@ -85,7 +85,7 @@ def shell_start(shell: str = "", cwd: str = "") -> str:
                 cwd=str(env["HOME"]),
                 env=env,
             )
-        sid = "sh_" + uuid.uuid4().hex[:8]
+        sid = "sh_" + (exe.rsplit("/", 1)[-1] or "shell")[:12]
         with _lock:
             _SESSIONS[sid] = {"proc": proc, "last": time.time(), "shell": exe, "born": time.time()}
         # HONEST CONFINEMENT (operator 2026-12-15): the banner states the jail

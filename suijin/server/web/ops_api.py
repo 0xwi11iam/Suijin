@@ -813,6 +813,22 @@ def _spawn_agents(swarm: str, mission: str, host: int, boxed: int, mode: str = "
                 409,
             )
         box_addr = hyp.coordinator_addr_for_boxes(addr[1])
+        # ONE BOX PER SWARM (operator 2026-12-16): every boxed agent of a swarm
+        # spawns on a single box called swarm-box, created silently - the frontend
+        # looks the same, no pane for it, it is a backend feature. The box's own
+        # folder is the agents' isolated workspace; the swarm db is shared through
+        # the bus like always.
+        from suijin.server.box import box_registry as _box_reg
+
+        # the box row is durable even when its container cannot start: record it,
+        # try to run it, and never let a box hiccup fail the whole spawn
+        swarm_box = next((row for row in _box_reg.listing() if row.get("name") == "swarm-box"), None) \
+            or _box_reg.create("swarm-box")
+        with contextlib.suppress(Exception):
+            if swarm_box.get("state") != "running":
+                swarm_box = _box_reg.start(str(swarm_box["id"]))
+            _box_reg.touch_box(str(swarm_box["id"]))
+        _box_id = str(swarm_box["id"])
         for _ in range(boxed):
             # BOXED AGENTS CLAIM THEIR FOLDER IDENTITY TOO (operator 2026-12-06:
             # agent-NNNN-box, not a random -sbx hex) — same registry claim as host
@@ -825,7 +841,8 @@ def _spawn_agents(swarm: str, mission: str, host: int, boxed: int, mode: str = "
                     identity = _reg.claim_agent_folder(swarm, "box")
             if not identity:
                 identity = f"agent-{int(time.time()) % 10000}-{os.urandom(2).hex()}-sbx"
-            name = hyp.spawn_sandbox_agent(box_addr, identity, swarm, mission=mission)
+            # every boxed agent of this swarm lands on the swarm's one box
+            name = hyp.spawn_sandbox_agent(box_addr, identity, swarm, mission=mission, box_id=_box_id)
             if name:
                 spawned["boxed"].append({"id": identity, "box": name})
     box_status.snapshot()  # refreshes in the background; never waits on docker
@@ -1804,9 +1821,35 @@ def _sandbox_name(name: str) -> bool:
     return bool(re.match(r"^suijin-sbx-[A-Za-z0-9_.\-]{1,120}$", name or ""))
 
 
+def _registered_boxes() -> list[dict]:
+    """The durable box registry rows as sandbox-shaped entries (operator 2026-12-16: a
+    made box exists as a location until it is deleted, even with nothing in it)."""
+    try:
+        from suijin.server.box import box_registry
+
+        rows = box_registry.listing()
+    except Exception:  # noqa: BLE001 - a registry hiccup never breaks the boxes board
+        return []
+    return [
+        {"name": str(row.get("name") or row.get("id") or ""), "running": row.get("state") == "running",
+         "status": str(row.get("state") or ""), "registered": True, "box_id": row.get("id")}
+        for row in rows if str(row.get("state") or "") != "archived"
+    ]
+
+
 @router.get("/boxes")
 def ops_boxes() -> dict:
-    return box_status.snapshot()
+    snapshot = box_status.snapshot()
+    # THE REGISTRY IS THE DURABLE TRUTH (operator 2026-12-16): containers come and go, but
+    # a made box stays a location until deleted - merge the registry rows in, named boxes
+    # first, without duplicating a container that already appears.
+    registered = _registered_boxes()
+    if registered:
+        names = {row["name"] for row in registered}
+        snapshot = {**snapshot,
+                    "sandboxes": registered + [b for b in (snapshot.get("sandboxes") or [])
+                                               if str(b.get("name") or "") not in names]}
+    return snapshot
 
 
 @router.get("/marketplace")
@@ -1857,6 +1900,21 @@ def ops_boxes_summon(body: dict | None = None):
     log: list[str] = []
     created, boxes = hyp.pool_summon(n, on_log=log.append, engagement=str(body.get("engagement") or "default"))
     box_status.refresh_now()
+    # THE BOX IS PERMANENT (operator 2026-12-16: a made box exists as a location until it
+    # is deleted, in the dropdown and in the sidebar, even with nothing in it - a reload
+    # must not make it disappear). The container is ephemeral; this registry row is the
+    # durable record both surfaces read.
+    label = str(body.get("engagement") or "").strip()
+    if created and label:
+        import contextlib as _ctx
+
+        from suijin.server.box import box_registry as _reg
+
+        with _ctx.suppress(Exception):
+            existing = next((row for row in _reg.listing() if row.get("name") == label), None)
+            row = existing or _reg.create(label)
+            if boxes:
+                _reg.set_state(str(row["id"]), "running")
     ready = bool(boxes) and all(b.get("running") for b in boxes) and len(boxes) >= n
     return {"ok": True, "created": created, "target": n, "boxes": boxes, "ready": ready,
             "note": "ready to use" if ready else "still starting — boxes not yet running",
