@@ -42,7 +42,7 @@ export function SwarmPage() {
       <section aria-label="Swarms" className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-sm font-medium">Swarms</h2>
-          <Button variant="outline" size="sm" onClick={() => navigate("/chats?new=1")}>New swarm</Button>
+          <Button variant="outline" size="sm" onClick={() => navigate("/swarm/new")}>New swarm</Button>
         </div>
         <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,22rem)]">
           <SwarmList swarms={rows} loading={swarms.isPending} error={swarms.error instanceof Error ? swarms.error : null} onOpenChat={openMesh} />

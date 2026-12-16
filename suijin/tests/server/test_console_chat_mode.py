@@ -7,7 +7,9 @@ workspace with no bus, no provider and no coordinator.
 
 from __future__ import annotations
 
+import base64
 import json
+import re
 import sqlite3
 import sys
 import threading
@@ -1004,3 +1006,85 @@ def test_search_empty_query_is_a_clean_recent_page(isolated_console):
 def test_search_limit_is_capped(isolated_console):
     page = console_api.console_search("anything", limit=5000)
     assert page["limit"] <= 50
+
+
+# ── uploads: the endpoint, the ids on the message, read_attachment, the notification ─────
+# (UPLOADS-BOXES-PLAN phase 1; the store itself is pinned in test_uploads.py)
+
+
+def _upload_png():
+
+    from suijin.tests.server.test_console_chat_mode import PNG_DATA_URL
+
+    return PNG_DATA_URL.split(",", 1)[1]
+
+
+def test_the_upload_endpoint_stores_files_and_returns_ids(isolated_console):
+    slug = _chat()
+    result = console_api.session_uploads(slug, {"files": [
+        {"name": "shot.png", "mime": "image/png", "content": _upload_png()},
+        {"name": "notes.txt", "mime": "text/plain", "content": "aGVsbG8="},
+    ]})
+    assert [f["kind"] for f in result["files"]] == ["image", "text"]
+    assert all(re.match(r"^[a-z0-9-]+-[0-9a-f]{8}(-\d+)?$", f["id"]) for f in result["files"])
+    assert [f["name"] for f in result["files"]] == ["shot.png", "notes.txt"]
+    from suijin.server.platform.lib.workspace import WORKSPACE_DIR
+
+    manifest = json.loads((WORKSPACE_DIR / "uploads" / "manifest.json").read_text())
+    assert {f["id"] for f in result["files"]} <= set(manifest)
+
+
+def test_the_upload_endpoint_refuses_a_bad_batch_with_a_sentence(isolated_console):
+    slug = _chat()
+    eleven = [{"name": f"f{i}.txt", "content": "eA=="} for i in range(11)]
+    refused = console_api.session_uploads(slug, {"files": eleven})
+    assert refused.status_code == 400 and "10" in json.loads(refused.body)["error"]
+    bad_b64 = console_api.session_uploads(slug, {"files": [{"name": "x.txt", "content": "not base64!"}]})
+    assert bad_b64.status_code == 400 and "base64" in json.loads(bad_b64.body)["error"]
+    traversal = console_api.session_uploads(slug, {"files": [{"name": "../x.txt", "content": "eA=="}]})
+    assert traversal.status_code == 400 and "traversal" in json.loads(traversal.body)["error"]
+    missing = console_api.session_uploads("no-such-chat", {"files": [{"name": "x.txt", "content": "eA=="}]})
+    assert missing.status_code == 404
+
+
+def test_read_attachment_round_trips_through_the_chat_tool(isolated_console, monkeypatch):
+    from suijin.server.platform.lib import uploads
+
+    slug = _chat()
+    monkeypatch.setattr(console_api, "_chat_leader_vision", lambda: True)
+    row = uploads.save("hello.py", "text/x-python", b"print('hi')\n", scope=slug)
+    out = console_api._chat_tool(slug, "read_attachment", {"id": row["id"]})
+    assert "hello.py" in out and "print('hi')" in out
+    missing = console_api._chat_tool(slug, "read_attachment", {"id": "nope-00000000"})
+    assert missing.startswith("Error:") and "nope-00000000" in missing
+
+
+def test_read_attachment_image_is_a_block_for_a_vision_model_and_a_note_for_a_text_model(isolated_console, monkeypatch):
+    from suijin.server.platform.lib import uploads
+
+    slug = _chat()
+    row = uploads.save("shot.png", "image/png", base64.b64decode(_upload_png()), scope=slug)
+    monkeypatch.setattr(console_api, "_chat_leader_vision", lambda: True)
+    block = console_api._chat_tool(slug, "read_attachment", {"id": row["id"]})
+    assert isinstance(block, dict) and block["type"] == "image" and block["mediaType"] == "image/png"
+    monkeypatch.setattr(console_api, "_chat_leader_vision", lambda: False)
+    note = console_api._chat_tool(slug, "read_attachment", {"id": row["id"]})
+    assert isinstance(note, str) and "shot.png" in note and "image" in note
+
+
+def test_the_upload_notification_reaches_the_next_turn_once(isolated_console, monkeypatch):
+    from suijin.server.platform.lib import uploads
+
+    slug = _chat()
+    row = uploads.save("a.txt", "text/plain", b"a", scope=slug)
+    seen = _script(monkeypatch, [FINAL])
+    console_api.session_message(slug, {"text": "thanks"})
+    _settle(slug)
+    contexts = [m["content"] for m in seen[0] if isinstance(m.get("content"), str)]
+    note = [c for c in contexts if "Operator has uploaded the following attachments" in c]
+    assert len(note) == 1 and row["id"] in note[0]
+    # delivered once: the next turn has no notification
+    seen2 = _script(monkeypatch, [FINAL])
+    console_api.session_message(slug, {"text": "and again"})
+    _settle(slug)
+    assert not any("Operator has uploaded" in str(m.get("content")) for m in seen2[0])

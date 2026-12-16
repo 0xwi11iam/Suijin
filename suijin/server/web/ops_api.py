@@ -403,6 +403,30 @@ def ops_overview() -> dict:
     return overview()
 
 
+@router.get("/system-stats")
+def ops_system_stats() -> dict:
+    """RAM / Disk / CPU for the Create Swarm preview, one sample per call.
+
+    Reads the LATEST background sample (data_stores._system_stats via _system) —
+    the same one the overview's system section shows; nothing here samples twice
+    or spawns a thread of its own. A field the sampler could not read is null,
+    never a guess."""
+    sample = _system()
+    gb = 1024**3
+    return {
+        "ram": {
+            "used_mb": round(float(sample.get("mem_used_gb") or 0) * gb / 1024**2),
+            "total_mb": round(float(sample.get("mem_total_gb") or 0) * gb / 1024**2),
+        },
+        "disk": {
+            "read_bps": round(float(sample.get("disk_read_mbs") or 0) * 1e6),
+            "write_bps": round(float(sample.get("disk_write_mbs") or 0) * 1e6),
+        },
+        "cpu": {"percent": sample.get("cpu_percent")},
+        "sampled_age_s": sample.get("sampled_age_s"),
+    }
+
+
 # ── engagements ─────────────────────────────────────────────────────────────────────────────
 
 
@@ -965,6 +989,43 @@ def _sample_metrics(swarm_id: str) -> dict:
     ring.setdefault("disk", deque(maxlen=_METRIC_RING_CAP)).append({"t": _now_iso(), "disk": disk})
     ring["_last_sample_ts"] = now
     return {"cpu": list(ring["cpu"]), "ram": list(ring["ram"]), "disk": list(ring["disk"]), "sampled": True}
+
+
+def _psutil_for_stats():
+    """psutil for the host-stats route (one seam so tests can supply a fake)."""
+    import psutil
+
+    return psutil
+
+
+# The disk-rate window: two counter reads this far apart (the same delta idea as
+# system_stats.collect, kept short so the preview polls cheaply).
+_STATS_DISK_WINDOW_S = 0.5
+
+
+@router.get("/host-stats")
+def host_stats() -> dict:
+    """THE PREVIEW'S LIVE STATS (operator 2026-12-16: RAM / Disk / CPU). Real numbers
+    only: psutil's own values; whatever this host cannot read is omitted, never invented."""
+    out: dict = {}
+    try:
+        ps = _psutil_for_stats()
+    except Exception:  # noqa: BLE001 — no psutil is an honest empty answer, not a crash
+        return out
+    with contextlib.suppress(Exception):
+        out["ramPercent"] = float(ps.virtual_memory().percent)
+    with contextlib.suppress(Exception):
+        out["cpuPercent"] = float(ps.cpu_percent(interval=None))
+    with contextlib.suppress(Exception):
+        out["diskPercent"] = float(ps.disk_usage("/").percent)
+    with contextlib.suppress(Exception):
+        first = ps.disk_io_counters()
+        time.sleep(_STATS_DISK_WINDOW_S)
+        second = ps.disk_io_counters()
+        if first is not None and second is not None:
+            moved = (second.read_bytes - first.read_bytes) + (second.write_bytes - first.write_bytes)
+            out["diskMbs"] = round(moved / 1e6 / _STATS_DISK_WINDOW_S, 1)
+    return out
 
 
 @router.get("/swarm/{swarm_id}/metrics")

@@ -113,7 +113,36 @@ OPERATOR_TOOLS: dict[str, dict] = {
         "graph, config — and return what is wrong, if anything.",
         "args": {},
     },
+    "read_attachment": {
+        "description": "Read one uploaded attachment by its file id (the ids the operator-upload "
+        "notification lists). Housekeeping: cheap, silent, call it freely.",
+        "args": {"id": {"type": "string", "required": True, "description": "The file id, e.g. notes-1a2b3c4d."}},
+        "housekeeping": True,
+    },
 }
+
+
+def is_housekeeping(name: str, tools: dict | None = None) -> bool:
+    """Whether a tool is declared housekeeping (UPLOADS-BOXES-PLAN phase 2).
+
+    A MANIFEST FIELD, never a hardcoded name list: ``housekeeping: true`` on a
+    tool entry. ``tools`` is a {name: spec} map when the caller has one; with
+    none, the operator tools are read, then every loaded pack's manifest."""
+    if tools is not None:
+        entry = tools.get(name)
+        return bool(entry.get("housekeeping")) if isinstance(entry, dict) else False
+    spec = OPERATOR_TOOLS.get(name)
+    if isinstance(spec, dict):
+        return bool(spec.get("housekeeping"))
+    with contextlib.suppress(Exception):
+        from suijin.modules.loader import discover_modules, get_loaded_modules
+
+        discover_modules()
+        for module in (get_loaded_modules() or {}).values():
+            entry = ((module.get("manifest") or {}).get("tools") or {}).get(name)
+            if isinstance(entry, dict):
+                return bool(entry.get("housekeeping"))
+    return False
 
 _SYSTEM_PROMPT = """You are Suijin — the operator's security automation console — talking to the operator in a chat.
 
@@ -598,9 +627,14 @@ def user_message(text: str, attachments: list[dict] | None = None) -> dict:
 
 
 def parse_step(response: str) -> dict:
-    """One model reply → {thought, reply, action, tool_name, tool_args}."""
+    """One model reply → {thought, reply, action, tool_name, tool_args, tool_calls}.
+
+    ``tool_calls`` is the SEVERAL-calls shape (UPLOADS-BOXES-PLAN phase 2):
+    ``[{"tool_name", "tool_args"}, ...]`` when the decision named more than one
+    call, else empty. A one-call decision keeps the classic single fields, so
+    every caller that never asked for several reads exactly what it always did."""
     text = str(response or "").strip()
-    step = {"thought": "", "reply": text, "action": "done", "tool_name": "", "tool_args": {}}
+    step = {"thought": "", "reply": text, "action": "done", "tool_name": "", "tool_args": {}, "tool_calls": []}
     obj = _decision_object(text)
     if obj is None:
         return step
@@ -610,12 +644,22 @@ def parse_step(response: str) -> dict:
     action = str(obj.get("action") or "").strip().lower()
     if action not in ("use_tool", "use tool", "tool", "call_tool", "run_tool"):
         action = "done"
+    calls: list[dict] = []
+    for entry in obj.get("tool_calls") or []:
+        if not isinstance(entry, dict):
+            continue
+        name = str(entry.get("tool_name") or entry.get("tool") or entry.get("name") or "").strip()
+        if name:
+            calls.append({"tool_name": name, "tool_args": _mapping(entry.get("tool_args"), entry.get("args"), entry.get("arguments"))})
+    if calls:
+        tool = tool or calls[0]["tool_name"]
     return {
         "thought": thought,
         "reply": reply,
-        "action": action if tool else "done",
+        "action": (action if tool else "done") if action == "use_tool" else action,
         "tool_name": tool,
         "tool_args": _mapping(obj.get("tool_args"), obj.get("args"), obj.get("arguments")),
+        "tool_calls": calls,
     }
 
 
@@ -758,6 +802,52 @@ def _model_step(generate_step: Callable, messages: list[dict], emit_delta: Calla
                 time.sleep(0.5)
 
 
+def _run_tool_calls(calls, *, run_tool, record, steps, after_tool) -> dict | None:
+    """Run one iteration's tool calls in order; each entry gains ``_result``.
+
+    Housekeeping calls (the manifest field, never a name list) run together and
+    stay OUT of the transcript: their call and result are journaled as one
+    ``tool.journal`` record for audit. A normal call renders as it always did,
+    and a FAILING housekeeping call renders its error like any other failure.
+    Returns the turn-ending result dict when a call ended the turn, else None.
+    """
+    single = len(calls) == 1
+    for offset, entry in enumerate(calls):
+        name, args = entry["tool_name"], entry["tool_args"]
+        call_id = (
+            f"chat-{steps}-{uuid.uuid4().hex[:8]}" if single
+            else f"chat-{steps}-{offset}-{uuid.uuid4().hex[:8]}"
+        )
+        housekeeping = is_housekeeping(name)
+        if not housekeeping:
+            record("tool.call", id=call_id, name=name, args=args)
+        failed = False
+        try:
+            result = run_tool(name, args)
+            # STOP WORK / OPERATOR QUESTION (operator 2026-12-09): the tool itself says
+            # the closing line (or asks the operator's question) and ends the turn.
+            if isinstance(result, dict) and result.get("__end_turn__"):
+                end_record = result.get("record") or {}
+                record("assistant.message", content=str(end_record.get("content") or ""), phase="final")
+                state = "stopped_by_agent" if result.get("state") == "stopped_by_agent" else "question"
+                entry["_result"] = ""
+                return {"state": state, "reply": str(end_record.get("content") or ""), "steps": steps + 1,
+                        "note": "", "capped": False}
+            result_text = result if isinstance(result, str) else json.dumps(result, default=str, ensure_ascii=False)
+        except Exception as error:  # noqa: BLE001 — a tool error feeds back to the model
+            failed = True
+            result_text = f"Error: {type(error).__name__}: {error}"
+        entry["_result"] = result_text
+        if housekeeping and not failed:
+            record("tool.journal", id=call_id, name=name, args=args, output=result_text[:CHAT_RECORD_CAP])
+        else:
+            record("tool.result", id=call_id, name=name, output=result_text[:CHAT_RECORD_CAP],
+                   **({"failed": True} if failed else {}))
+        if after_tool is not None:
+            after_tool()
+    return None
+
+
 def _record_thought(thought: str, streamed: str, record: Callable, stamps: dict | None = None) -> None:
     """The reasoning the operator sees is what streamed live, else the JSON thought — delivered
     ONCE, by its record: the record is rung the moment it is written, so a thought that did not
@@ -786,6 +876,7 @@ def run_turn(
     pending: Callable[[], str | dict | None] | None = None,
     max_steps: int = CHAT_MAX_STEPS,
     supports_images: Callable[[], bool] | None = None,
+    notifications: Callable[[], dict | None] | None = None,
 ) -> dict:
     """Run one conversation turn for ``user_text``.
 
@@ -839,6 +930,14 @@ def run_turn(
         *history,
         user_message(user_text, turn_files),
     ]
+    if notifications is not None:
+        # THE OPERATOR-UPLOAD NOTIFICATION (UPLOADS-BOXES-PLAN phase 1): one
+        # backend block in the next turn's context, the same notification class
+        # as mesh wakes — never UI chrome. take() returns each note once.
+        with contextlib.suppress(Exception):
+            note = notifications()
+            if note and note.get("text"):
+                messages.append({"role": "user", "content": str(note["text"])})
     steps = 0
     # PAUSE HOLDS AT THE ROUND BOUNDARY (operator 2026-12-09): the messages accumulated
     # so far are the state; the same conversation continues on unpause. Nothing is
@@ -956,27 +1055,22 @@ def run_turn(
                 "note": "",
                 "capped": False,
             }
-        call_id = f"chat-{steps}-{uuid.uuid4().hex[:8]}"
-        record("tool.call", id=call_id, name=step["tool_name"], args=step["tool_args"])
-        try:
-            result = run_tool(step["tool_name"], step["tool_args"])
-            # STOP WORK / OPERATOR QUESTION (operator 2026-12-09): the tool itself says
-            # the closing line (or asks the operator's question) and ends the turn. The
-            # line is recorded as the final say; the frontend treats it like any say.
-            if isinstance(result, dict) and result.get("__end_turn__"):
-                end_record = result.get("record") or {}
-                record("assistant.message", content=str(end_record.get("content") or ""), phase="final")
-                state = "stopped_by_agent" if result.get("state") == "stopped_by_agent" else "question"
-                return {"state": state, "reply": str(end_record.get("content") or ""), "steps": steps + 1, "note": "", "capped": False}
-            result_text = result if isinstance(result, str) else json.dumps(result, default=str, ensure_ascii=False)
-        except Exception as error:  # noqa: BLE001 — a tool error feeds back to the model
-            result_text = f"Error: {type(error).__name__}: {error}"
-        record("tool.result", id=call_id, name=step["tool_name"], output=result_text[:CHAT_RECORD_CAP])
-        if after_tool is not None:
-            after_tool()
+        # SEVERAL CALLS IN ONE ITERATION (UPLOADS-BOXES-PLAN phase 2): a decision may
+        # name a list of calls. Housekeeping calls run together and stay OUT of the
+        # transcript (journaled for audit); a normal call renders as always; a
+        # FAILING housekeeping call renders its error like any other failure.
+        calls = step["tool_calls"] or [{"tool_name": step["tool_name"], "tool_args": step["tool_args"]}]
+        results: list[str] = []
+        ended = _run_tool_calls(calls, run_tool=run_tool, record=record, steps=steps, after_tool=after_tool)
+        if ended is not None:
+            return ended
+        for entry in calls:
+            results.append(entry["_result"])
         messages += [
             {"role": "assistant", "content": response},
-            {"role": "user", "content": f"RESULT: {result_text[:CHAT_TOOL_RESULT_CAP]}"},
+            {"role": "user", "content": "\n".join(
+                f"RESULT ({entry['tool_name']}): {entry['_result'][:CHAT_TOOL_RESULT_CAP]}" for entry in calls
+            ) if len(calls) > 1 else f"RESULT: {results[0][:CHAT_TOOL_RESULT_CAP]}"},
         ]
 
     # Step cap: one more call for a wrap-up, and whatever it says is the final answer.

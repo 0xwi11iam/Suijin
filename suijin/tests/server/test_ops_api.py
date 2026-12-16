@@ -758,6 +758,48 @@ def test_agents_are_spawned_the_way_the_terminal_spawns_them(runtime, monkeypatc
     assert result["spawned"]["boxed"][0]["id"].endswith("-sbx")
 
 
+def test_system_stats_route_answers_the_latest_sample_in_the_preview_shape(runtime, monkeypatch):
+    """GET /api/ops/system-stats: one sample per call from the EXISTING background
+    sampler (data_stores._SYSTEM) — no second sampler, no thread of its own."""
+    monkeypatch.setattr(
+        data_stores,
+        "_SYSTEM",
+        {
+            "at": time.time(),
+            # sampling already runs in a live process: the route must add nothing
+            "sampling": True,
+            "value": {
+                "interval_s": 0.5,
+                "cpu_percent": 17.5,
+                "mem_used_gb": 8.0,
+                "mem_total_gb": 16.0,
+                "disk_read_mbs": 1.5,
+                "disk_write_mbs": 0.5,
+            },
+        },
+    )
+    spawned: list = []
+    monkeypatch.setattr(threading, "Thread", lambda *a, **k: spawned.append(k.get("name")) or _NoThread())
+    stats = ops_api.ops_system_stats()
+    assert stats["ram"] == {"used_mb": 8192, "total_mb": 16384}
+    assert stats["disk"] == {"read_bps": 1_500_000, "write_bps": 500_000}
+    assert stats["cpu"] == {"percent": 17.5}
+    assert spawned == [], "the route reads the latest sample; it never starts its own sampler"
+
+
+class _NoThread:
+    def start(self):
+        raise AssertionError("no thread may be spawned by the system-stats route")
+
+
+def test_system_stats_route_is_honest_before_the_first_sample(runtime, monkeypatch):
+    """No sample yet: the fields are null, never a guessed zero-as-fact."""
+    monkeypatch.setattr(data_stores, "_SYSTEM", {"at": 0.0, "value": None, "sampling": True})
+    stats = ops_api.ops_system_stats()
+    assert stats["ram"] == {"used_mb": 0, "total_mb": 0}
+    assert stats["cpu"] == {"percent": None}
+
+
 def test_the_overview_lists_structured_teams_and_who_in_them_is_alive(runtime):
     (runtime["rt"] / "swarm" / "structured-s-1.json").write_text(
         json.dumps(

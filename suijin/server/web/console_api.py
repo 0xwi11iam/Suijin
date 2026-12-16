@@ -18,6 +18,7 @@ server's run_web().
 
 from __future__ import annotations
 
+import base64
 import contextlib
 import json
 import logging
@@ -2502,6 +2503,49 @@ def session_files_upload(session_id: str, body: dict = Body(default={})):
     return {"files": saved, "all": existing}
 
 
+@router.post("/api/console/sessions/{session_id}/uploads")
+def session_uploads(session_id: str, body: dict = Body(default={})):
+    """Uploads: store files, return their ids (UPLOADS-BOXES-PLAN phase 1).
+
+    The message path then carries ``[{id, name, kind}]`` instead of the bodies;
+    the AI reads them with ``read_attachment`` and is notified next turn.
+    Every refusal is the store's own sentence, with the file's name in it."""
+    from suijin.server.platform.lib import uploads
+
+    meta = _session_engagement_meta(session_id)
+    if not meta:
+        return JSONResponse({"error": "session not found"}, status_code=404)
+    raw = body.get("files")
+    if not isinstance(raw, list) or not raw:
+        return JSONResponse({"error": "files must be a non-empty list of {name, mime?, content(base64)}"}, status_code=400)
+    if len(raw) > uploads.MAX_PER_MESSAGE:
+        return JSONResponse(
+            {"error": f"at most {uploads.MAX_PER_MESSAGE} attachments ride one message (sent {len(raw)})"},
+            status_code=400,
+        )
+    saved: list[dict] = []
+    try:
+        for item in raw:
+            if not isinstance(item, dict):
+                raise uploads.UploadError("each file must be an object {name, mime?, content(base64)}")
+            content = item.get("content")
+            if not isinstance(content, str) or not content.strip():
+                raise uploads.UploadError(f"{item.get('name') or 'file'}: empty content")
+            try:
+                body_bytes = base64.b64decode(content, validate=True)
+            except Exception:  # noqa: BLE001
+                raise uploads.UploadError(f"{item.get('name') or 'file'}: content must be base64") from None
+            row = uploads.save(str(item.get("name") or "file"), str(item.get("mime") or ""), body_bytes, scope=session_id)
+            saved.append({
+                "id": row["id"],
+                "name": row["original_name"],
+                "kind": "image" if row["mime"] in uploads.IMAGE_TYPES else "text",
+            })
+    except uploads.UploadError as error:
+        return JSONResponse({"error": str(error)}, status_code=400)
+    return {"files": saved}
+
+
 @router.post("/api/console/sessions")
 def sessions_create(body: dict = Body(default={})):
     # THE WHOLE TEXT is the mission; the TITLE is what a sidebar can show. Until 2026-11-28 the
@@ -2913,6 +2957,17 @@ def _chat_generate(session: str, messages: list, on_delta) -> str:
             cfg["intelligence"] = effort
     cfg["max_tokens_per_request"] = max(int(cfg.get("max_tokens_per_request") or 0), 4000)
     return generate(messages, cfg, on_delta=on_delta)
+
+
+def _chat_upload_notification(session: str) -> dict | None:
+    """The next-turn operator-upload notification for this chat, delivered once
+    (the same notification class as mesh wakes, never UI chrome)."""
+    try:
+        from suijin.server.platform.lib import uploads
+
+        return uploads.take_notification(session)
+    except Exception:  # noqa: BLE001 — a notification must never fail the turn
+        return None
 
 
 def _chat_leader_vision() -> bool:
@@ -3409,6 +3464,24 @@ def _chat_tool(session: str, name: str, args) -> object:
     """A tool call from a chat turn: the two operator tools first, then any registered Suijin
     tool through the same door the hunt agents use (guardrails, policy, repeat guard)."""
     clean = dict(args) if isinstance(args, dict) else {}
+    if name == "read_attachment":
+        # HOUSEKEEPING (UPLOADS-BOXES-PLAN phase 2): the message carries file IDs,
+        # the AI reads contents here. Text is always words; an image is its block
+        # when the model reads pictures, else a labeled note it can still reason over.
+        from suijin.server.platform.lib import uploads
+
+        file_id = str(clean.get("id") or clean.get("file_id") or "").strip()
+        if not file_id:
+            return "Error: read_attachment needs an id (the file id from the notification)."
+        try:
+            got = uploads.read(file_id, reads_images=_chat_leader_vision())
+        except uploads.UploadError as error:
+            return f"Error: {error}"
+        if got["kind"] == "image":
+            if got.get("block") is not None:
+                return {**got["block"], "text": f"[uploaded image: {got['name']}]"}
+            return got.get("note") or f"[an image was attached: {got['name']}]"
+        return f"[uploaded file: {got['name']}]\n{got['text']}"
     if name == "start_engagement":
         # the chat's OWN model id runs what it starts (wrong-model fix, 2026-11-29)
         with contextlib.suppress(Exception):
@@ -3711,6 +3784,7 @@ def _chat_turn(session: str, text: str, attachments: list[dict] | None = None) -
             generate_step=lambda messages, on_delta: _chat_generate(session, messages, on_delta),
             run_tool=lambda name, args: _chat_tool(session, name, args),
             supports_images=_chat_leader_vision,
+            notifications=lambda: _chat_upload_notification(session),
             emit_delta=lambda kind, piece: None
             if gone()
             else _emit(session, {"type": "reasoning-delta" if kind == "reasoning" else "assistant-delta", "text": piece}),
