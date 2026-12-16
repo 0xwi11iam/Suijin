@@ -29,16 +29,17 @@ import threading
 import time
 from datetime import datetime, timezone
 
-# NOTHING UNBOUNDED (operator 2026-12-16: "suijin agents hunting need to be
-# kept way below 1gb like 150mb each tops"). The agent floor is measured: a
-# bare interpreter is ~11 MB and the whole agent stack imports at ~53 MB, so
-# 200 MB leaves ~150 MB for the live conversation, which is already bounded by
-# compaction. A browser bridge or a box container is a SEPARATE process with
-# its own budget - these numbers cover the agent process only.
+# RUNAWAY BACKSTOPS, NOT WORKING BUDGETS (operator 2026-12-16: "sometimes agents
+# need to run tools like gobuster and shit. no hard limits like that, make it
+# efficient where we can"). These numbers exist so a LEAK (the 16 GB browser
+# incident) is stopped - they must never trip on legitimate tool use: a scanner
+# with a big wordlist, a browser bridge, a large tool output. Efficiency is
+# won elsewhere (bounded conversation via compaction, capped tool output,
+# cleared caches), not by killing the agent. The env override still wins.
 _DEFAULT_LIMITS = {
-    "agent": 200,         # one hunting agent process (measured floor ~53 MB)
-    "coordinator": 600,   # bus + sqlite + pool
-    "web": 700,           # console API
+    "agent": 2048,        # one hunting agent process - a leak backstop only
+    "coordinator": 1200,  # bus + sqlite + pool
+    "web": 1400,          # console API (monitor-only - never killed)
 }
 GRACE_SECONDS = 10
 

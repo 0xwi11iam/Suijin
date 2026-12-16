@@ -14,14 +14,14 @@ def test_evaluate_thresholds():
 
 def test_limit_for_roles(monkeypatch):
     monkeypatch.delenv("SUIJIN_MEMORY_LIMIT_MB", raising=False)
-    # tightened 2026-12-16 (operator: nothing unbounded, an agent stays far below 1 GB)
-    assert limit_for("agent") == 200
-    assert limit_for("coordinator") == 600
+    # 2026-12-16: a leak backstop only - real tool use must never be killed
+    assert limit_for("agent") == 2048
+    assert limit_for("coordinator") == 1200
     assert limit_for("unknown") == 1500
     monkeypatch.setenv("SUIJIN_MEMORY_LIMIT_MB", "4096")
     assert limit_for("agent") == 4096
     monkeypatch.setenv("SUIJIN_MEMORY_LIMIT_MB", "nonsense")
-    assert limit_for("agent") == 200
+    assert limit_for("agent") == 2048
 
 
 def test_guard_is_inert_under_pytest():

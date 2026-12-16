@@ -1,20 +1,21 @@
-"""Memory budgets are tight and host-aware (operator 2026-12-16: nothing
-unbounded, a hunting agent stays far below 1 GB, a box is a share of the host)."""
+"""Memory budgets are leak backstops, never working budgets (operator
+2026-12-16: real tools like gobuster must never be killed by a limit), and a
+box is a share of the host."""
 from suijin.server.box import engine
 from suijin.server.platform.lib import memory_guard
 
 
-def test_the_agent_ceiling_is_far_below_a_gigabyte():
-    assert memory_guard.limit_for("agent") <= 500
-    # the measured floor: interpreter + the whole agent stack imports at ~53 MB
-    assert memory_guard.limit_for("agent") >= 100
+def test_the_agent_ceiling_never_kills_real_tool_use():
+    # a scanner with a big wordlist, a browser bridge or a large tool output
+    # must fit comfortably - the ceiling is for leaks, not for work
+    assert memory_guard.limit_for("agent") >= 2048
 
 
 def test_role_limits_are_bounded_and_ordered():
     agent = memory_guard.limit_for("agent")
     coordinator = memory_guard.limit_for("coordinator")
     web = memory_guard.limit_for("web")
-    assert 0 < agent < coordinator <= web <= 1024
+    assert 0 < coordinator <= web < agent
 
 
 def test_the_env_override_still_wins(monkeypatch):
