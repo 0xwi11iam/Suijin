@@ -21,6 +21,11 @@ const sharedSettings = {
   transport_method_guard: { category: "general", label: "Method guard", description: "Restrict unsafe methods at the transport layer." },
   transport_rate_limit: { category: "general", label: "Rate limit", description: "Requests per second ceiling." },
   ledger_retest_days: { category: "general", label: "Retest window", description: "Stale verdicts invite retesting after this many days." },
+  // COMPACTION and BOX IDLE are operator-tunable (2026-12-16): the backend reads them at call time.
+  compaction_trigger_chars: { category: "conversation", label: "Compaction threshold (chars)", description: "History size that triggers compaction." },
+  compaction_summary_max_tokens: { category: "conversation", label: "Max summary length (tokens)", description: "The cap told to the summariser." },
+  compaction_keep_recent: { category: "conversation", label: "Messages kept after compaction", description: "The tail kept verbatim." },
+  box_idle_seconds: { category: "general", label: "Box idle sleep (seconds)", description: "A box sleeps after this long unused; the next action wakes it." },
   // routing_worker_model removed from this surface (operator 2026-12-13): Settings shows only
   // M1/M2/M3 — the swarm's worker-tier routing stays a backend key, never a visible selector.
   model_1: { category: "conversation", label: "M1 · Leader model", description: "Structured mode: the leader's brain. Required." },
