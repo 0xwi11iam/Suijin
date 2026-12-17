@@ -76,6 +76,8 @@ describe("one red block per failure episode", () => {
     ]);
     expect(errors(blocks)).toHaveLength(1);
     expect(errors(blocks)[0].text).toBe("attempt 3 failed — retrying in 10s");
+    // the delay rides along so the card can count down LIVE between records
+    expect(errors(blocks)[0].retryInSecs).toBe(10);
   });
 
   it("a final error after retries is one final block", () => {
