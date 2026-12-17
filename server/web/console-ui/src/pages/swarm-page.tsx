@@ -70,7 +70,8 @@ export function SwarmPage() {
   const disk = (m?.series?.host_disk ?? []).map(p => p.disk);
   const findings = findingRows(m?.findings ?? []);
   return <PageContent>
-    <PageHeader title="This Swarm" summary="" />
+    {/* the title says what the page shows: a selected swarm's cards, or the fleet when none is */}
+    <PageHeader title={selected ? "This Swarm" : "Swarms"} summary="" />
     <FlashBar />
     {overview.error && <p role="alert" className="text-sm text-destructive">{overview.error.message}</p>}
     <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,20rem)]">
