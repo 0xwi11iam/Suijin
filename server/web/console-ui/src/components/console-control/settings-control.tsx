@@ -180,7 +180,11 @@ function SettingRow({ definition, value, scope, pending, apply, allValues, effor
   const applyValue = (next: unknown) => apply(definition.key, next, definition.operatorOnly ? "global" : scope);
   const control = isToggle ? <Switch aria-label={label} checked={definition.kind === "boolean" ? value === true : value === enabledChoice} disabled={pending} onCheckedChange={next => applyValue(definition.kind === "boolean" ? next : next ? enabledChoice : "off")} /> : MODEL_KEYS.has(definition.key)
     ? <ModelSelect definition={definition} value={stringValue(value)} disabled={pending} onChange={applyValue} />
-    : <Select aria-label={label} className="w-full" value={stringValue(value)} onValueChange={applyValue} disabled={pending} options={definition.choices?.map(choice => ({ value: choice, label: settingChoiceLabel(definition.key, choice) })) ?? []} />;
+    : definition.kind === "number" || (definition.choices?.length ?? 0) === 0 && typeof value === "number"
+      // A NUMBER SETTING IS A NUMBER BOX (operator 2026-12-17: the empty select told
+      // nothing): it shows the running value and commits on Enter or blur.
+      ? <Input aria-label={label} type="number" className="w-full" defaultValue={String(value ?? definition.default ?? "")} disabled={pending} onBlur={event => { const next = Number(event.target.value); if (event.target.value !== "" && Number.isFinite(next) && next !== value) applyValue(next); }} onKeyDown={event => { if (event.key === "Enter") (event.target as HTMLInputElement).blur(); }} />
+      : <Select aria-label={label} className="w-full" value={stringValue(value)} onValueChange={applyValue} disabled={pending} options={definition.choices?.map(choice => ({ value: choice, label: settingChoiceLabel(definition.key, choice) })) ?? []} />;
   // EFFORT LIVES ON ITS MODEL'S CARD (operator 2026-12-13): the tier's effort control renders
   // inside the model row it tunes — one card per tier, no separate effort rows.
   return <SettingsRow id={`setting-${definition.key}`} label={label} description={description} badge={definition.operatorOnly ? "This engine" : undefined}>

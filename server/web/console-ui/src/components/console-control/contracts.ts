@@ -28,7 +28,7 @@ export interface ModelsResponse {
   models: { id: string; provider: string; price: string; contextWindowTokens: number | null; source: "account" | "public-catalog" }[];
   providerId: string | null; diagnostics: { providerId: string; message: string }[]; roles: string[];
 }
-export interface SettingDefinition { key: string; label: string; description: string; kind: "boolean" | "enum"; default: unknown; choices?: string[]; group: string; operatorOnly: boolean }
+export interface SettingDefinition { key: string; label: string; description: string; kind: "boolean" | "enum" | "number" | "string"; default: unknown; choices?: string[]; group: string; operatorOnly: boolean }
 export interface SettingsResponse { settings: Record<string, unknown>; sources: Record<string, "default" | "global" | "project">; definitions: SettingDefinition[]; defaultWriteLayer: "global" | "project"; persisted?: boolean }
 export interface ThemesResponse { active: string; themes: { name: string; label: string; description: string; mode: string; palette: Record<string, string> }[] }
 export interface PluginItem { id: string; kind: string; name: string; version: string; description: string; capabilities: string[]; signature: "verified" | "unverified"; state: "available" | "installed" | "enabled" | "active"; loaded: boolean; error: string | null; icon?: string; tier?: string }
