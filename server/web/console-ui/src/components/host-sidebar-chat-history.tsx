@@ -259,6 +259,8 @@ const HostChatGroup = memo(function HostChatGroup({ host, navigationVersion, onS
   if (offline && rows.length === 0) return null;
   const boxRows = boxes.data?.sandboxes ?? [];  // this row's own read (the component owns its boxes)
   const [boxOpen, setBoxOpen] = useState<string | null>(null);
+  // the box rename overlay: {id, name} while open (operator 2026-12-16: one big input)
+  const [boxRename, setBoxRename] = useState<{ id: string; name: string } | null>(null);
   const { run } = useSwarmRun();
   const swarms = useSwarms();
   /** The swarm behind a folder: by target label, else by the folder's own id being a swarm id. */
@@ -309,6 +311,7 @@ const HostChatGroup = memo(function HostChatGroup({ host, navigationVersion, onS
           { label: "Show", icon: <Eye className="size-3.5" />, onSelect: () => setBoxOpen(box.name) },
           { label: box.running ? "Stop" : "Start", icon: box.running ? <Square className="size-3.5" /> : <Play className="size-3.5" />, onSelect: () => void run(`/api/ops/boxes/sandboxes/${encodeURIComponent(box.name)}/${box.running ? "stop" : "start"}`, { ok: box.running ? "Box stopping" : "Box starting" }) },
           ...(boxId ? [
+            { label: "Rename", icon: <Pencil className="size-3.5" />, onSelect: () => setBoxRename({ id: boxId, name: box.name }) },
             { label: "Archive", icon: <Archive className="size-3.5" />, confirm: `Archive ${box.name}?`, ...verb("archive", undefined, "Box archived") },
             { label: "Duplicate", icon: <Copy className="size-3.5" />, ...verb("duplicate", undefined, "Box duplicated") },
             { label: "Export", icon: <MoveRight className="size-3.5" />, ...verb("export", { dest: "~/Desktop" }, "Box exported to your Desktop") },
@@ -318,5 +321,29 @@ const HostChatGroup = memo(function HostChatGroup({ host, navigationVersion, onS
       })}
     </div>}
     {error && <p role="alert" className="px-2 py-1 text-xs text-destructive">{error}</p>}
+    {/* THE RENAME OVERLAY (operator sketch): the rest of the screen blurred, one big
+        centred input holding the current name - type and press Enter to rename. */}
+    {boxRename && <div role="dialog" aria-modal="true" aria-label="Rename box" data-box-rename-overlay
+        className="fixed inset-0 z-[9998] grid place-items-center bg-background/60 backdrop-blur-md">
+      <div className="w-[min(560px,calc(100vw-32px))] rounded-[var(--radius-panel)] border border-border bg-card p-6 shadow-2xl">
+        <input
+          autoFocus
+          aria-label="Box name"
+          className="h-14 w-full rounded-[var(--radius-control)] border border-[var(--field-border)] bg-[var(--field-surface)] px-4 text-center text-2xl font-semibold tracking-[-0.01em] text-foreground outline-none focus:border-primary"
+          value={boxRename.name}
+          spellCheck={false}
+          onChange={event => setBoxRename(current => current ? { ...current, name: event.target.value } : current)}
+          onKeyDown={event => {
+            if (event.key === "Enter") {
+              event.preventDefault();
+              const next = boxRename.name.trim();
+              setBoxRename(null);
+              if (next) void run(`/api/ops/boxes/registry/${encodeURIComponent(boxRename.id)}/rename`, { method: "POST", body: { name: next }, ok: "Box renamed" });
+            }
+            if (event.key === "Escape") setBoxRename(null);
+          }}
+        />
+      </div>
+    </div>}
   </div>;
 });
