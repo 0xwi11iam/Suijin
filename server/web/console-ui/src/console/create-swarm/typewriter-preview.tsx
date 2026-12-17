@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { agentIndex, previewLines, shadeForAgent, type CreateSwarmState } from "./create-swarm-model";
+import { previewLines, type CreateSwarmState } from "./create-swarm-model";
 
 /**
  * THE LIVE PREVIEW (operator 2026-12-16): the sidebar that would appear after
@@ -23,12 +23,11 @@ function useTyped(target: string): string {
   return shown;
 }
 
-function PreviewRow({ line, shade }: { line: ReturnType<typeof previewLines>[number]; shade?: string }) {
+function PreviewRow({ line }: { line: ReturnType<typeof previewLines>[number] }) {
   const typed = useTyped(line.text);
   return <div className={line.depth === 0 ? "mb-2 flex items-baseline whitespace-nowrap" : "flex items-baseline pl-[18px] whitespace-nowrap"} data-preview-row={line.key}>
     <span
-      className={`overflow-hidden text-ellipsis ${line.depth === 0 ? "text-xl font-semibold tracking-[-0.01em]" : "text-[var(--fg-dim,inherit)]"}`}
-      style={shade ? { color: shade } : undefined}
+      className={`overflow-hidden text-ellipsis ${line.depth === 0 ? "text-xl font-semibold tracking-[-0.01em]" : "text-base"}`}
     >
       {typed || " "}
     </span>
@@ -38,6 +37,6 @@ function PreviewRow({ line, shade }: { line: ReturnType<typeof previewLines>[num
 export function TypewriterPreview({ state }: { state: CreateSwarmState }) {
   const lines = previewLines(state);
   return <div aria-live="polite" aria-label="Swarm preview" className="flex min-h-0 flex-1 flex-col gap-2.5 overflow-auto font-mono text-base">
-    {lines.map(line => <PreviewRow key={line.key} line={line} shade={line.agent ? shadeForAgent(agentIndex(line.key, state)) : undefined} />)}
+    {lines.map(line => <PreviewRow key={line.key} line={line} />)}
   </div>;
 }
