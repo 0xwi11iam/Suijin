@@ -144,6 +144,10 @@ def sessions_create(body: dict = Body(default={})):
             _facade._rings.pop(name, None)
             _facade._seqs.pop(name, None)
             _facade._event_offsets.pop(name, None)
+        # AN EXPLICIT TARGET STICKS FOR EVERY KIND (operator 2026-12-17: a chat
+        # about google homed itself into General): the target the operator or the
+        # caller names is kept whether it is a chat or an engagement. The mission
+        # text alone does not decide it - a run not about a target stays General.
         explicit_target = str(body.get("target") or "").strip()
         (d / "engagement.json").write_text(
             _facade.json.dumps(
@@ -159,8 +163,9 @@ def sessions_create(body: dict = Body(default={})):
                     # THE TYPED SPELLING IS KEPT (field 2026-12-06, "immutable lower case"):
                     # when an agent later renames the session with the same word in different
                     # case, the operator's own capitalization wins.
-                    "typed_target": explicit_target if kind == "engagement" else "",
-                    "target": explicit_target if (explicit_target and kind == "engagement") else "",
+                    # both kinds: a chat that names a target files under it
+                    "typed_target": explicit_target,
+                    "target": explicit_target,
                     "permissions": permissions,
                     "mode": mode,
                     "kind": kind,
