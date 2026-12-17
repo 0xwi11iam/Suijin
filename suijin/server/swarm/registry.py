@@ -29,7 +29,6 @@ from pathlib import Path
 from typing import Any
 
 SWARM_STATUSES = ("defining", "running", "paused", "stopped", "done", "expired")
-_LEGACY_STATUSES = ("legacy",)
 
 # THE LEADER'S AUTHORITY (operator 2026-12-07): every axis a leader can be granted,
 # default minimal. A knob only binds where a path EXISTS — `fleet` is honest in the
@@ -330,7 +329,11 @@ def list_swarms(include_legacy: bool = True) -> list[dict]:
                     # CHATS ARE NOT SWARMS (operator 2026-11-30): a chat folder (the
                     # leader's among them) never folds into the swarm list — it made a
                     # phantom folder named after the leader's id in the sidebar.
-                    if str(data.get("kind") or "") == "chat":
+                    # A chat is never a swarm - by EITHER spelling on disk: the
+                    # canonical `kind` or the older `request_kind` (a chat folder
+                    # with request_kind=chat used to leak into the swarm list, and
+                    # the page then polled metrics for a swarm that never existed).
+                    if "chat" in (str(data.get("kind") or "").lower(), str(data.get("request_kind") or "").lower()):
                         continue
                     out.append(
                         {
