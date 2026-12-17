@@ -572,11 +572,15 @@ def test_a_pause_whose_roster_mirror_failed_says_so_in_the_notice(rt, monkeypatc
         def __getattr__(self, name):
             return getattr(self._conn, name)
 
+    # the pause code lives in its own module after the split: patch the sqlite the
+    # CODE uses, not the facade's (a patch on a module nothing calls tests nothing)
+    from suijin.server.web.console import session_actions as _sa
+
     monkeypatch.setattr(
-        console_api.sqlite3, "connect", lambda *a, **k: _RefusingMirror(real_connect(db_path, *a[1:], **k))
+        _sa.sqlite3, "connect", lambda *a, **k: _RefusingMirror(real_connect(db_path, *a[1:], **k))
     )
     console_api.session_action("eng-1", "pause", {})
-    monkeypatch.setattr(console_api.sqlite3, "connect", real_connect)
+    monkeypatch.setattr(_sa.sqlite3, "connect", real_connect)
     notices = [
         event["text"] for event in console_api.session_events("eng-1", after=0)["events"] if event["type"] == "notice"
     ]

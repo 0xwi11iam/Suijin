@@ -26,6 +26,8 @@ export interface PrinterEvent {
   elapsedMs?: number;
   /** A retryable failure: its red block updates in place instead of stacking. */
   retry?: boolean;
+  /** An interruption (the console restarted under the turn), not a provider failure. */
+  interrupted?: boolean;
 }
 
 export type Block =
@@ -35,7 +37,7 @@ export type Block =
   | { kind: "say"; text: string; ts: string }
   | { kind: "answer"; text: string; ts: string }
   | { kind: "tool"; id: string; name: string; args: unknown; output?: string; ts: string; hidden?: boolean; running?: boolean }
-  | { kind: "error"; text: string; ts?: string; retrying?: boolean; retryInSecs?: number };
+  | { kind: "error"; text: string; ts?: string; retrying?: boolean; retryInSecs?: number; interrupted?: boolean };
 
 /** THE REDUCER IS INCREMENTAL: new events extend the last block when they continue
  * it (reasoning continues reasoning, deltas continue the answer) and append when
@@ -159,6 +161,9 @@ export function applyEvents(blocks: Block[], events: PrinterEvent[]): Block[] {
           const retryInSecs = match ? Number(match[1]) : undefined;
           if (last && last.kind === "error" && last.retrying) out[out.length - 1] = { ...last, text, ts: stamp0(e), retryInSecs };
           else out.push({ kind: "error", text, ts: stamp0(e), retrying: true, retryInSecs });
+        } else if (e.interrupted) {
+          // THE CONSOLE RESTARTED under the turn: not a provider failure - no retry story.
+          out.push({ kind: "error", text, ts: stamp0(e), interrupted: true });
         } else {
           if (last && last.kind === "error" && last.retrying) out[out.length - 1] = { kind: "error", text, ts: stamp0(e) };
           else out.push({ kind: "error", text, ts: stamp0(e) });

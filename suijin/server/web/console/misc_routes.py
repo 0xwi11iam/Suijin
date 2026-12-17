@@ -396,7 +396,8 @@ def record_error_note(session: str, text: str) -> None:
     log = _facade._chat_log(session)
     write = _facade._chat_recorder(session, log)
     write("assistant.message", content=str(text or "")[:400], phase="error")
-    _facade._emit(session, {"type": "error", "message": str(text or "")[:400]})
+    # an INTERRUPTION, not a provider failure: the card says "Interrupted" with no retry
+    _facade._emit(session, {"type": "error", "message": str(text or "")[:400], "interrupted": True})
 
 @router.post("/api/console/sessions/{session_id}/workers/stop")
 def workers_stop_all(session_id: str):

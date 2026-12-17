@@ -26,7 +26,7 @@ export { applyEvents } from "./printer-blocks";
  *  MUTATES in place while the backend retries, and its countdown ticks every
  *  second locally from the delay the backend last reported - so it never
  *  freezes between records, whatever the retry band (5s, 10s, 30s). */
-function ErrorBlock({ text, retrying, retryInSecs }: { text: string; retrying?: boolean; retryInSecs?: number }) {
+function ErrorBlock({ text, retrying, retryInSecs, interrupted }: { text: string; retrying?: boolean; retryInSecs?: number; interrupted?: boolean }) {
   const [left, setLeft] = useState<number | null>(null);
   useEffect(() => {
     if (!retrying || !retryInSecs) { setLeft(null); return; }
@@ -43,7 +43,7 @@ function ErrorBlock({ text, retrying, retryInSecs }: { text: string; retrying?: 
   return <div role="alert" data-error-block="" className="rounded-xl border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive">
     <div className="flex items-baseline gap-2">
       {retrying && <span aria-hidden="true" className="size-2 shrink-0 animate-pulse self-center rounded-full bg-destructive" />}
-      <span className="font-medium">{retrying ? "Retrying" : "Failed"}</span>
+      <span className="font-medium">{interrupted ? "Interrupted" : retrying ? "Retrying" : "Failed"}</span>
       {retrying && left !== null && <span className="tabular-nums text-destructive/85">in {left}s</span>}
     </div>
     <details className="mt-1">
@@ -219,7 +219,7 @@ export function ChatPrinter({ events, sessionKey, working, paused, onSend, onTog
                 </div>
               </RenderBoundary>;
             case "error":
-              return <ErrorBlock key={`${sessionKey}-e-${index}`} text={block.text} retrying={block.retrying} retryInSecs={block.retryInSecs} />;
+              return <ErrorBlock key={`${sessionKey}-e-${index}`} text={block.text} retrying={block.retrying} retryInSecs={block.retryInSecs} interrupted={block.interrupted} />;
             default:
               return null;
           }
