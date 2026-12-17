@@ -21,8 +21,10 @@ export function sanitizeProviderName(raw: string): string {
 
 /** The env var a provider's key lives in: "my-stack" → "MY_STACK_API_KEY". */
 export function envNameFor(raw: string): string {
+  // EMPTY IS EMPTY (operator 2026-12-17): an unnamed provider has no key env to
+  // invent - the page shows the field empty instead of a fake "API_KEY".
   const clean = String(raw ?? "").replace(/[^A-Za-z0-9]+/g, "_").replace(/^_+|_+$/g, "");
-  return clean ? `${clean.toUpperCase()}_API_KEY` : "API_KEY";
+  return clean ? `${clean.toUpperCase()}_API_KEY` : "";
 }
 
 export interface DevModelMeta {

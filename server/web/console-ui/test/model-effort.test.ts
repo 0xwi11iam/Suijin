@@ -32,7 +32,9 @@ describe("provider name → id", () => {
   it("derives the key env from the name", () => {
     expect(envNameFor("my-stack")).toBe("MY_STACK_API_KEY");
     expect(envNameFor("gw.example")).toBe("GW_EXAMPLE_API_KEY");
-    expect(envNameFor("")).toBe("API_KEY");
+    // an unnamed provider invents nothing
+    expect(envNameFor("")).toBe("");
+    expect(envNameFor("   ")).toBe("");
   });
 });
 
