@@ -77,6 +77,9 @@ export function ModelsPage() {
   const status = useQuery<{ providers: { id: string; configured: boolean }[] }>({ queryKey: ["providers-status"], queryFn: () => webFetchJson<{ providers: { id: string; configured: boolean }[] }>("/api/console/providers"), refetchInterval: 15000 });
 
   const isCustom = selected === "custom";
+  // A CONNECTED CUSTOM PROVIDER (a catalog row whose entry came from custom_providers)
+  // opens like any provider, with its name field shown and editable.
+  const isConnectedCustom = !isCustom && (catalog.data?.providers ?? []).some(p => p.key === selected && p.keyEnv === envNameFor(selected));
   // the provider id the requests speak: the custom card's typed name, else the selection
   const providerId = isCustom ? sanitizeProviderName(customName) : selected;
   const spec = useMemo(() => (catalog.data?.providers ?? []).find(p => p.key === selected), [catalog.data, selected]);
@@ -244,15 +247,16 @@ export function ModelsPage() {
     {/* setup form — schema driven */}
     {spec && <section className="space-y-3 rounded-xl border border-border p-4">
       <div className="flex items-center justify-between">
-        <h2 className="text-sm font-semibold">{isCustom && providerId ? providerId : spec.label}</h2>
+        <h2 className="text-sm font-semibold">{providerId || spec.label}</h2>
         {/* key saved ONLY when the backend's provider list says so for THIS id */}
         <span className="text-xs text-muted-foreground">{statusLine ? (statusLine.configured ? "key saved" : "not configured") : ""}</span>
       </div>
 
-      {/* the custom card's provider id: the name the connection is stored under */}
-      {isCustom && <label className="block space-y-1">
+      {/* the custom provider's id: typed on the Custom card, or pre-filled when a
+          connected custom provider is opened (the field stays, editable) */}
+      {(isCustom || isConnectedCustom) && <label className="block space-y-1">
         <span className="text-xs text-muted-foreground">Provider name <span className="opacity-60">(becomes the provider id)</span></span>
-        <Input value={customName} onChange={e => setCustomName(e.target.value)} placeholder="my-stack" />
+        <Input value={isCustom ? customName : selected} onChange={e => { if (isCustom) setCustomName(e.target.value); }} placeholder="my-stack" />
         {customName && customName !== providerId && <span className="text-[10px] text-muted-foreground">saved as “{providerId}”</span>}
       </label>}
 
