@@ -289,6 +289,9 @@ export function ModelsPage() {
         {/* ONE ACTION (operator 2026-12-16: drop the fetch button): Connect saves the key and
             the base URL, then the model list loads from the saved connection on its own. */}
         <Button size="sm" onClick={() => { void connect().then(() => fetchModels()); }} disabled={spec.local && !urlEditable}>Connect</Button>
+        {/* AN EXISTING custom provider can be renamed: the name is its id, so the
+            backend moves the key, the override and the stored model keys with it. */}
+        {isCustom && providerId && <Button size="sm" variant="outline" onClick={() => { const to = window.prompt(`Rename ${providerId} to:`, providerId); if (!to || to === providerId) return; void webFetchJson<{ ok?: boolean; message?: string; error?: string }>("/api/console/provider-rename", { method: "POST", body: JSON.stringify({ from: providerId, to }) }).then(r => { setConnectMsg(r.message ?? r.error ?? "renamed"); setCustomName(String(to)); }).catch(e => setConnectMsg(e instanceof Error ? e.message : "rename failed")); }}>Rename</Button>}
         {connectMsg && <span className="text-xs text-muted-foreground">{connectMsg}</span>}
       </div>
       {fetched && <p className="text-xs text-muted-foreground">{fetched.models.length ? `${fetched.models.length} models served` : `no list served${fetched.note ? ` — ${fetched.note}` : " — type the model id"}`}</p>}

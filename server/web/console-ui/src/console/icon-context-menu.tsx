@@ -44,7 +44,9 @@ export function IconContextMenu({ entries, children, ariaLabel }: { entries: Men
     <span onContextMenu={event => { event.preventDefault(); setAt({ x: event.clientX, y: event.clientY }); }} className="contents">{children}</span>
     {at && createPortal(
       <div ref={menu} role="menu" aria-label={ariaLabel} data-context-menu style={{ left: Math.min(at.x, window.innerWidth - 220), top: Math.min(at.y, window.innerHeight - entries.length * 34 - 16) }} className="fixed z-[9997] w-52 overflow-hidden rounded-[10px] border border-border bg-popover py-1 text-[13px] shadow-xl">
-        {entries.map(entry => (
+        {/* an entry with neither an action nor a reason is dead: it never renders
+            (operator 2026-12-17: don't show what does not apply) */}
+        {entries.filter(entry => entry.onSelect || entry.reason).map(entry => (
           <button
             key={entry.label}
             type="button"

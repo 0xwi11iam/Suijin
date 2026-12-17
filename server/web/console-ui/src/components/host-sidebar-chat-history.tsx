@@ -300,15 +300,22 @@ const HostChatGroup = memo(function HostChatGroup({ host, navigationVersion, onS
           ]}>{row}</IconContextMenu>;
         })}
       </>} />
-      {boxRows.map(box => <IconContextMenu key={box.name} ariaLabel={`${box.name} menu`} entries={[
-        { label: "Show", icon: <Eye className="size-3.5" />, onSelect: () => setBoxOpen(box.name) },
-        { label: box.running ? "Stop" : "Start", icon: box.running ? <Square className="size-3.5" /> : <Play className="size-3.5" />, onSelect: () => void run(`/api/ops/boxes/sandboxes/${encodeURIComponent(box.name)}/${box.running ? "stop" : "start"}`, { ok: box.running ? "Box stopping" : "Box starting" }) },
-        { label: "Delete", icon: <Trash2 className="size-3.5" />, danger: true, reason: "the backend has no per-box delete route (boxes retire through destroy-idle)" },
-        { label: "Archive", icon: <Archive className="size-3.5" />, reason: "the backend has no box archive" },
-        { label: "Rename", icon: <Pencil className="size-3.5" />, reason: "the backend has no box rename" },
-        { label: "Duplicate", icon: <Copy className="size-3.5" />, reason: "the backend has no box duplicate" },
-        { label: "Move", icon: <MoveRight className="size-3.5" />, reason: "the backend has no box move" },
-      ]}><BoxDisclosure name={box.name} icon={Box} forceOpen={boxOpen === box.name} status={box.running ? "" : box.status === "starting" ? "starting" : ""} rows={() => <p className="px-3 py-2 text-xs text-muted-foreground">No chats filed under this box yet.</p>} /></IconContextMenu>)}
+      {boxRows.map(box => {
+        // the registry id the verbs address (the box rows carry it); no id = no registry verbs
+        const boxId = (box as { box_id?: string }).box_id ?? "";
+        const verb = (name: string, body?: Record<string, unknown>, ok?: string) =>
+          boxId ? { onSelect: () => void run(`/api/ops/boxes/registry/${encodeURIComponent(boxId)}/${name}`, { method: "POST", ...(body ? { body } : {}), ok: ok ?? `${name} requested` }) } : {};
+        return <IconContextMenu key={box.name} ariaLabel={`${box.name} menu`} entries={[
+          { label: "Show", icon: <Eye className="size-3.5" />, onSelect: () => setBoxOpen(box.name) },
+          { label: box.running ? "Stop" : "Start", icon: box.running ? <Square className="size-3.5" /> : <Play className="size-3.5" />, onSelect: () => void run(`/api/ops/boxes/sandboxes/${encodeURIComponent(box.name)}/${box.running ? "stop" : "start"}`, { ok: box.running ? "Box stopping" : "Box starting" }) },
+          ...(boxId ? [
+            { label: "Archive", icon: <Archive className="size-3.5" />, confirm: `Archive ${box.name}?`, ...verb("archive", undefined, "Box archived") },
+            { label: "Duplicate", icon: <Copy className="size-3.5" />, ...verb("duplicate", undefined, "Box duplicated") },
+            { label: "Export", icon: <MoveRight className="size-3.5" />, ...verb("export", { dest: "~/Desktop" }, "Box exported to your Desktop") },
+            { label: "Delete", icon: <Trash2 className="size-3.5" />, danger: true, confirm: `Delete ${box.name}? Its folder and rows go together.`, ...verb("delete", undefined, "Box deleted") },
+          ] : []),
+        ]}><BoxDisclosure name={box.name} icon={Box} forceOpen={boxOpen === box.name} status={box.running ? "" : box.status === "starting" ? "starting" : ""} rows={() => <p className="px-3 py-2 text-xs text-muted-foreground">No chats filed under this box yet.</p>} /></IconContextMenu>;
+      })}
     </div>}
     {error && <p role="alert" className="px-2 py-1 text-xs text-destructive">{error}</p>}
   </div>;

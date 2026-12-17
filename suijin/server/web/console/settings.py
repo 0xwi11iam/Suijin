@@ -34,6 +34,76 @@ def _cfg_save(update: dict) -> dict:
     tmp.replace(path)
     return data
 
+@router.post("/api/console/provider-rename")
+def provider_rename(body: dict = Body(default={})) -> dict:
+    """Rename a connected CUSTOM provider (operator 2026-12-16: existing custom
+    providers must be renamable). The name IS the id, so every reference moves
+    together: the custom_providers entry, the key in .env (<NAME>_API_KEY, its
+    value kept), the <NAME>_BASE_URL line and the provider override. Registry
+    providers are refused - their names are fixed by the registry."""
+    import json as _json
+    import re as _re
+
+    from suijin.modules.platform.lib.config_loader import CONFIG_PATH, ENV_PATH
+    from suijin.server.providers.lib.registry import PROVIDER_REGISTRY, dynamic_provider_env_name
+
+    def _clean(raw: str) -> str:
+        return _re.sub(r"[^a-z0-9_-]+", "-", str(raw or "").strip().lower()).strip("-")[:64]
+
+    old = _clean(body.get("from") or "")
+    new = _clean(body.get("to") or "")
+    if not old or not new:
+        return {"error": "both the current and the new provider name are needed"}
+    if old in PROVIDER_REGISTRY or new in PROVIDER_REGISTRY:
+        return {"error": "a built-in provider's name cannot be changed"}
+    if old == new:
+        return {"ok": True, "message": f"{new} unchanged"}
+
+    cfg = _facade.load_config_safe()
+    entries = list(cfg.get("custom_providers") or [])
+    target = next((e for e in entries if str(e.get("name") or "") == old), None)
+    if target is None:
+        return {"error": f"no connected provider named {old!r}"}
+    if any(str(e.get("name") or "") == new for e in entries):
+        return {"error": f"a provider named {new!r} already exists"}
+    target["name"] = new
+    cfg["custom_providers"] = entries
+    CONFIG_PATH.write_text(_json.dumps(cfg, indent=2))
+
+    # the key follows the name (its VALUE is kept - never re-typed)
+    old_env, new_env = dynamic_provider_env_name(old), dynamic_provider_env_name(new)
+    with _facade.contextlib.suppress(OSError):
+        lines = ENV_PATH.read_text().splitlines() if ENV_PATH.exists() else []
+        moved: dict[str, str] = {}
+        kept = []
+        for line in lines:
+            name = line.split("=", 1)[0]
+            if name in (old_env, f"{old_env}_BASE_URL"):
+                moved[name.replace(old_env, new_env, 1)] = line.split("=", 1)[1] if "=" in line else ""
+                continue
+            kept.append(line)
+        for name, value in moved.items():
+            kept = [ln for ln in kept if not ln.startswith(f"{name}=")]
+            kept.append(f"{name}={value}")
+        ENV_PATH.write_text("\n".join(kept) + "\n")
+
+    # the request override moves with it
+    with _facade.contextlib.suppress(Exception):
+        from suijin.server.providers.lib import provider_override, save_provider_override
+
+        override = provider_override(old)
+        if override:
+            save_provider_override(new, override)
+
+    # a stored model key like "old-model" or "old:model" follows the provider
+    with _facade.contextlib.suppress(Exception):
+        for key in [k for k in cfg if k.startswith(f"{old}_")]:
+            cfg[new + key[len(old):]] = cfg.pop(key)
+        CONFIG_PATH.write_text(_json.dumps(cfg, indent=2))
+
+    return {"ok": True, "message": f"{old} renamed to {new}"}
+
+
 @router.post("/api/console/connections")
 def connections_post(body: dict = Body(default={})):
     """Connect/clear a provider key. Keys live in the workspace .env —
