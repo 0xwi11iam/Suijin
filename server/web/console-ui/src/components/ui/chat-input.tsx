@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
-import { ArrowUp, ChevronDown, Loader2, Plus } from "lucide-react";
+import { ArrowUp, ChevronDown, Loader2, Paperclip } from "lucide-react";
 import { DropdownMenu } from "@/components/ui/dropdown-menu";
 import { Tooltip } from "@/components/ui/tooltip";
 import { ModelIcon } from "@/components/provider-icon";
@@ -184,7 +184,7 @@ export function ChatInput({
         <motion.div layout transition={spring} className="flex min-w-0 flex-wrap items-center gap-1">
           {onAttach && <Tooltip content={attachLabel}>
             <button type="button" aria-label={attachLabel} data-chat-input-attach="" disabled={attachDisabled || disabled} onClick={onAttach} className={CHAT_INPUT_CONTROL}>
-              <Plus aria-hidden="true" className="size-4" />
+              <Paperclip aria-hidden="true" className="size-4" />
             </button>
           </Tooltip>}
           {model && <ModelEffortControl model={model} />}

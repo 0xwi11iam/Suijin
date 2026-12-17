@@ -11,7 +11,7 @@
  * you type, thinks while the message is in flight, and rests when idle.
  */
 import { useRef, useState, type KeyboardEvent, type RefObject } from "react";
-import { ArrowUp, Loader2, Plus } from "lucide-react";
+import { ArrowUp, Loader2, Paperclip } from "lucide-react";
 import { useComposerAutosize } from "@/console/use-composer-autosize";
 import { useComposerAttachments, type ComposerAttachment } from "@/console/composer-attachments";
 import { HandoffBeam, type BeamPhase } from "@/components/ui/handoff-beam";
@@ -76,7 +76,7 @@ export function MeshComposer({ draft, onDraftChange, onSend, sending, error, dis
             onClick={attachmentUI.open}
             className="grid size-8 shrink-0 place-items-center rounded-[var(--radius-control)] text-muted-foreground transition-colors hover:bg-foreground/10 hover:text-foreground disabled:cursor-default disabled:opacity-40"
           >
-            <Plus className="size-4" aria-hidden="true" />
+            <Paperclip className="size-4" aria-hidden="true" />
           </button>
           <textarea
             ref={textarea}
