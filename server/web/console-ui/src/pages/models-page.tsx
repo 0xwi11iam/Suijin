@@ -297,7 +297,7 @@ export function ModelsPage() {
     {/* model pick — ONE box: type freely, or pick from the live list */}
     <section className="space-y-2">
       <label className="text-xs font-medium text-muted-foreground">Model</label>
-      <Input value={model} onChange={e => { setModel(e.target.value); }} placeholder="glm-5.3 — type an id, or fetch and pick below" />
+      <Input value={model} onChange={e => { setModel(e.target.value); }} placeholder="glm-5.3 — type an id, or pick from the list below" />
       {fetching && <p className="text-xs text-muted-foreground">fetching the provider's model list…</p>}
       {fetched?.models.length ? <div className="max-h-48 space-y-0.5 overflow-y-auto rounded-lg border border-border p-1">
         {fetched.models.filter(mid => !modelSearch || mid.toLowerCase().includes(modelSearch.toLowerCase())).map(mid => {
