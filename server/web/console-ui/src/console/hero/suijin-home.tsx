@@ -552,7 +552,9 @@ export const SuijinHome = forwardRef<HeroBridge, SuijinHomeProps>(function Suiji
             <div className="flex min-h-8 min-w-0 items-center justify-between gap-3 pb-1.5 pl-4 pr-4 text-muted-foreground">
               <div className="flex min-w-0 flex-1 items-center gap-3">
                 <ContextSelector label="Start a" value={kind} options={KINDS} onChange={chooseKind} disabled={closed} />
-                <BoxSelector disabled={closed} />
+                {/* CHATS GO TO THE HOST (operator 2026-12-17): a box is a location
+                    only for engagements - a chat never picks one. */}
+                {isEngagement && <BoxSelector disabled={closed} />}
                 {isEngagement && (
                   <ContextSelector label="Mode" value={mode} options={MODES} onChange={chooseMode} disabled={closed} />
                 )}

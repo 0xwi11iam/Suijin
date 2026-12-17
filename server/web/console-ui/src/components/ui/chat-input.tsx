@@ -85,48 +85,17 @@ export function usePlaceholderRotation(count: number, paused: boolean, reduced: 
   return count ? index % count : 0;
 }
 
-/** The model + effort control: provider icon, model name, then the effort. The effort
- *  shows what is running; a pick mutates the NEXT call only. */
-function ModelEffortControl({ model, disabled, onEffortChange, onModelChange }: {
-  model: ChatInputModel;
-  disabled: boolean;
-  onEffortChange?: (effort: string) => void;
-  onModelChange?: (option: ChatInputModelOption) => void;
-}) {
+/** The model + effort display: provider icon, model name, then the effort.
+ *  It STATES what Settings configured - model and effort are changed in Settings,
+ *  never here (operator 2026-12-17), so there is nothing to click. */
+function ModelEffortControl({ model }: { model: ChatInputModel }) {
   const effortShown = model.effort || "";
   const running = model.runningEffort || effortShown;
-  const effortList = model.efforts;
-  const hasEffort = effortList.length > 1;
-  const options = model.options ?? [];
   return (
-    <div className="flex min-w-0 items-center gap-0.5" data-chat-input-model="">
-      <Tooltip content={model.hint ?? "Model"}>
-        <DropdownMenu>
-          <DropdownMenu.Trigger aria-label={`Model: ${model.label}. Choose model.`} disabled={disabled || !options.length} className="inline-flex min-w-0 items-center gap-1.5 rounded-[var(--radius-control)] px-1.5 py-1 text-[13px] text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-50">
-            {model.model && <ModelIcon modelId={model.model} providerId={model.providerId ?? ""} className="size-4 shrink-0" />}
-            <span data-chat-input-model-name="" className="max-w-40 truncate">{model.pending && !model.label ? "Loading" : model.label || "Model"}</span>
-            <ChevronDown aria-hidden="true" className="size-3 shrink-0 opacity-60" />
-          </DropdownMenu.Trigger>
-          <DropdownMenu.Content side="top" align="start" sideOffset={8} collisionPadding={12} className="max-h-80 w-64 overflow-y-auto">
-            {options.map(option => <DropdownMenu.Item key={`${option.providerId}:${option.id}`} onClick={() => onModelChange?.(option)}>
-              <span className="flex min-w-0 items-center gap-2"><ModelIcon modelId={option.id} providerId={option.providerId} className="size-3.5 shrink-0" /><span className="truncate">{option.label}</span></span>
-            </DropdownMenu.Item>)}
-          </DropdownMenu.Content>
-        </DropdownMenu>
-      </Tooltip>
-      {hasEffort && <Tooltip content={running !== effortShown ? `Running: ${running}. Next message: ${effortShown}.` : "Effort"}>
-        <DropdownMenu>
-          <DropdownMenu.Trigger aria-label={`Effort: ${effortShown || "default"}. Choose effort for the next message.`} data-chat-input-effort="" data-running-effort={running || undefined} disabled={disabled} className="inline-flex items-center gap-1 rounded-[var(--radius-control)] px-1.5 py-1 text-xs text-muted-foreground/85 transition-colors hover:bg-muted hover:text-foreground disabled:opacity-50">
-            <span className="truncate">{effortShown || "Effort"}</span>
-            <ChevronDown aria-hidden="true" className="size-3 shrink-0 opacity-60" />
-          </DropdownMenu.Trigger>
-          <DropdownMenu.Content side="top" align="start" sideOffset={8} collisionPadding={12} className="w-44">
-            {effortList.map(level => <DropdownMenu.Item key={level} aria-current={level === effortShown ? "true" : undefined} onClick={() => onEffortChange?.(level)}>
-              <span className="flex w-full items-center justify-between gap-2"><span>{level}</span>{level === running && <span className="text-[11px] text-muted-foreground">running</span>}</span>
-            </DropdownMenu.Item>)}
-          </DropdownMenu.Content>
-        </DropdownMenu>
-      </Tooltip>}
+    <div className="flex min-w-0 items-center gap-1.5 px-1.5 py-1 text-[13px] text-muted-foreground" data-chat-input-model="">
+      {model.model && <ModelIcon modelId={model.model} providerId={model.providerId ?? ""} className="size-4 shrink-0" />}
+      <span data-chat-input-model-name="" className="max-w-40 truncate">{model.pending && !model.label ? "Loading" : model.label || "Model"}</span>
+      {effortShown && <span data-chat-input-effort="" data-running-effort={running || undefined} className="shrink-0 text-xs text-muted-foreground/85">{effortShown}</span>}
     </div>
   );
 }
@@ -218,7 +187,7 @@ export function ChatInput({
               <Plus aria-hidden="true" className="size-4" />
             </button>
           </Tooltip>}
-          {model && <ModelEffortControl model={model} disabled={Boolean(disabled)} onEffortChange={onEffortChange} onModelChange={onModelChange} />}
+          {model && <ModelEffortControl model={model} />}
           <div className="ml-auto flex shrink-0 items-center gap-1">
             {trailing}
             <Tooltip content={`${sendLabel}. Shift+Enter for a new line.`} shortcut="Enter">

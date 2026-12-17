@@ -7,10 +7,10 @@ has ONE home and tests keep ONE override point.
 
 from __future__ import annotations
 
-import suijin.server.web.console_api as _facade  # the shared core + state
-
 from fastapi import APIRouter, Body, HTTPException  # noqa: E402,F401
 from fastapi.responses import JSONResponse  # noqa: E402,F401
+
+import suijin.server.web.console_api as _facade  # the shared core + state
 
 router = APIRouter()  # this domain's routes; assembled into the console router
 

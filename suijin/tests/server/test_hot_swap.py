@@ -14,7 +14,7 @@ import json
 
 import pytest
 
-from suijin.server.web import chat_operator, console_api
+from suijin.server.web import console_api
 
 
 @pytest.fixture()

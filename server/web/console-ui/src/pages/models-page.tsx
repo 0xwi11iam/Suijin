@@ -36,6 +36,7 @@ export function ModelsPage() {
   const [selected, setSelected] = useState<string>("zai");
   // the custom card's provider id: the operator types a name, it becomes the provider
   const [customName, setCustomName] = useState("");
+  const [noTemperature, setNoTemperature] = useState(false);
   const [apiKey, setApiKey] = useState("");
   const [baseUrlEdit, setBaseUrlEdit] = useState<string | null>(null);
   const [apiStyle, setApiStyle] = useState<string>("");
@@ -139,13 +140,16 @@ export function ModelsPage() {
     const out: Record<string, unknown> = { ...base };
     if (Object.keys(q).length) out.query = q;
     if (Object.keys(ex).length) out.extras = ex;
+    // SOME MODELS ACCEPT ONE TEMPERATURE ONLY (field 2026-12-17: "must be 1"):
+    // an explicit toggle; when off, the field is never sent.
+    if (noTemperature) out.no_temperature = true;
     return out;
   };
 
   const currentJson = useMemo(() => {
     if (overrideJson !== null) return overrideJson;
     try { return JSON.stringify(buildOverride(), null, 2); } catch { return "{}"; }
-  }, [overrideJson, selected, baseUrlEdit, apiStyle, extras, model, effort, devCatalog, spec, apiKey, providerId, effectiveApiStyle, effectiveKeyEnv, customName]);
+  }, [overrideJson, selected, baseUrlEdit, apiStyle, extras, model, effort, devCatalog, spec, apiKey, providerId, effectiveApiStyle, effectiveKeyEnv, customName, noTemperature]);
 
   const connect = async () => {
     setConnectMsg("");
@@ -316,6 +320,10 @@ export function ModelsPage() {
               <span className="text-[10px] text-muted-foreground">{modelMeta?.limit?.context ? `context ${modelMeta.limit.context.toLocaleString()} tokens` : ""}</span>
             </>
           : <span className="text-xs text-muted-foreground">{modelMeta ? "this model is not reasoning-capable — no effort setting" : "no effort list for this model yet"}</span>}
+        <label className="ml-auto flex items-center gap-1.5 text-xs text-muted-foreground">
+          <input type="checkbox" checked={noTemperature} onChange={e => setNoTemperature(e.target.checked)} />
+          no temperature
+        </label>
       </div>}
     </section>
 

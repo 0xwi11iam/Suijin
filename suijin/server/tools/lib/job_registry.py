@@ -14,7 +14,6 @@ from __future__ import annotations
 import os
 import threading
 import time
-import uuid
 
 _jobs: dict[str, dict] = {}
 _job_lock = threading.Lock()

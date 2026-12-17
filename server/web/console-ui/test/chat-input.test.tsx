@@ -54,28 +54,15 @@ describe("the chat input's model control", () => {
     expect(effort?.textContent).toContain("high");
   });
 
-  it("an effort pick calls the write path with the new level and leaves the running turn alone", () => {
-    const onEffortChange = vi.fn();
-    render(input({ model: MODEL, onEffortChange }));
-    openMenu(document.querySelector("[data-chat-input-effort]") as HTMLElement);
-    fireEvent.click(menuItem("low")!);
-    expect(onEffortChange).toHaveBeenCalledTimes(1);
-    expect(onEffortChange).toHaveBeenCalledWith("low");
-    // The running turn's level is still what is in flight: the component reports it, never rewrites it.
-    expect(document.querySelector("[data-chat-input-effort]")?.getAttribute("data-running-effort")).toBe("medium");
-  });
-
-  it("a model pick hands the chosen option to the surface", () => {
-    const onModelChange = vi.fn();
-    render(input({ model: MODEL, onModelChange }));
-    openMenu(document.querySelector("[data-chat-input-model] button") as HTMLElement);
-    fireEvent.click(menuItem("glm-5.3")!);
-    expect(onModelChange).toHaveBeenCalledWith({ id: "glm-5.3", providerId: "z-ai", label: "glm-5.3" });
-  });
-
-  it("hides the effort control when the model has one level", () => {
-    render(input({ model: { ...MODEL, efforts: ["high"] } }));
-    expect(document.querySelector("[data-chat-input-effort]")).toBeNull();
+  it("model and effort are display-only: no menus open from them (changed in Settings)", () => {
+    render(input({ model: MODEL }));
+    const modelControl = document.querySelector("[data-chat-input-model]") as HTMLElement;
+    const effort = document.querySelector("[data-chat-input-effort]") as HTMLElement;
+    const before = document.body.innerHTML;
+    fireEvent.click(modelControl);
+    fireEvent.click(effort);
+    expect(document.body.innerHTML).toBe(before); // nothing opened, nothing changed
+    expect(effort.tagName).not.toBe("BUTTON");
   });
 });
 

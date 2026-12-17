@@ -698,7 +698,13 @@ function ConsolePageContent({embeddedSessionId,embeddedBackendId,onOpenDockChat,
         sessionKey={sessionId ?? ""}
         working={snapshot.session.status === "working"}
         paused={pausedLocal}
-        onSend={text => { workspace.setDraft(text); void submit(); }}
+        onSend={text => {
+          // THE PROMPT BUBBLE SHOWS IMMEDIATELY (operator 2026-12-17: sending did
+          // nothing in the frontend): the draft is set synchronously so the
+          // transcript renders the operator's bubble before the request resolves.
+          workspace.setDraft(text);
+          void submit();
+        }}
         onTogglePause={() => { const next = !pausedLocal; setPausedLocal(next); void pauseNow(next ? "pause" : "resume"); }}
         runtime={snapshot.session.runtimePick
           // THE CHIP READS THE SESSION'S OWN PICK (operator 2026-12-13) — it survives a

@@ -231,8 +231,6 @@ export function ChatPrinter({ events, sessionKey, working, paused, onSend, onTog
             pending: catalog.isLoading,
             options: (catalog.data?.models ?? []).map(item => ({ id: item.id, providerId: item.provider, label: item.id })),
           } : undefined}
-          onEffortChange={level => applyPick({ reasoningEffort: level })}
-          onModelChange={option => { catalog.refreshIfStale(); applyPick({ providerId: option.providerId, model: option.id }); }}
           trailing={<Tooltip content={paused ? "Resume agents" : "Pause agents"}>
             <button type="button" aria-label={paused ? "Resume" : "Pause"} onClick={onTogglePause} className="inline-flex size-7 shrink-0 items-center justify-center rounded-[var(--radius-control)] text-muted-foreground transition-colors hover:bg-muted hover:text-foreground">
               {paused ? <Play aria-hidden="true" className="size-4" /> : <Pause aria-hidden="true" className="size-4" />}

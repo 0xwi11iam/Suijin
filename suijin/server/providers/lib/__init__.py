@@ -839,6 +839,7 @@ class ProviderErrorClass(str, enum.Enum):
     NO_CREDIT = "no_credit"
     FORBIDDEN = "forbidden"
     UNKNOWN_MODEL = "unknown_model"
+    INVALID_REQUEST = "invalid_request"
     RATE_LIMITED = "rate_limited"
     OVERLOADED = "overloaded"
     TRANSIENT = "transient"
@@ -880,6 +881,7 @@ _STOP_CLASSES = frozenset(
         ProviderErrorClass.NO_CREDIT,
         ProviderErrorClass.FORBIDDEN,
         ProviderErrorClass.UNKNOWN_MODEL,
+        ProviderErrorClass.INVALID_REQUEST,
     }
 )
 
@@ -896,11 +898,17 @@ _TRANSIENT_MARKERS = (
     "408", "500", "502", "504", "timeout", "timed out", "connection",
     "dns", "getaddrinfo", "tls", "unreachable", "transport failure", "ssl",
 )
+#: the provider says the REQUEST is malformed (a retry sends the same request again)
+_INVALID_REQUEST_MARKERS = (
+    "invalid_request_error", "unsupported value", "invalid value",
+    "unrecognized request argument", "unknown parameter", "invalid parameter",
+)
 _STATUS_CLASSES = {
     401: ProviderErrorClass.BAD_KEY,
     402: ProviderErrorClass.NO_CREDIT,
     403: ProviderErrorClass.FORBIDDEN,
     404: ProviderErrorClass.UNKNOWN_MODEL,
+    400: ProviderErrorClass.INVALID_REQUEST,
     408: ProviderErrorClass.TRANSIENT,
     429: ProviderErrorClass.RATE_LIMITED,
     500: ProviderErrorClass.TRANSIENT,
@@ -958,6 +966,7 @@ def classify_provider_error(text=None, *, status=None, exc=None):
             return None
         low = stripped.lower()
     for markers, klass in (
+        (_INVALID_REQUEST_MARKERS, ProviderErrorClass.INVALID_REQUEST),
         (_BAD_KEY_MARKERS, ProviderErrorClass.BAD_KEY),
         (_NO_CREDIT_MARKERS, ProviderErrorClass.NO_CREDIT),
         (_FORBIDDEN_MARKERS, ProviderErrorClass.FORBIDDEN),
@@ -1739,8 +1748,15 @@ def generate(
         spec = resolve_custom_provider(provider.split(":", 1)[1], config)
     if spec is None:
         # a name the operator connected from the Connect page's custom card:
-        # saved in custom_providers, key in <NAME>_API_KEY (.env)
+        # saved in custom_providers, key in <NAME>_API_KEY (.env). The saved
+        # config is consulted too: a partial per-turn config (the code itself
+        # documents those) must never lose a provider the operator connected.
         spec = resolve_dynamic_provider(provider, config)
+        if spec is None:
+            with contextlib.suppress(Exception):
+                from suijin.modules.platform.lib.config_loader import load_config
+
+                spec = resolve_dynamic_provider(provider, load_config() or {})
     if isinstance(spec, ProviderSpec):
         return _compat_call(
             spec,
@@ -1878,7 +1894,14 @@ def _merged_request(spec, cfg: dict | None, model: str, messages: list, max_toke
     headers.update(_auth_headers(spec, api_key, override))
     mapping = override.get("modelMapping") or {}
     wire_model = str(mapping.get(model) or model)
-    payload = {"model": wire_model, "messages": _openai_messages(messages), "max_tokens": max_tokens, "temperature": temperature}
+    # TEMPERATURE IS A CAPABILITY, NOT A CONSTANT (field 2026-12-17: a chat died on
+    # "Unsupported value: 'temperature' must be 1"): a provider entry may declare
+    # `no_temperature` (or pin one with `temperature`), and only then is the field
+    # sent. Default keeps today's behavior - every other provider still gets it.
+    payload = {"model": wire_model, "messages": _openai_messages(messages), "max_tokens": max_tokens}
+    pinned = override.get("temperature")
+    if not override.get("no_temperature"):
+        payload["temperature"] = float(pinned) if isinstance(pinned, (int, float)) else temperature
     for k, v in (override.get("body") or {}).items():
         payload[str(k)] = v
     return url, headers, payload, wire_model

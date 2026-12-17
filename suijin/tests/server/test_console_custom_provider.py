@@ -128,3 +128,65 @@ def test_the_unknown_provider_400_is_gone_for_a_named_custom_provider(tmp_path, 
     })
     assert not isinstance(resp, JSONResponse), getattr(resp, "body", resp)
     assert "unknown provider" not in json.dumps({k: v for k, v in resp.items() if k != "providers"})
+
+
+def test_a_custom_provider_reaches_the_wire_with_its_stored_url_key_and_model(tmp_path, monkeypatch):
+    """The end-to-end the earlier tests did not cover: after Connect, an actual
+    generate() against the custom provider hits ITS base URL with ITS key and
+    model - so the connection is really usable, not just stored."""
+
+    from suijin.server.providers.lib import generate
+    from suijin.server.providers.lib.registry import resolve_dynamic_provider
+
+    _ws, _env, config_file = _isolated(tmp_path, monkeypatch)
+    resp = console_api.connections_post({
+        "providerId": "my-stack", "action": "connect", "apiKey": "sk-test-synthetic-88",
+        "baseUrl": "https://gw.example.com/v1", "apiStyle": "chat", "model": "m-one",
+    })
+    assert isinstance(resp, dict) and "error" not in resp, getattr(resp, "body", resp)
+    cfg = json.loads(config_file.read_text())
+    spec = resolve_dynamic_provider("my-stack", cfg)
+    assert spec is not None
+
+    monkeypatch.setenv("MY_STACK_API_KEY", "sk-test-synthetic-88")
+    seen: dict = {}
+
+    class FakeResponse:
+        status = 200
+
+        def read(self):
+            return json.dumps({"choices": [{"message": {"content": "hello from the wire"}}]}).encode()
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+    def fake_urlopen(request, timeout=0):
+        seen["url"] = request.full_url
+        seen["auth"] = request.get_header("Authorization")
+        seen["body"] = json.loads(request.data.decode())
+        return FakeResponse()
+
+    class FakeHttp:
+        def post(self, url, headers=None, json=None, timeout=None):
+            seen["url"] = url
+            seen["auth"] = (headers or {}).get("Authorization")
+            seen["body"] = json
+
+            class R:
+                status_code = 200
+                text = '{"choices":[{"message":{"content":"hello from the wire"}}]}'
+
+                def json(inner):
+                    return {"choices": [{"message": {"content": "hello from the wire"}}]}
+
+            return R()
+
+    monkeypatch.setattr("suijin.server.providers.lib._HTTP", FakeHttp())
+    out = generate([{"role": "user", "content": "hi"}], {"provider": "my-stack", "my-stack_model": "m-one"})
+    assert "hello from the wire" in str(out), out
+    assert seen["url"].startswith("https://gw.example.com/v1/chat/completions"), seen["url"]
+    assert seen["auth"] == "Bearer sk-test-synthetic-88"
+    assert seen["body"]["model"] == "m-one"
