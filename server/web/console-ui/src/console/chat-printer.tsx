@@ -22,6 +22,37 @@ import { applyEvents, type Block, type PrinterEvent } from "./printer-blocks";
 export type { Block, PrinterEvent } from "./printer-blocks";
 export { applyEvents } from "./printer-blocks";
 
+/** One red block per failure episode (operator 2026-12-17 redesign): the block
+ *  MUTATES in place while the backend retries, and its countdown ticks every
+ *  second locally from the delay the backend last reported - so it never
+ *  freezes between records, whatever the retry band (5s, 10s, 30s). */
+function ErrorBlock({ text, retrying, retryInSecs }: { text: string; retrying?: boolean; retryInSecs?: number }) {
+  const [left, setLeft] = useState<number | null>(null);
+  useEffect(() => {
+    if (!retrying || !retryInSecs) { setLeft(null); return; }
+    const until = Date.now() + retryInSecs * 1000;
+    setLeft(Math.ceil(retryInSecs));
+    const timer = setInterval(() => {
+      const seconds = Math.max(0, Math.ceil((until - Date.now()) / 1000));
+      setLeft(seconds);
+      if (seconds <= 0) clearInterval(timer);
+    }, 250);
+    return () => clearInterval(timer);
+  }, [retrying, retryInSecs, text]);   // a new record's text restarts the countdown
+  const reason = text.replace(/^attempt \d+ failed[^)]*\)\s*[-—]?\s*/i, "").trim() || text;
+  return <div role="alert" data-error-block="" className="rounded-xl border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive">
+    <div className="flex items-baseline gap-2">
+      {retrying && <span aria-hidden="true" className="size-2 shrink-0 animate-pulse self-center rounded-full bg-destructive" />}
+      <span className="font-medium">{retrying ? "Retrying" : "Failed"}</span>
+      {retrying && left !== null && <span className="tabular-nums text-destructive/85">in {left}s</span>}
+    </div>
+    <details className="mt-1">
+      <summary className="cursor-pointer text-xs text-destructive/80">{reason.length > 120 ? reason.slice(0, 120) + "…" : reason}</summary>
+      <p className="mt-1 whitespace-pre-wrap break-words text-xs text-destructive/80">{text}</p>
+    </details>
+  </div>;
+}
+
 function ThinkingBlock({ text, ended, seconds }: { text: string; ended: boolean; seconds: number | null }) {
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
@@ -188,7 +219,7 @@ export function ChatPrinter({ events, sessionKey, working, paused, onSend, onTog
                 </div>
               </RenderBoundary>;
             case "error":
-              return <div key={`${sessionKey}-e-${index}`} role="alert" className="rounded-xl border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive">{block.text}</div>;
+              return <ErrorBlock key={`${sessionKey}-e-${index}`} text={block.text} retrying={block.retrying} retryInSecs={block.retryInSecs} />;
             default:
               return null;
           }
