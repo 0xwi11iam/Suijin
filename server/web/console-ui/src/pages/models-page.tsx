@@ -262,7 +262,8 @@ export function ModelsPage() {
 
       <label className="block space-y-1">
         <span className="text-xs text-muted-foreground">API key {!spec.local && <span className="opacity-60">({effectiveKeyEnv})</span>}</span>
-        <Input type="password" value={apiKey} disabled={spec.local} onChange={e => setApiKey(e.target.value)} placeholder={spec.local ? "not needed for local engines" : "paste key — stored in local .env only"} />
+        {/* a saved key is SAID, not faked-empty: leaving the field blank keeps it */}
+        <Input type="password" value={apiKey} disabled={spec.local} onChange={e => setApiKey(e.target.value)} placeholder={spec.local ? "not needed for local engines" : statusLine?.configured ? "key saved — leave blank to keep it, or paste a new one" : "paste key — stored in local .env only"} />
       </label>
 
       <label className="block space-y-1">

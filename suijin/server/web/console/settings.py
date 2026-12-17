@@ -139,7 +139,13 @@ def connections_post(body: dict = Body(default={})):
     lines = []
     with _facade.contextlib.suppress(OSError):
         lines = env_path.read_text().splitlines()
-    kept = [ln for ln in lines if not ln.startswith(f"{env_name}=")]
+    # AN EMPTY KEY FIELD KEEPS THE SAVED KEY (operator 2026-12-17): connect only
+    # rewrites the key it was given - it never wipes one just because the field was
+    # left blank. Clearing is its own explicit action.
+    if action == "connect" and not str(body.get("apiKey") or "").strip():
+        kept = lines
+    else:
+        kept = [ln for ln in lines if not ln.startswith(f"{env_name}=")]
     if action == "connect" and str(body.get("apiKey") or "").strip():
         kept.append(f"{env_name}={str(body['apiKey']).strip()}")
         # BASE URL OVERRIDE + EXTRA FIELDS (Models page): <PROV>_BASE_URL
