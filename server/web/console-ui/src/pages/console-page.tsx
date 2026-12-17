@@ -577,12 +577,18 @@ function ConsolePageContent({embeddedSessionId,embeddedBackendId,onOpenDockChat,
       // landing creates the session with THE PROMPT AS TITLE — the title is
       // the agents' standing mission, so the swarm hunts what was typed.
       if (!sessionId && !messageWorkerId && text) {
+        // ONE CREATE PER SUBMIT (operator 2026-12-17: two "hello" chats appeared):
+        // the guard is shared with the auto-create effect, so a submit racing it -
+        // or a double submit - creates exactly one session.
+        if (creatingSession.current) return;
+        creatingSession.current = true;
         void (async () => {
           const hero = heroSettings.current;
           // A CHAT is a conversation with Suijin and never spawns a hunt; an ENGAGEMENT does.
           const chat = hero.kind !== "engagement";
           if (!chat && hero.mode === "pentest" && !hero.attachments.length) { setNotice("Upload a text scope document before starting a pentest."); heroBridge.current?.reject("Upload a text scope document before starting a pentest."); return; }
           const created = await createOwnedSession({ title: text.slice(0, 120), spawn: !chat && !hero.attachments.length, kind: chat ? "chat" : "engagement", role: "audit", autonomyMode: DEFAULT_AUTONOMY_MODE, permissions: hero.permissions, mode: hero.mode, model: hero.model, ...(hero.box && !chat ? { box: hero.box } : {}) } as ConsoleCreateSessionInput).catch((error: unknown) => { setNotice(error instanceof Error ? error.message : "Couldn't start the chat. Try again."); return null; });
+          creatingSession.current = false;
           if (!created) { setNotice("Couldn't start the chat. Try again."); heroBridge.current?.reject("Couldn't start the chat. Try again."); return; }
           justCreated.current = created.id;
           // clear the typed draft BEFORE remapping so the new session's
@@ -631,6 +637,7 @@ function ConsolePageContent({embeddedSessionId,embeddedBackendId,onOpenDockChat,
             : [];
           try { await sendConsoleMessage(created.id, { text, attachments: firstMessageAttachments }); }
           catch { setNotice("The chat started but the message didn't land. Send it again."); }
+          finally { creatingSession.current = false; }  // the lock spans the whole create+send
         })();
         return;
       }
