@@ -28,7 +28,7 @@ import time
 from collections import deque
 from pathlib import Path
 
-from fastapi import APIRouter
+from fastapi import APIRouter, HTTPException
 from fastapi.responses import JSONResponse
 
 from suijin.server.web import ops_common

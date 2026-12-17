@@ -7,6 +7,12 @@ has ONE home and tests keep ONE override point.
 
 from __future__ import annotations
 
+import dataclasses
+import os
+import shutil
+import sqlite3
+import subprocess
+
 from fastapi import APIRouter, Body, HTTPException  # noqa: E402,F401
 from fastapi.responses import JSONResponse  # noqa: E402,F401
 
@@ -84,8 +90,8 @@ def _db_retry(fn, retries=3, delay=0.5):
 def _db():
     """swarm.db connection (read-only intent)."""
     with _facade.contextlib.suppress(Exception):
-        conn = _facade.sqlite3.connect(str(_facade._swarm_db()), timeout=3)
-        conn.row_factory = _facade.sqlite3.Row
+        conn = sqlite3.connect(str(_facade._swarm_db()), timeout=3)
+        conn.row_factory = sqlite3.Row
         return conn
     return None
 
@@ -329,23 +335,23 @@ def _spawn_recorder(session_id: str) -> None:
     """Start the screen recorder for a live engagement (a frame every 0.5 s → webm)."""
     out = _facade._recording_dir(session_id)
     out.mkdir(parents=True, exist_ok=True)
-    env = dict(_facade.os.environ)
+    env = dict(os.environ)
     env.setdefault("PYTHONPATH", str(_facade._REPO_ROOT))
     # the child keeps its own descriptor; open only for the spawn, then close
     with open(out / "recorder.log", "w") as log_fh:
-        _facade.subprocess.Popen(
+        subprocess.Popen(
             [_facade.sys.executable, "-u", str(_facade._REPO_ROOT / "suijin" / "server" / "web" / "watch_recorder.py"),
              session_id, str(out)],
-            stdout=log_fh, stderr=_facade.subprocess.STDOUT,
+            stdout=log_fh, stderr=subprocess.STDOUT,
             env=env, start_new_session=True)
 
 def _kill_recorder(session_id: str) -> None:
     out = _facade._recording_dir(session_id)
     pids = out / "recorder.pid"
     try:
-        _facade.os.kill(int(pids.read_text().strip()), 15)
+        os.kill(int(pids.read_text().strip()), 15)
     except Exception:
-        _facade.subprocess.run(["pkill", "-f", f"watch_recorder.py {session_id}"], check=False)
+        subprocess.run(["pkill", "-f", f"watch_recorder.py {session_id}"], check=False)
 
 def _leader_swarm_id(session: str) -> str:
     return session[len("leader-"):] if str(session).startswith("leader-") else ""
@@ -360,7 +366,7 @@ def _swarm_member_ids(swarm_id: str) -> list[str]:
     if folder is not None and (folder / "agents").is_dir():
         members.update(p.name for p in (folder / "agents").iterdir() if p.is_dir())
     with _facade.contextlib.suppress(Exception):
-        conn = _facade.sqlite3.connect(str(_facade._swarm_db()), timeout=5)
+        conn = sqlite3.connect(str(_facade._swarm_db()), timeout=5)
         try:
             members.update(str(r[0]) for r in conn.execute("SELECT id FROM agents WHERE swarm = ?", (swarm_id,)))
         finally:
@@ -403,7 +409,7 @@ def workers_stop_all(session_id: str):
         # stream the pause INTO the transcript so the panel updates live
         _facade._emit(session_id, {"type": "worker", "worker": {**w, "status": "parked"}})
     with _facade.contextlib.suppress(Exception):
-        db = _facade.sqlite3.connect(str(_facade._swarm_db()), timeout=5)
+        db = sqlite3.connect(str(_facade._swarm_db()), timeout=5)
         db.execute("UPDATE agents SET status = 'paused' WHERE swarm = ?", (session_id,))
         db.commit()
         db.close()
@@ -417,7 +423,7 @@ def _mirror_swarm_status(session_id: str, status: str, only_paused: bool = False
     page showing the old state while the notice claimed the action happened. The bus
     command still goes out either way; the failure rides the notice."""
     try:
-        db = _facade.sqlite3.connect(str(_facade._swarm_db()), timeout=5)
+        db = sqlite3.connect(str(_facade._swarm_db()), timeout=5)
         try:
             if only_paused:
                 db.execute("UPDATE agents SET status = ? WHERE swarm = ? AND status = 'paused'", (status, session_id))
@@ -460,13 +466,13 @@ def _prune_engagement(session_id: str) -> None:
         # A db that cannot be OPENED is a real failure on state-changing code: it
         # propagates and the caller reports it — the folder stays until the
         # no-evidence check has actually run (rule 2, devconsole-bugs 2026-12-14).
-        db = _facade.sqlite3.connect(str(db_path), timeout=5)
+        db = sqlite3.connect(str(db_path), timeout=5)
         try:
             for table in ("findings", "findings_v2"):
                 try:
                     if db.execute(f"SELECT 1 FROM {table} WHERE engagement = ? LIMIT 1", (session_id,)).fetchone():
                         evidence = True
-                except _facade.sqlite3.Error:
+                except sqlite3.Error:
                     pass  # table absent on this install
         finally:
             db.close()
@@ -474,23 +480,23 @@ def _prune_engagement(session_id: str) -> None:
     if exploits.is_dir() and any(exploits.iterdir()):
         evidence = True
     if evidence:
-        _facade.shutil.rmtree(eng / "home", ignore_errors=True)
+        shutil.rmtree(eng / "home", ignore_errors=True)
     else:
-        _facade.shutil.rmtree(eng, ignore_errors=True)
+        shutil.rmtree(eng, ignore_errors=True)
 
 @router.post("/api/console/sessions/{session_id}/workers/{worker_id}/stop")
 def worker_stop(session_id: str, worker_id: str):
     """Pause one sub-agent. Stop is a pause now; Delete removes it."""
     _facade._publish("/cmd/pause", {"agent": worker_id})
     with _facade.contextlib.suppress(Exception):
-        db = _facade.sqlite3.connect(str(_facade._swarm_db()), timeout=5)
+        db = sqlite3.connect(str(_facade._swarm_db()), timeout=5)
         db.execute("UPDATE agents SET status = 'paused' WHERE id = ?", (worker_id,))
         db.commit()
         db.close()
     return {"ok": True}
 
 def _zai_configured() -> bool:
-    if _facade.os.environ.get("ZAI_API_KEY"):
+    if os.environ.get("ZAI_API_KEY"):
         return True
     # the runtime .env lives in the CONFIG dir (~/.suijin/config/.env —
     # what load_env() reads); the package-dir .env is the fallback
@@ -737,7 +743,7 @@ def _ping_provider(key: str, override: dict | None = None, model: str = "", max_
             if not account:
                 return {"ok": False, "status": None,
                         "error": "account id not set — add provider_extras.cloudflare.account_id (or the override extras)"}
-            spec = _facade.replace(spec, base_url=spec.base_url.replace("{account_id}", account))
+            spec = dataclasses.replace(spec, base_url=spec.base_url.replace("{account_id}", account))
         url, headers, payload, wire_model = _merged_request(
             spec, cfg, model, [{"role": "user", "content": "ping"}], max_tokens, 0.2, api_key)
     except Exception as e:  # noqa: BLE001

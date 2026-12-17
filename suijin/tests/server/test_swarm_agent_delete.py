@@ -131,7 +131,7 @@ def test_session_close_refuses_swarm_and_leader_ids(swarm_world, tmp_path, monke
     assert refused2.status_code == 409
     # the swarm delete itself passes through the guard
     passed = console_api.session_close("swarm-2026-12-07-010101", _via_swarm_delete=True)
-    assert passed is not None and not hasattr(passed, "status_code")
+    assert passed is not None and not hasattr(passed, "status_code"), getattr(passed, "body", passed)
 
 
 def test_metrics_carries_leader_permissions(swarm_world, monkeypatch):

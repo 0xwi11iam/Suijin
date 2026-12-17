@@ -7,6 +7,8 @@ has ONE home and tests keep ONE override point.
 
 from __future__ import annotations
 
+import sqlite3
+
 from fastapi import APIRouter, Body, HTTPException  # noqa: E402,F401
 from fastapi.responses import JSONResponse  # noqa: E402,F401
 
@@ -60,7 +62,7 @@ def stop_daemon():
     _facade._publish("/cmd/stop", {})
     killed = 0
     with _facade.contextlib.suppress(Exception):
-        db = _facade.sqlite3.connect(str(_facade._swarm_db()), timeout=5)
+        db = sqlite3.connect(str(_facade._swarm_db()), timeout=5)
         try:
             # pids live in the lifecycle's per-identity files — the roster has no pid column
             from suijin.server.swarm.lifecycle import kill_agent as _kill_agent
@@ -81,14 +83,27 @@ def recover_stale():
 
 @router.post("/api/control/prune-stopped-workers")
 def prune_stopped():
+    """Delete stopped and stale agent rows, and SAY the real count.
+
+    The facade does not re-export the stdlib modules, so ``sqlite3`` was
+    an AttributeError the suppress hid - the prune deleted nothing and always
+    answered 0 (test_subsystem_truth caught it). Import the stdlib here."""
+    import sqlite3
+    import time
+
     deleted = 0
-    with _facade.contextlib.suppress(Exception):
-        db = _facade.sqlite3.connect(str(_facade._swarm_db()), timeout=5)
-        cur = db.execute("DELETE FROM agents WHERE status = 'stopped' OR last_heartbeat < ?", (_facade.time.time() - 300,))
-        deleted = max(0, cur.rowcount or 0)  # it always reported 0, right after deleting
-        db.commit()
-        db.close()
-    return {"ok": True, "deleted": deleted}
+    error = ""
+    try:
+        db = sqlite3.connect(str(_facade._swarm_db()), timeout=5)
+        try:
+            cur = db.execute("DELETE FROM agents WHERE status = 'stopped' OR last_heartbeat < ?", (time.time() - 300,))
+            deleted = max(0, cur.rowcount or 0)
+            db.commit()
+        finally:
+            db.close()
+    except Exception as cause:  # noqa: BLE001 - reported, never hidden
+        error = f"{type(cause).__name__}: {cause}"
+    return {"ok": not error, "deleted": deleted, **({"error": error} if error else {})}
 
 @router.get("/api/console/doctor")
 def doctor():

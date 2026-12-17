@@ -7,6 +7,8 @@ has ONE home and tests keep ONE override point.
 
 from __future__ import annotations
 
+import sqlite3
+
 from fastapi import APIRouter, Body, HTTPException  # noqa: E402,F401
 from fastapi.responses import JSONResponse  # noqa: E402,F401
 
@@ -18,14 +20,14 @@ def _finding_evidence(rec: dict) -> list[str]:
     db_path = _facade._swarm_db()
     if not db_path.is_file():
         return []  # a fresh home: no db, no evidence rows — honest empty, not a crash
-    db = _facade.sqlite3.connect(str(db_path), timeout=5)
+    db = sqlite3.connect(str(db_path), timeout=5)
     try:
         row = db.execute(
             "SELECT evidence_paths,description_md FROM findings_v2 "
             "WHERE engagement=? AND (legacy_id=? OR title LIKE ?) LIMIT 1",
             (rec.get("engagement") or "", rec.get("expId") or "", f"%{str(rec.get('title') or '')[:40]}%"),
         ).fetchone()
-    except _facade.sqlite3.Error:
+    except sqlite3.Error:
         row = None
     finally:
         db.close()
@@ -73,14 +75,14 @@ def _finding_description(f: dict) -> str:
         if not db_path.is_file():
             row = None  # a fresh home: no db, no stored description — fall through to the title
         else:
-            db = _facade.sqlite3.connect(str(db_path), timeout=5)
+            db = sqlite3.connect(str(db_path), timeout=5)
             try:
                 row = db.execute(
                     "SELECT description_md FROM findings_v2 WHERE engagement=? "
                     "AND (legacy_id=? OR title LIKE ?) LIMIT 1",
                     (engagement, f.get("expId") or "", f"%{str(f.get('title') or '')[:40]}%"),
                 ).fetchone()
-            except _facade.sqlite3.Error:
+            except sqlite3.Error:
                 row = None
             finally:
                 db.close()

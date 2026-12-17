@@ -7,6 +7,9 @@ has ONE home and tests keep ONE override point.
 
 from __future__ import annotations
 
+import os
+import sqlite3
+
 from fastapi import APIRouter, Body, HTTPException  # noqa: F401
 from fastapi.responses import JSONResponse  # noqa: F401
 
@@ -430,7 +433,7 @@ def session_message(session_id: str, body: dict = Body(default={})):
         if not _facade.re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.\-]{0,159}", agent_id):
             agent_id = ""  # nothing, or not an id: the message goes to the swarm
         with _facade.contextlib.suppress(Exception):
-            db = _facade.sqlite3.connect(str(_facade._swarm_db()), timeout=5)
+            db = sqlite3.connect(str(_facade._swarm_db()), timeout=5)
             if agent_id:
                 paused = db.execute(
                     "SELECT COUNT(*) FROM agents WHERE id = ? AND status = 'paused'", (agent_id,)
@@ -459,7 +462,7 @@ def session_message(session_id: str, body: dict = Body(default={})):
             d = mesh_dir()
             d.mkdir(parents=True, exist_ok=True)
             with (d / "gc.log").open("a") as f:
-                f.write(f"{_facade.time.strftime('%m-%d %H:%M:%S')}|{_facade.os.getpid()}|operator|{text[:400]}\n")
+                f.write(f"{_facade.time.strftime('%m-%d %H:%M:%S')}|{os.getpid()}|operator|{text[:400]}\n")
         # EVERY PROMPT IS A BUBBLE (operator 2026-12-06: follow-ups rendered as "normal AI
         # app stuff" — steering only rang a 500-char in-memory event and never journaled,
         # so the bubble vanished on the next snapshot rebuild/reload). The prompt is now a
@@ -633,7 +636,7 @@ def session_close(session_id: str, _via_swarm_delete: bool = False):
                     bc.close()
     _facade._publish("/cmd/stop", {"swarm": session_id})
     with _facade.contextlib.suppress(Exception):
-        db = _facade.sqlite3.connect(str(_facade._swarm_db()), timeout=5)
+        db = sqlite3.connect(str(_facade._swarm_db()), timeout=5)
         # Kill the agents by pid BEFORE touching rows — a heartbeat re-inserts a deleted row.
         # The pid column is optional in old stores: the bare SELECT used to raise there, the
         # suppress ate it, and every kill silently did nothing while the rows were deleted

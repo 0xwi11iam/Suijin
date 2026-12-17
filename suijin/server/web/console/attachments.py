@@ -7,6 +7,8 @@ has ONE home and tests keep ONE override point.
 
 from __future__ import annotations
 
+import base64
+
 from fastapi import APIRouter, Body, HTTPException  # noqa: E402,F401
 from fastapi.responses import JSONResponse  # noqa: E402,F401
 
@@ -96,7 +98,7 @@ def session_uploads(session_id: str, body: dict = Body(default={})):
             if not isinstance(content, str) or not content.strip():
                 raise uploads.UploadError(f"{item.get('name') or 'file'}: empty content")
             try:
-                body_bytes = _facade.base64.b64decode(content, validate=True)
+                body_bytes = base64.b64decode(content, validate=True)
             except Exception:  # noqa: BLE001
                 raise uploads.UploadError(f"{item.get('name') or 'file'}: content must be base64") from None
             row = uploads.save(str(item.get("name") or "file"), str(item.get("mime") or ""), body_bytes, scope=session_id)

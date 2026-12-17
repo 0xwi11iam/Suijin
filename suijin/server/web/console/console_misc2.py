@@ -7,6 +7,8 @@ has ONE home and tests keep ONE override point.
 
 from __future__ import annotations
 
+import sqlite3
+
 from fastapi import APIRouter, Body, HTTPException  # noqa: F401
 from fastapi.responses import JSONResponse  # noqa: F401
 
@@ -26,7 +28,7 @@ def _submission_metadata(rec: dict, catalog: dict | None) -> dict:
     db_path = _facade._swarm_db()
     if not db_path.is_file():
         return meta  # a fresh home: nothing stored yet — the defaults ARE the honest answer
-    db = _facade.sqlite3.connect(str(db_path), timeout=5)
+    db = sqlite3.connect(str(db_path), timeout=5)
     try:
         db.execute(
             "CREATE TABLE IF NOT EXISTS finding_submission_meta ("
@@ -261,7 +263,7 @@ def _worker_list(session: str) -> list[dict]:
     prunes dead rows; history lives in the engagement's journal.) Stopped agents stay visible —
     the operator must see what they stopped — and a long hunt shows its most recent ones."""
     try:
-        conn = _facade.sqlite3.connect(str(_facade._swarm_db()), timeout=5)
+        conn = sqlite3.connect(str(_facade._swarm_db()), timeout=5)
         statuses = {r[0]: (r[1] or "") for r in conn.execute(
             "SELECT id, status FROM agents WHERE swarm = ?", (session,)).fetchall()}
         conn.close()
