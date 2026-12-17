@@ -34,7 +34,7 @@ export type Block =
   | { kind: "compacting"; state: "running" | "done"; elapsedMs?: number; ts: string }
   | { kind: "say"; text: string; ts: string }
   | { kind: "answer"; text: string; ts: string }
-  | { kind: "tool"; id: string; name: string; args: unknown; output?: string; ts: string; hidden?: boolean }
+  | { kind: "tool"; id: string; name: string; args: unknown; output?: string; ts: string; hidden?: boolean; running?: boolean }
   | { kind: "error"; text: string; ts?: string; retrying?: boolean; retryInSecs?: number };
 
 /** THE REDUCER IS INCREMENTAL: new events extend the last block when they continue
@@ -108,14 +108,15 @@ export function applyEvents(blocks: Block[], events: PrinterEvent[]): Block[] {
       }
       case "tool-start":
         // An unnamed call is an unknown tool with an honest label, never a crash or a blank row.
-        out.push({ kind: "tool", id: String(e.call?.id ?? ""), name: typeof e.call?.name === "string" && e.call.name ? e.call.name : "unknown tool", args: e.call?.arguments, ts });
+        out.push({ kind: "tool", id: String(e.call?.id ?? ""), name: typeof e.call?.name === "string" && e.call.name ? e.call.name : "unknown tool", args: e.call?.arguments, ts, running: true });
         break;
       case "tool-result": {
         const id = String(e.call?.id ?? "");
         let attached = false;
         for (let i = out.length - 1; i >= 0; i--) {
           if (out[i].kind === "tool" && (out[i] as { id: string }).id === id) {
-            (out[i] as { output?: string }).output = String(e.result ?? "");
+            (out[i] as { output?: string; running?: boolean }).output = String(e.result ?? "");
+            (out[i] as { running?: boolean }).running = false;  // the result landed: the spinner stops
             attached = true;
             break;
           }

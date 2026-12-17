@@ -229,11 +229,15 @@ export function ChatPrinter({ events, sessionKey, working, paused, onSend, onTog
             block carries its own spinner, no extra line; writing command — the say
             landed and the model is composing its tool call. Nothing while a tool
             runs (the block is on screen) and nothing when the turn ends. */}
+        {/* THE SPINNER FOLLOWS THE REAL STATE (operator 2026-12-17): it runs only while the
+            session is actually working AND the last thing on screen is a say or a tool -
+            a tool's own row already carries its running state, and nothing shows once the
+            turn ends. The state is the backend's, never a guess from block position. */}
         {working && last?.kind === "say" && <div className="flex items-center gap-2 px-1 text-xs text-muted-foreground" role="status" aria-label="Writing command">
           <span className="size-3.5 animate-spin rounded-full border-2 border-muted-foreground/30 border-t-foreground" />
           <span>writing command</span>
         </div>}
-        {working && last?.kind === "tool" && <div className="flex items-center gap-2 px-1 text-xs text-muted-foreground" role="status" aria-label="Waiting on command">
+        {working && last?.kind === "tool" && last.running !== false && <div className="flex items-center gap-2 px-1 text-xs text-muted-foreground" role="status" aria-label="Waiting on command">
           <span className="size-3.5 animate-spin rounded-full border-2 border-muted-foreground/30 border-t-foreground" />
           <span>waiting on command</span>
         </div>}
