@@ -27,9 +27,15 @@ export { applyEvents } from "./printer-blocks";
  *  second locally from the delay the backend last reported - so it never
  *  freezes between records, whatever the retry band (5s, 10s, 30s). */
 function ErrorBlock({ text, retrying, retryInSecs, interrupted }: { text: string; retrying?: boolean; retryInSecs?: number; interrupted?: boolean }) {
+  // ALWAYS A COUNTDOWN (operator 2026-12-17): when the record carries a delay it
+  // counts that down; when it does not, it still ticks - a running elapsed counter -
+  // so the card is never frozen at "0s" while a retry is in flight.
   const [left, setLeft] = useState<number | null>(null);
+  const [elapsed, setElapsed] = useState(0);
   useEffect(() => {
-    if (!retrying || !retryInSecs) { setLeft(null); return; }
+    setElapsed(0);
+    if (!retrying) { setLeft(null); return; }
+    if (!retryInSecs) { setLeft(null); const tick = setInterval(() => setElapsed(v => v + 1), 1000); return () => clearInterval(tick); }
     const until = Date.now() + retryInSecs * 1000;
     setLeft(Math.ceil(retryInSecs));
     const timer = setInterval(() => {
@@ -44,7 +50,9 @@ function ErrorBlock({ text, retrying, retryInSecs, interrupted }: { text: string
     <div className="flex items-baseline gap-2">
       {retrying && <span aria-hidden="true" className="size-2 shrink-0 animate-pulse self-center rounded-full bg-destructive" />}
       <span className="font-medium">{interrupted ? "Interrupted" : retrying ? "Retrying" : "Failed"}</span>
-      {retrying && left !== null && <span className="tabular-nums text-destructive/85">in {left}s</span>}
+      {retrying && (left !== null
+        ? <span className="tabular-nums text-destructive/85">in {left}s</span>
+        : <span className="tabular-nums text-destructive/85">{elapsed}s</span>)}
     </div>
     <details className="mt-1">
       <summary className="cursor-pointer text-xs text-destructive/80">{reason.length > 120 ? reason.slice(0, 120) + "…" : reason}</summary>
