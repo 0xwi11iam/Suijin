@@ -322,9 +322,11 @@ def ssh_pull(host: str, remote_path: str, local_path: str = "", user: str = "", 
     engagement home."""
     if not host or not str(remote_path or "").strip():
         return "Error: host and remote_path required."
-    dest = os.path.expanduser(str(local_path or "")) or None
+    from suijin.server.confinement import jail_path
+
+    dest = str(jail_path(os.path.expanduser(str(local_path or "")) or "")) if str(local_path or "").strip() else None
     if dest is None:
-        from suijin.modules.platform.lib import workspace
+        from suijin.server.platform.lib import workspace
 
         dest = str(workspace.home_dir() / os.path.basename(remote_path))
     spec = f"{user + '@' if user else ''}{host}:{remote_path}"

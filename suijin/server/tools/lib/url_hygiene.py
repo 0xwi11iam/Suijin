@@ -109,11 +109,13 @@ def url_merge(path: str, urls: list) -> str:
     """anew — append only the lines the file doesn't already hold
     (append-only dedupe; prints what was added)."""
     try:
-        p = Path(str(path or "").strip())
-        if not p.is_absolute():
-            from suijin.modules.platform.lib.workspace import home_dir
+        # THE WRITE TARGET IS JAILED (operator 2026-12-19): an absolute path used
+        # to append anywhere with no floor and no boundary; jail_path floors system
+        # paths and mirrors outside ones under home/ in contained mode.
+        from suijin.server.confinement import jail_path
 
-            p = Path(home_dir()) / p
+        raw = str(path or "").strip()
+        p = jail_path(raw) if raw else Path(raw)
         existing: set[str] = set()
         if p.exists():
             existing = {ln.strip() for ln in p.read_text(encoding="utf-8", errors="replace").splitlines() if ln.strip()}

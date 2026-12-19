@@ -23,7 +23,7 @@ _MAX_OUTPUT = 4000
 def _sandbox_dir(tag: str) -> "object":
     from pathlib import Path
 
-    from suijin.modules.platform.lib.workspace import WORKSPACE_DIR, engagement_dir
+    from suijin.server.platform.lib.workspace import WORKSPACE_DIR, engagement_dir
 
     h = hashlib.sha1(str(tag).encode()).hexdigest()[:8]
     base = engagement_dir() if engagement_dir() else WORKSPACE_DIR
@@ -33,15 +33,26 @@ def _sandbox_dir(tag: str) -> "object":
 
 
 def _run(cmd: str, cwd, timeout_s: int) -> tuple[int, str, str]:
+    # The command is agent-written code the harness exists to run, so the shell
+    # stays (operators chain pipes/redirects); stdin is closed so a supervisor's
+    # inherited pipe can never hang a container CLI (AGENTS.md cross-env rule).
+    # THE SAME JAIL AS execute_terminal (operator 2026-12-19: the sandbox must
+    # hold on machines you do not own): the harness was an agent-controlled
+    # spawn running unconfined - now it gets the confined env and the OS jail.
     try:
+        from suijin.server.confinement import executor_env, wrap_exec
+
+        argv, _jailed = wrap_exec(["/bin/sh", "-c", cmd])
+        env = executor_env()
         p = subprocess.run(
-            cmd,
-            shell=True,
+            argv,
             cwd=str(cwd),
             timeout=max(1, int(timeout_s)),
             capture_output=True,
             text=True,
             errors="ignore",
+            stdin=subprocess.DEVNULL,
+            env=env,
         )
         return p.returncode, (p.stdout or "")[:_MAX_OUTPUT], (p.stderr or "")[:_MAX_OUTPUT]
     except subprocess.TimeoutExpired:

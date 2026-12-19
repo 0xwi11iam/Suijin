@@ -30,6 +30,7 @@ import contextlib
 import os
 import shutil
 from pathlib import Path
+from suijin.server.platform.lib.swallow import best_effort
 
 BASE_DIR = Path(__file__).resolve().parents[3]  # suijin/ root
 PROJECT_DIR = BASE_DIR.parent  # repo root
@@ -437,8 +438,12 @@ def resolve_workspace_path(file_path: str | Path) -> Path:
             real.relative_to(base_dir().resolve())
             return real
         except ValueError:
-            allowlisted = ["/tmp", "/private/tmp", "/var/tmp", "/private/var/tmp", os.environ.get("HOME", "/tmp")]
-            if any(str(real).startswith(d) for d in allowlisted):
+            # THE SCRATCH ALLOWLIST IS LITERALS ONLY (operator 2026-12-19): the old
+            # list carried the PROCESS's real HOME, so any absolute path under the
+            # operator's home (dotfiles included) was writable through here. Scratch
+            # is /tmp - the home is the engagement's own folder, never an escape.
+            allowlisted = ["/tmp", "/private/tmp", "/var/tmp", "/private/var/tmp"]
+            if any(str(real) == d or str(real).startswith(d + "/") for d in allowlisted):
                 return real
             raise PermissionError(
                 f"Absolute path '{file_path}' resolves to '{real}' which is outside workspace '{WORKSPACE_DIR}'. "
@@ -497,7 +502,7 @@ def ensure_workspace_layout(base_dir: Path | None = None, workspace_dir: Path | 
     # + logs/ + cache/ under ~/.suijin). Remove a stale symlink from
     # the old layout; never create a new one.
     if inner.is_symlink():
-        with contextlib.suppress(OSError):
+        with best_effort('workspace.py:501 inner.unlink()'):
             inner.unlink()
         migrated = True
     elif inner.exists():
@@ -561,5 +566,5 @@ def _migrate_legacy_workspace() -> None:
             with contextlib.suppress(OSError):
                 _sh.copytree(item, engagements_root() / item.name, dirs_exist_ok=True)
     (legacy / ".migrated-v72").write_text(f"migrated {_dt.now().isoformat()}")
-    with contextlib.suppress(OSError):
+    with best_effort("workspace.py:565 legacy.rename(legacy.with_name(f'workspace.retired-{_dt.now("):
         legacy.rename(legacy.with_name(f"workspace.retired-{_dt.now():%Y%m%d_%H%M%S}"))

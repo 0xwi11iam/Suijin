@@ -10,19 +10,19 @@ import xmlrpc.client
 
 
 def _base_dir():
-    from suijin.modules.platform.lib.runtime import BASE_DIR
+    from suijin.server.platform.lib.runtime import BASE_DIR
 
     return BASE_DIR
 
 
 def _truncate(text):
-    from suijin.modules.platform.lib.runtime import truncate
+    from suijin.server.platform.lib.runtime import truncate
 
     return truncate(text)
 
 
 def _msf_port():
-    from suijin.modules.platform.lib.constants import METASPLOIT_RPC_PORT
+    from suijin.server.platform.lib.constants import METASPLOIT_RPC_PORT
 
     return METASPLOIT_RPC_PORT
 
@@ -30,7 +30,7 @@ def _msf_port():
 def _msf_rpc_connect(config):
     """Connect to an msfrpcd daemon and return (proxy, token) or (None, error)."""
     host = config.get("metasploit_rpc_host", "127.0.0.1")
-    from suijin.modules.platform.lib.constants import METASPLOIT_RPC_PORT
+    from suijin.server.platform.lib.constants import METASPLOIT_RPC_PORT
 
     port = int(config.get("metasploit_rpc_port", METASPLOIT_RPC_PORT))
     password = os.environ.get("MSF_RPC_PASSWORD", "")
@@ -56,9 +56,16 @@ def _msf_console_fallback(cmd, config=None):
     import time
 
     out_path = _base_dir() / f".msf_out_{int(time.time())}.txt"
-    full_cmd = f"msfconsole -q -x {shlex.quote(cmd)} -o {shlex.quote(str(out_path))}"
+    # List form, no shell: cmd and out_path are argument VALUES, never parsed.
+    full_cmd = ["msfconsole", "-q", "-x", cmd, "-o", str(out_path)]
     try:
-        subprocess.run(full_cmd, shell=True, timeout=60, capture_output=True, text=True)
+        # JAILED LIKE EVERY AGENT-CONTROLLED SPAWN (operator 2026-12-19): the
+        # msfconsole command is the agent's, so it runs under the OS jail with
+        # the confined env - never bare.
+        from suijin.server.confinement import executor_env, wrap_exec
+
+        argv, _jailed = wrap_exec(full_cmd)
+        subprocess.run(argv, timeout=60, capture_output=True, text=True, stdin=subprocess.DEVNULL, env=executor_env())
         if out_path.exists():
             text = out_path.read_text(encoding="utf-8", errors="replace")
             out_path.unlink(missing_ok=True)

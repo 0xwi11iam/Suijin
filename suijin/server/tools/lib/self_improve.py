@@ -100,6 +100,11 @@ def edit_skill(skill_name: str, new_content: str) -> str:
     Returns:
         Confirmation or error message.
     """
+    # A NAME IS A NAME, NOT A PATH (operator 2026-12-19): an unsanitized skill_name
+    # joined into the package tree could traverse out of it (../../x) and write
+    # anywhere the process can. A skill is one flat file name.
+    if not skill_name or any(part in skill_name for part in ("/", "\\", "..")) or skill_name != skill_name.strip():
+        return f"Error: bad skill name '{skill_name}' - a skill is one file name (no path separators, no '..')."
     skill_path = _skills_dir() / f"{skill_name}.py"
     if not skill_path.exists():
         # List available skills

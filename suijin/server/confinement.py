@@ -30,7 +30,17 @@ session banner), never a silent pretend.
 LOCAL ACCESS (operator ruling 2026-10-30): ``local_access`` (default
 ON) is about the TOOL layer's write targets and reads on the real
 filesystem; it is NOT an exemption from the process jail. The jail and
-the HOME/TMPDIR scoping apply in both modes.
+the HOME/TMPDIR scoping apply in both modes. Said plainly (2026-12-19):
+under local_access the tool-layer jail is a FLOOR-GUARD + relative
+mapper, not containment - an absolute non-system path passes through
+REAL, by the ruling. Containment comes from the process jail (v2) and,
+on an untrusted machine, from the container the box provides.
+
+THE PROCESS JAIL IS PER PLATFORM, ONE CONTRACT: macOS uses
+``sandbox-exec``; Linux uses Landlock through
+:mod:`suijin.server.confinement_landlock` (unprivileged, works inside a
+container too). Where neither is available the run degrades to env-only
+and SAYS SO - never a silent pretend.
 
 Honest scope:
 - READs are unrestricted; NETWORK is unrestricted (the agent probes
@@ -77,7 +87,8 @@ _DEVICE_LITERALS = (
 # directorying is a mess'. Capability-gated by config, with a HARD
 # system floor nothing crosses.
 
-_SYSTEM_FLOOR = (
+#: the floor is per platform (a macOS-only tuple left Linux system dirs writable)
+_SYSTEM_FLOOR_DARWIN = (
     "/System",
     "/private/System",
     "/Library",
@@ -89,7 +100,33 @@ _SYSTEM_FLOOR = (
     "/sbin",
     "/var/db",
     "/private/var/db",
+    "/dev",
+    "/Volumes",
+    "/Applications",
+    "/private/var/root",
 )
+_SYSTEM_FLOOR_LINUX = (
+    "/boot",
+    "/proc",
+    "/sys",
+    "/dev",
+    "/run",
+    "/lib",
+    "/lib64",
+    "/etc",
+    "/usr",
+    "/bin",
+    "/sbin",
+    "/root",
+    "/snap",
+    "/media",
+    "/mnt",
+    "/srv",
+    "/opt",
+    "/var/lib",
+)
+#: safety floors are deliberately hardcoded, never config (standing ruling)
+_SYSTEM_FLOOR = _SYSTEM_FLOOR_DARWIN if sys.platform == "darwin" else _SYSTEM_FLOOR_LINUX
 
 
 def is_system_path(p) -> bool:
@@ -110,7 +147,7 @@ def local_access_enabled() -> bool:
     the agent's folder and the OS jail still runs when available
     (see :func:`confinement_status`)."""
     try:
-        from suijin.modules.platform.lib.config_loader import load_config
+        from suijin.server.platform.lib.config_loader import load_config
 
         return bool(load_config().get("local_access", True))
     except Exception:  # noqa: BLE001 — a config hiccup never weakens the floor
@@ -154,7 +191,7 @@ def jail_path(raw, root: Path | None = None) -> Path:
             p.resolve().relative_to(root.resolve())
         except ValueError:
             # outside: check the operator-surface allowlist (workspace paths)
-            from suijin.modules.platform.lib.workspace import WORKSPACE_DIR
+            from suijin.server.platform.lib.workspace import WORKSPACE_DIR
 
             try:
                 rel = p.relative_to(WORKSPACE_DIR)
@@ -172,7 +209,7 @@ _SANDBOX_EXEC = "/usr/bin/sandbox-exec"
 
 
 def _engagement_root():
-    from suijin.modules.platform.lib.workspace import engagement_dir
+    from suijin.server.platform.lib.workspace import engagement_dir
 
     return engagement_dir()
 
@@ -195,6 +232,25 @@ def sandbox_exec_available() -> bool:
     return sys.platform == "darwin" and Path(_SANDBOX_EXEC).is_file()
 
 
+def landlock_available() -> bool:
+    """True when Linux Landlock (>= 5.13) can jail this process - no privileges,
+    no user namespace, so it works on a host AND inside a container."""
+    if sys.platform != "linux":
+        return False
+    from suijin.server.confinement_landlock import abi_version
+
+    return abi_version() > 0
+
+
+def jail_backend() -> str:
+    """Which process jail this host can actually run: sandbox-exec, landlock or none."""
+    if sandbox_exec_available():
+        return "sandbox-exec"
+    if landlock_available():
+        return "landlock"
+    return ""
+
+
 def _real(path) -> str:
     # strict=False: HOME/TMPDIR may not exist yet when the profile is
     # rendered (the tmp dir is created moments later) and resolve() on a
@@ -207,7 +263,7 @@ def _strict() -> bool:
     """executor_sandbox config — ON by default, off only when the operator
     pins the key to false in config.json (file value wins)."""
     try:
-        from suijin.modules.platform.lib.config_loader import load_config
+        from suijin.server.platform.lib.config_loader import load_config
 
         return bool(load_config().get("executor_sandbox", True))
     except Exception:  # noqa: BLE001 — a config hiccup never weakens to off
@@ -241,7 +297,7 @@ def executor_env(root: Path | None = None) -> dict:
     env["HOME"] = str(home)
     env["TMPDIR"] = str(tmp)
     with contextlib.suppress(Exception):
-        from suijin.modules.platform.lib.workspace import caches_dir
+        from suijin.server.platform.lib.workspace import caches_dir
 
         browsers = caches_dir() / "ms-playwright"
         browsers.mkdir(parents=True, exist_ok=True)
@@ -259,7 +315,7 @@ def _sandbox_profile(root: Path | None = None, workspace=None) -> str:
     /private/tmp, and a subpath rule written against the symlinked
     spelling matches nothing (the jail then denies the agent's own
     HOME writes too)."""
-    from suijin.modules.platform.lib.workspace import WORKSPACE_DIR
+    from suijin.server.platform.lib.workspace import WORKSPACE_DIR
 
     root = Path(root) if root else _engagement_root()
     ws = Path(workspace) if workspace else WORKSPACE_DIR
@@ -284,10 +340,23 @@ def wrap_exec(cmd: list, root: Path | None = None, workspace=None, strict: bool 
     deprecation/absence degrades to env-level confinement, never a lie."""
     if strict is None:
         strict = _strict()
-    if not (strict and sandbox_exec_available()):
+    if not strict:
         return list(cmd), False
-    profile = _sandbox_profile(root=root, workspace=workspace)
-    return [_SANDBOX_EXEC, "-p", profile, *cmd], True
+    if sandbox_exec_available():
+        profile = _sandbox_profile(root=root, workspace=workspace)
+        return [_SANDBOX_EXEC, "-p", profile, *cmd], True
+    if landlock_available():
+        # the same allowed paths as the darwin profile, applied by the helper
+        from suijin.server.platform.lib.workspace import WORKSPACE_DIR
+
+        agent = Path(root) if root else _engagement_root()
+        ws = Path(workspace) if workspace else WORKSPACE_DIR
+        allow = [str(agent), str(agent / "home"), str(ws), "/tmp"]
+        argv = [sys.executable, "-m", "suijin.server.confinement_landlock"]
+        for directory in allow:
+            argv += ["--allow", _real(directory)]
+        return [*argv, "--", *cmd], True
+    return list(cmd), False
 
 
 def confinement_status(root: Path | None = None) -> dict:
@@ -303,13 +372,11 @@ def confinement_status(root: Path | None = None) -> dict:
     env_home = _real(Path(folder) / "home")
     env_tmp = _real(Path(folder) / "home" / "tmp")
     strict = _strict()
-    available = sandbox_exec_available()
-    if strict and available:
-        return {"jailed": True, "reason": "", "env_home": env_home, "env_tmpdir": env_tmp, "folder": folder}
+    backend = jail_backend() if strict else ""
+    if backend:
+        return {"jailed": True, "reason": "", "backend": backend, "env_home": env_home, "env_tmpdir": env_tmp, "folder": folder}
     if not strict:
         reason = "executor_sandbox is off in config"
-    elif not available:
-        reason = "no OS sandbox on this host (sandbox-exec is macOS-only)"
-    else:  # pragma: no cover - the two branches above cover every case
-        reason = "unknown"
-    return {"jailed": False, "reason": reason, "env_home": env_home, "env_tmpdir": env_tmp, "folder": folder}
+    else:
+        reason = "no OS sandbox on this host (no sandbox-exec and the kernel has no Landlock)"
+    return {"jailed": False, "reason": reason, "backend": "", "env_home": env_home, "env_tmpdir": env_tmp, "folder": folder}

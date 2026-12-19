@@ -18,7 +18,7 @@ with contextlib.suppress(Exception):  # noqa: BLE001 — never break import
 
 
 def _base_dir():
-    from suijin.modules.platform.lib.runtime import BASE_DIR
+    from suijin.server.platform.lib.runtime import BASE_DIR
 
     return BASE_DIR
 
@@ -28,7 +28,7 @@ def _session():
     v = globals().get("global_session")
     if v is not None:
         return v
-    from suijin.modules.platform.lib.runtime import global_session
+    from suijin.server.platform.lib.runtime import global_session
 
     return global_session
 
@@ -40,14 +40,14 @@ def __getattr__(name):
 
 
 def _truncate(text):
-    from suijin.modules.platform.lib.runtime import truncate
+    from suijin.server.platform.lib.runtime import truncate
 
     return truncate(text)
 
 
 def _ws():
     """Platform workspace accessors, resolved lazily (module boundary rule)."""
-    from suijin.modules.platform.lib import workspace
+    from suijin.server.platform.lib import workspace
 
     return workspace
 
@@ -102,7 +102,7 @@ def http_request(method, url, headers=None, body="", credential=""):
             # THROTTLED absorbs inline (the guard already slept)
 
         # Rate limit check
-        from suijin.modules.tools.lib.session_aware import get_session, is_rate_limited, record_response
+        from suijin.server.tools.lib.session_aware import get_session, is_rate_limited, record_response
 
         if is_rate_limited(url):
             return f"RATE LIMITED: Target {url} is throttling requests. Wait and retry with jitter."
@@ -118,7 +118,7 @@ def http_request(method, url, headers=None, body="", credential=""):
         # Stealth identity (v5.1): one sticky realistic browser per
         # process, full header set. Caller-supplied headers always win.
         try:
-            from suijin.modules.platform.lib.stealth import browser_identity, pace
+            from suijin.server.platform.lib.stealth import browser_identity, pace
 
             for k, v in browser_identity().items():
                 req_headers.setdefault(k, v)
@@ -175,7 +175,13 @@ def http_request(method, url, headers=None, body="", credential=""):
 
 def apply_patch(vulnerability, file_path="lab.py"):
     """Apply a pre-defined security patch to the target file."""
-    full_path = _base_dir() / file_path
+    # THE PATH IS JAILED (operator 2026-12-19): it reads AND rewrites an existing
+    # file at an agent-supplied path, so it goes through the same floor the other
+    # writers do. The lab default stays relative (resolved against the base dir).
+    from suijin.server.confinement import jail_path
+
+    _raw = Path(str(file_path)).expanduser()
+    full_path = jail_path(_raw if _raw.is_absolute() else _base_dir() / _raw)
     if not full_path.exists():
         return f"Error: {file_path} not found."
 
