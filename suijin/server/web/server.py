@@ -73,7 +73,12 @@ def _host_allowed(host: str | None) -> bool:
 async def _host_allowlist_guard(request, call_next):
     if not _host_allowed(request.headers.get("host")):
         return JSONResponse({"error": "refused: Host is not this console's loopback origin"}, status_code=403)
-    return await call_next(request)
+    response = await call_next(request)
+    # NO-CACHE FOR THE WHOLE SITE (operator 2026-12-19): every response says
+    # revalidate, so a rebuild (stable filenames) is on screen after one plain
+    # reload - the browser never trusts a stale copy of anything again.
+    response.headers.setdefault("Cache-Control", "no-cache")
+    return response
 
 
 def _ws_origin_ok(websocket: "WebSocket") -> bool:
@@ -112,6 +117,7 @@ app.include_router(_data_router)
 _UI_DIST = Path(__file__).resolve().parents[3] / "server" / "web" / "console-ui" / "dist"
 
 from suijin.server.web.console_page import CONSOLE_HTML as _PAGE_HTML
+from suijin.server.platform.lib.swallow import best_effort
 
 PAGE = None  # marker; index() serves the built UI (fallback: _PAGE_HTML)
 
@@ -156,6 +162,9 @@ def swarms():
     from suijin.server.data import query
 
     return JSONResponse(query("swarms"))
+
+
+#: (caching is one middleware's opinion — see _host_allowlist_guard)
 
 
 @app.get("/")
@@ -288,7 +297,7 @@ def _cleanup_orphan_agents():
     this function imported a name that did not exist inside a suppress, so it never ran."""
     import signal
 
-    with contextlib.suppress(Exception):
+    with best_effort('server.py:292 os.kill(pid, 0)'):
         from suijin.server.mesh.bus import discover_bus
         from suijin.server.web.console_api import _ws
 
@@ -305,7 +314,7 @@ def _cleanup_orphan_agents():
             except OSError:
                 continue                    # already gone
             if not coordinator_up and _parent_pid(pid) == 1:
-                with contextlib.suppress(ProcessLookupError, PermissionError):
+                with best_effort('server.py:309 os.kill(pid, signal.SIGKILL)'):
                     os.kill(pid, signal.SIGKILL)
                     killed += 1
             else:
@@ -336,7 +345,7 @@ async def say(body: dict):
     if not msg:
         return JSONResponse({"ok": False, "error": "msg required"})
     delivered = False
-    with contextlib.suppress(Exception):
+    with best_effort('server.py:340 f.write(f"{_t.strftime(\'%m-%d %H:%M:%S\')}|{os.getpid()}|oper'):
         import time as _t
 
         from suijin.server.agent.lib.mesh import mesh_dir
@@ -399,7 +408,7 @@ async def ws(websocket: WebSocket):
     except (WebSocketDisconnect, Exception):
         pass
     finally:
-        with _lock, contextlib.suppress(ValueError):
+        with _lock, best_effort('server.py:403 _listeners.remove((websocket, q))'):
             _listeners.remove((websocket, q))
 
 
