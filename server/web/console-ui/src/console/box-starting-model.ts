@@ -19,10 +19,17 @@ export const BOX_POLL_LIMIT = 45;
 export type BoxPoll = { found: true; running: boolean; name?: string } | { found: false };
 
 /** The reducer: a running box wins; a box that exists but is not running is waited out
- *  until the limit; at the limit the reason is exact about what was actually seen. */
+ *  until the limit; at the limit the reason is exact about what was actually seen.
+ *  NEVER PUT A BOX'S NAME ON ANOTHER BOX'S STATE (2026-12-18): the operator's name is
+ *  the label, only a poll of THAT box may promote it - a poll of some other pool member
+ *  can never resolve or rename this wait. */
 export function nextBoxState(state: BoxStartState, poll: BoxPoll): BoxStartState {
   if (state.phase !== "starting") return state;
   const name = (poll.found && poll.name) || state.name;
+  if (poll.found && poll.running && poll.name && poll.name !== state.name) {
+    // a different box running is not this box running: keep waiting for ours
+    return { ...state, polls: state.polls + 1 };
+  }
   if (poll.found && poll.running) return { phase: "running", name };
   const polls = state.polls + 1;
   if (polls >= BOX_POLL_LIMIT) {

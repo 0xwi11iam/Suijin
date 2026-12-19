@@ -472,6 +472,10 @@ def _desk_session(session: str) -> dict:
     with _chat_lock:
         chatting = session in _chat_running
     status = "waiting" if paused or waiting else "working" if working or chatting else "idle"
+    # STARTING IS THE BACKEND'S FACT, NOT A TIMER (operator 2026-12-18): a spawn in flight
+    # (naming call, box start, agent boot) is known here - the UI no longer guesses from the
+    # session's age and drops to "idle" mid-start when it runs past an arbitrary window.
+    starting = session in _inflight_hunts
     # THE REAL TITLE (field 2026-11-17: "example.com" displayed as "example com" — the title was
     # rebuilt from the slug, which ate the dot). The typed title is stored in engagement.json.
     # A session made before short titles (2026-11-28) holds the whole prompt in both `name` and
@@ -508,6 +512,7 @@ def _desk_session(session: str) -> dict:
         # the sidebar nests chats/swarms/engagements under their box by this.
         "box": str(meta.get("box") or ""),
         "role": "root",
+        "starting": starting,
         "kind": _session_kind(meta),
         "targetKey": target.lower(),
         "targetLabel": label,
@@ -562,7 +567,7 @@ def _runtime() -> dict | None:
     if _runtime_cache["value"] and _t.time() - _runtime_cache["at"] < 30:
         return _runtime_cache["value"]
     with contextlib.suppress(Exception):
-        from suijin.modules.platform.lib.config_loader import load_config
+        from suijin.server.platform.lib.config_loader import load_config
 
         cfg = load_config() or {}
         provider = str(cfg.get("provider") or "z-ai").lower()
@@ -594,7 +599,7 @@ def _runtime() -> dict | None:
 
 def load_config_safe() -> dict:
     with contextlib.suppress(Exception):
-        from suijin.modules.platform.lib.config_loader import load_config
+        from suijin.server.platform.lib.config_loader import load_config
 
         return load_config() or {}
     return {}
@@ -1010,7 +1015,7 @@ def _qualified_model(model: str) -> str:
         if owner:
             return f"{owner}:{raw}"
     with contextlib.suppress(Exception):
-        from suijin.modules.platform.lib.config_loader import load_config
+        from suijin.server.platform.lib.config_loader import load_config
 
         cfg = load_config() or {}
         provider = str(cfg.get("provider") or "").strip()

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { usePersistentState } from "@/lib/use-persistent-state";
 import { useQuery } from "@tanstack/react-query";
 import { Box, ChevronDown, Monitor } from "lucide-react";
@@ -68,15 +68,23 @@ export function BoxSelector({ disabled, onBoxChange }: { disabled?: boolean; onB
     setPending(true);
     setAnswer(null);
     try {
-      const result = await webFetchJson<{ ok?: boolean; error?: string; created?: number }>("/api/ops/boxes/summon", {
+      const result = await webFetchJson<{ ok?: boolean; error?: string; created?: number; ready?: boolean }>("/api/ops/boxes/summon", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ n: sandboxes.length + 1, engagement: name }),
       });
       if (result.error) { setAnswer({ text: result.error, failed: true }); return; }
-      // THE STARTING BOX SCREEN (operator 2026-12-16): the summon is accepted → a
-      // fullscreen spinner with the box's name, then the normal UI once the box runs.
+      // THE BOX IS THE NAME THE OPERATOR TYPED (operator 2026-12-18: "in the location it
+      // shows whatever I said... selected for the box"). The registry row is created under
+      // that label by the summon; the selector shows it as selected from now on.
+      setSelected(name);
+      onBoxChange?.(name);
+      // A SUMMON THAT SAYS READY IS READY (operator 2026-12-18: no Starting forever): the
+      // route starts the boxes and answers ready - the screen only waits when it is not.
       setOverlay(null);
+      if (result.ready) { setAnswer(null); return; }
+      // THE STARTING BOX SCREEN (operator 2026-12-16): the summon is accepted but still
+      // starting → a fullscreen spinner with the box's name, then the normal UI once it runs.
       setStarting({ phase: "starting", name, polls: 0 });
       setStartAttempt(attempt => attempt + 1);
     } catch (cause) {
@@ -111,11 +119,36 @@ export function BoxSelector({ disabled, onBoxChange }: { disabled?: boolean; onB
   }, [starting, startAttempt, webFetchJson]);
   useEffect(() => {
     if (starting?.phase !== "running") return;
-    setSelected(starting.name);
-    onBoxChange?.(starting.name);
+    // NEVER WEAKEN THE CHOICE (operator 2026-12-18): the poll may resolve to a container's
+    // own name, but the operator's typed name was already selected at create - only fall
+    // back to the polled name when nothing was chosen yet.
+    setSelected(current => (current && current !== "this-computer" ? current : starting.name));
     const done = window.setTimeout(() => setStarting(null), 600);
     return () => window.clearTimeout(done);
   }, [starting]);
+
+  // TELL THE SUBMIT WHERE THE SWARM RUNS, ALWAYS (operator 2026-12-18): a box picked in an
+  // earlier visit (persisted) must ride the next engagement too, not only a fresh click.
+  const reportBox = useRef(onBoxChange);
+  reportBox.current = onBoxChange;
+  useEffect(() => { reportBox.current?.(selected === "new" ? DEFAULT_BOX_NAME : selected); }, [selected]);
+
+  // A REMEMBERED BOX THAT NO LONGER EXISTS COMES BACK AS A ROW (operator 2026-12-19, live:
+  // the location showed box-001 while the dropdown - the registry - did not list it and the
+  // sidebar had no folder). The pick is permanent; the registry row is what every surface
+  // reads, so a missing row is re-created once the list is known (never while it loads).
+  const ensured = useRef("");
+  useEffect(() => {
+    if (selected === "this-computer" || selected === "new" || !boxes.data) return;
+    if (ensured.current === selected) return;
+    if (sandboxes.some(box => box.name === selected)) { ensured.current = selected; return; }
+    ensured.current = selected;
+    void webFetchJson("/api/ops/boxes/summon", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ n: 0, engagement: selected }),
+    }).then(() => boxes.refetch()).catch(() => { /* the next render retries */ });
+  }, [selected, boxes.data, sandboxes]);
 
   return <>
     <div className="flex min-w-0 shrink-0 items-center gap-1">

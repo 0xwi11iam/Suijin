@@ -24,6 +24,7 @@ import { PageHeader, PageContent } from "@/components/page-header";
 import { EmptyState, ErrorState, LoadingState } from "@/components/state-panel";
 import {
   CvssBadge,
+  TargetBadge,
   ExpIdBadge,
   StatusBadge,
 } from "@/components/status-badges";
@@ -707,9 +708,6 @@ function ExplainFinding({ findingId }: { findingId: string }) {
   const api = useBackendApi();
   const [open, setOpen] = useState(false);
   const [prompt, setPrompt] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [answer, setAnswer] = useState("");
-  const [saved, setSaved] = useState("");
   const [error, setError] = useState("");
   const [copied, setCopied] = useState(false);
   const openDialog = async () => {
@@ -729,41 +727,18 @@ function ExplainFinding({ findingId }: { findingId: string }) {
       setTimeout(() => setCopied(false), 1500);
     } catch { setError("Clipboard unavailable. Select and copy the text manually."); }
   };
-  const analyse = async () => {
-    setBusy(true);
-    setError("");
-    setAnswer("");
-    setSaved("");
-    try {
-      const result = await api.webFetchJson<{ path: string; markdown: string }>(`/api/findings/${encodeURIComponent(findingId)}/explain`, { method: "POST", body: "{}" });
-      setSaved(result.path);
-      setAnswer(result.markdown);
-    } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "Analysis failed.");
-    } finally {
-      setBusy(false);
-    }
-  };
   return <>
     <Button variant="outline" size="sm" onClick={() => void openDialog()}><Sparkles className="size-4" />Explain</Button>
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogContent className="max-h-[88dvh] overflow-y-auto sm:max-w-5xl">
         <DialogHeader>
           <DialogTitle>Explain this finding</DialogTitle>
-          <DialogDescription>Copy the prompt to another AI, or let the local model analyse it and write a Markdown report to your Desktop.</DialogDescription>
+          <DialogDescription>Copy the prompt to another AI.</DialogDescription>
         </DialogHeader>
-        <div className="grid gap-4 md:grid-cols-2">
-          <div className="space-y-2">
-            <div className="flex items-center justify-between"><h3 className="text-sm font-medium">Prompt to paste</h3><Button variant="ghost" size="sm" onClick={() => void copyPrompt()}>{copied ? "Copied" : <><Copy className="size-3.5" />Copy</>}</Button></div>
-            <textarea readOnly value={prompt} aria-label="Explain prompt" className="min-h-[300px] w-full resize-y rounded-[var(--radius-panel)] border border-border bg-muted/20 p-3 font-mono text-xs leading-5 text-muted-foreground outline-none" />
-          </div>
-          <div className="space-y-3">
-            <h3 className="text-sm font-medium">Local analysis</h3>
-            <Button onClick={() => void analyse()} disabled={busy}>{busy ? "Generating…" : "Analyse for me"}</Button>
-            {saved ? <p className="break-all text-xs text-muted-foreground">Saved to {saved}</p> : null}
-            {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : null}
-            {answer ? <div className="console-markdown max-h-[46dvh] overflow-auto rounded-[var(--radius-panel)] border border-border bg-muted/20 p-3 text-xs leading-5"><Markdown text={answer} /></div> : null}
-          </div>
+        <div className="space-y-2">
+          <div className="flex items-center justify-between"><h3 className="text-sm font-medium">Prompt to paste</h3><Button variant="ghost" size="sm" onClick={() => void copyPrompt()}>{copied ? "Copied" : <><Copy className="size-3.5" />Copy</>}</Button></div>
+          <textarea readOnly value={prompt} aria-label="Explain prompt" className="min-h-[300px] w-full resize-y rounded-[var(--radius-panel)] border border-border bg-muted/20 p-3 font-mono text-xs leading-5 text-muted-foreground outline-none" />
+          {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : null}
         </div>
       </DialogContent>
     </Dialog>
@@ -959,7 +934,11 @@ function ThreadListItem({
           {helperText ? <p className="line-clamp-2 text-xs leading-5 text-muted-foreground">{helperText}</p> : null}
         </div>
         <div className="flex flex-wrap items-start gap-2 sm:flex-col sm:justify-center">
-          <CvssBadge score={group.latest.cvssScore} severity={group.latest.severity} />
+          <div className="flex flex-wrap items-center gap-1.5">
+            <CvssBadge score={group.latest.cvssScore} severity={group.latest.severity} />
+            {/* the target it was found for, right beside the severity (operator 2026-12-19) */}
+            <TargetBadge target={group.latest.target || group.latest.engagement} />
+          </div>
         </div>
         <div className="flex flex-wrap items-center gap-2 sm:flex-col sm:items-end sm:justify-center">
           {group.latest.triageStatus !== "new" ? <StatusBadge value={group.latest.triageStatus} /> : null}

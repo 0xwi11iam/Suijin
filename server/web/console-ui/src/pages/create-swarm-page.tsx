@@ -47,6 +47,8 @@ export function CreateSwarmPage() {
   const [knownTargets, setKnownTargets] = useState<string[]>([]);
   // The location picker reads the boxes the operator actually has (the registry).
   const [knownBoxes, setKnownBoxes] = useState<string[]>([]);
+  // A failed read must not look like "you have no boxes/targets": name it.
+  const [pickListError, setPickListError] = useState("");
   useEffect(() => {
     let alive = true;
     webFetchJson<{ boxes?: Array<{ id?: string; name?: string; state?: string }> }>("/api/ops/boxes/registry")
@@ -56,7 +58,7 @@ export function CreateSwarmPage() {
           .filter(box => (box.state ?? "") !== "archived")
           .map(box => String(box.name || box.id || "")).filter(Boolean));
       })
-      .catch(() => {});
+      .catch((cause: unknown) => { if (alive) setPickListError(`Could not load your boxes: ${cause instanceof Error ? cause.message : String(cause)}`); });
     return () => { alive = false; };
   }, [webFetchJson]);
   useEffect(() => {
@@ -71,7 +73,7 @@ export function CreateSwarmPage() {
         }
         setKnownTargets([...labels]);
       })
-      .catch(() => {});
+      .catch((cause: unknown) => { if (alive) setPickListError(`Could not load your targets: ${cause instanceof Error ? cause.message : String(cause)}`); });
     return () => { alive = false; };
   }, [webFetchJson]);
   const update = (fn: (previous: CreateSwarmState) => CreateSwarmState) => setState(fn);
@@ -79,6 +81,7 @@ export function CreateSwarmPage() {
   // breakpoint); the two-pane grid only starts where both minimums fit.
   return <main aria-label="Create Swarm" className="min-h-0 flex-1 overflow-y-auto bg-background min-[861px]:grid min-[861px]:h-full min-[861px]:grid-cols-[minmax(440px,1fr)_minmax(340px,0.85fr)] min-[861px]:overflow-hidden">
     <section aria-label="Swarm form" className="flex min-h-0 min-w-0 flex-col px-5 py-7 min-[861px]:px-14 min-[861px]:pb-7 min-[861px]:pt-10">
+      {pickListError && <p role="alert" className="mb-4 rounded-[var(--radius-menu,12px)] bg-destructive/10 px-4 py-3 text-sm text-destructive">{pickListError}</p>}
       <CreateSwarmForm state={state} setState={update} knownTargets={knownTargets} knownBoxes={knownBoxes} />
     </section>
     <aside aria-label="Preview" className="flex min-h-0 min-w-0 flex-col gap-[18px] border-t border-border bg-card px-5 py-7 min-[861px]:border-l min-[861px]:border-t-0 min-[861px]:px-10 min-[861px]:pb-[30px] min-[861px]:pt-10">

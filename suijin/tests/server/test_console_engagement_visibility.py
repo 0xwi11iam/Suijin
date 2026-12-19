@@ -106,8 +106,8 @@ def no_hunt(rt, monkeypatch):
     hunts: list[dict] = []
     started = threading.Event()
 
-    def fake_hunt(mission, host_n=0, boxed_n=0, swarm="", model="", mode="", permissions="", agent_kind="engagement"):
-        hunts.append({"mission": mission, "host_n": host_n, "boxed_n": boxed_n, "swarm": swarm})
+    def fake_hunt(mission, host_n=0, boxed_n=0, swarm="", model="", mode="", permissions="", agent_kind="engagement", box_name=""):
+        hunts.append({"mission": mission, "host_n": host_n, "boxed_n": boxed_n, "swarm": swarm, "box_name": box_name})
         started.set()
 
     monkeypatch.setattr(lifecycle, "run_swarm_hunt", fake_hunt)
@@ -402,6 +402,16 @@ def test_the_first_message_into_a_never_started_engagement_spawns_it_with_the_wh
     with (rt.ws / "engagements" / made["id"] / "events.jsonl").open() as handle:
         records = [json.loads(line) for line in handle]
     assert [record["kind"] for record in records] == ["user.message"] and records[0]["content"] == LONG_MISSION
+
+
+def test_the_picked_box_is_where_the_hunt_spawns(rt, no_hunt):
+    """operator 2026-12-18: a box picked in the hero is the engagement's location -
+    the spawn is boxed, in THAT box, never a host agent beside it."""
+    made = console_api.sessions_create({"title": LONG_MISSION, "kind": "engagement", "box": "box-001"})["session"]
+    console_api.session_message(made["id"], {"text": "start"})
+    assert no_hunt.started.wait(5)
+    assert no_hunt.hunts[0]["boxed_n"] == 1 and no_hunt.hunts[0]["host_n"] == 0
+    assert no_hunt.hunts[0]["box_name"] == "box-001"
 
 
 def test_turns_of_a_later_pass_are_not_merged_into_the_first(rt):

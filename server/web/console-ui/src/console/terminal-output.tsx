@@ -97,20 +97,12 @@ export function TerminalOutput({ text, label }: { text: string; label?: string }
       {label && <div className="border-b border-border/60 px-3 py-1.5 text-[11px] text-muted-foreground">{label}</div>}
       {/* A terminal is monospaced by definition — a proportional face breaks column alignment
           that commands rely on (ls, tables, diffs). This is the only mono left on purpose. */}
-      <pre className="whitespace-pre-wrap break-words px-3 py-2 text-[12.5px] leading-5" style={{ fontFamily: "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" }}>
+      {/* RAW STDOUT (operator 2026-12-18): "all black except white text, all raw stdout."
+          The terminal's own colours are not ours to paint - every segment prints in the
+          foreground white; the escape codes are still consumed, never shown. */}
+      <pre className="whitespace-pre-wrap break-words px-3 py-2 text-[12.5px] leading-5 text-white" style={{ fontFamily: "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" }}>
         {segments.map((segment, index) => (
-          <span
-            key={index}
-            style={{
-              color: segment.style.colour,
-              fontWeight: segment.style.bold ? 600 : undefined,
-              fontStyle: segment.style.italic ? "italic" : undefined,
-              textDecoration: segment.style.underline ? "underline" : undefined,
-              opacity: segment.style.dim ? 0.65 : undefined,
-            }}
-          >
-            {segment.text}
-          </span>
+          <span key={index}>{segment.text}</span>
         ))}
       </pre>
     </div>

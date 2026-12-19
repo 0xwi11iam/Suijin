@@ -12,9 +12,19 @@ export function leaderSwarmOf(sessionId?: string | null): string | null {
   return match ? match[1]! : null;
 }
 
-/** What a sidebar row or thread header calls the session: "Leader" for a leader chat,
- *  the given title otherwise (empty titles fall back to the id). */
-export function sessionLabel(sessionId: string | null | undefined, title?: string | null): string {
-  if (leaderSwarmOf(sessionId)) return "Leader";
+/** What a leader chat's own swarm is called, for the label: "To Swarm" when the
+ *  session was started from a box (the swarm files under banner-<box>), "Leader"
+ *  otherwise. box comes from the session's own metadata (operator 2026-12-18). */
+export function leaderLabel(sessionId: string | null | undefined, box?: string | null): string {
+  const swarm = leaderSwarmOf(sessionId);
+  if (!swarm) return "";
+  return (String(box || "").trim() || swarm.startsWith("banner-")) ? "To Swarm" : "Leader";
+}
+
+/** What a sidebar row or thread header calls the session: the leader label for a
+ *  leader chat, the given title otherwise (empty titles fall back to the id). */
+export function sessionLabel(sessionId: string | null | undefined, title?: string | null, box?: string | null): string {
+  const leader = leaderLabel(sessionId, box);
+  if (leader) return leader;
   return String(title || "").trim() || String(sessionId || "");
 }

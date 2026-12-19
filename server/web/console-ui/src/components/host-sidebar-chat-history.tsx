@@ -47,14 +47,19 @@ function hostLabel(host: { id?: string; name?: string; platform?: { os?: string 
   return named || "This Host";
 }
 
+/** The box a session files under (the backend stamps `box` on every session row). */
+function boxOfSession(row: { session: unknown }): string {
+  return String((row.session as { box?: string }).box || "").trim();
+}
+
 /** One box-level row: This Computer or a box, collapsed by default persistence, its
  *  contents at ONE indent level (a box can hold many swarms/engagements). */
 function BoxDisclosure({ name, icon: Icon, status, rows, forceOpen }: { name: string; icon: React.ComponentType<{ className?: string }>; status?: string; rows: () => React.ReactNode; forceOpen?: boolean }) {
   const [open, setOpen] = usePersistentState<Record<string, boolean>>("host-sidebar-boxes", {});
   const isOpen = open[name] ?? (name === "This Host");
   useEffect(() => { if (forceOpen) setOpen(current => ({ ...current, [name]: true })); }, [forceOpen]);
-  return <Disclosure open={isOpen} onOpenChange={value => setOpen(current => ({ ...current, [name]: value }))} className="mb-0.5" triggerClassName="group flex h-7 w-full items-center gap-1.5 rounded-[var(--radius-control)] px-2 text-xs text-muted-foreground hover:bg-muted/50" summary={<><Icon className="size-3.5 shrink-0" /><span className="min-w-0 flex-1 truncate text-left font-medium text-foreground/80">{name}</span>{status && <span className="shrink-0 text-[10px] text-muted-foreground/70">{status}</span>}<ChevronDown className="size-3 shrink-0 transition-transform group-aria-expanded:rotate-180" /></>}>
-    <div className="mb-1 flex flex-col gap-0.5 pl-2">{rows()}</div>
+  return <Disclosure open={isOpen} onOpenChange={value => setOpen(current => ({ ...current, [name]: value }))} className="mb-0.5" triggerClassName="group flex h-6 w-full items-center gap-1.5 rounded-[var(--radius-control)] px-2 text-xs text-muted-foreground hover:bg-muted/50" summary={<><Icon className="size-3.5 shrink-0" /><span className="min-w-0 flex-1 truncate text-left font-medium text-foreground/80">{name}</span>{status && <span className="shrink-0 text-[10px] text-muted-foreground/70">{status}</span>}<ChevronDown className="size-3 shrink-0 transition-transform group-aria-expanded:rotate-180" /></>}>
+    <div className="flex flex-col gap-px pl-2">{rows()}</div>
   </Disclosure>;
 }
 
@@ -156,10 +161,11 @@ const HostChatGroup = memo(function HostChatGroup({ host, navigationVersion, onS
   const [folderState, setFolderState] = usePersistentState<Record<string, boolean>>(`host-sidebar-target-folders:${host.id}`, {});
   const folders = useMemo(() => {
     const map = new Map<string, { key: string; label: string; rows: (typeof rows)[number][]; timestamp: number; working: boolean; chat: boolean }>();
-    for (const row of rows) {
+    // This Host's own folders: boxed sessions live under their box row instead.
+    for (const row of rows.filter(row => !boxOfSession(row))) {
       // Not about an engagement — a chat, a question, a tool test — files together under one folder,
       // General, so it never clutters the target folders (operator 2026-11-27).
-      const { key, label, general } = sessionFolder(row.session as (typeof row.session) & { targetKey?: string; targetLabel?: string; kind?: string });
+      const { key, label, general } = sessionFolder(row.session as (typeof row.session) & { targetKey?: string; targetLabel?: string; kind?: string; box?: string });
       let folder = map.get(key);
       if (!folder) { folder = { key, label, rows: [], timestamp: 0, working: false, chat: general }; map.set(key, folder); }
       folder.rows.push(row);
@@ -170,13 +176,13 @@ const HostChatGroup = memo(function HostChatGroup({ host, navigationVersion, onS
       ? a.label.localeCompare(b.label)
       : b.timestamp - a.timestamp || a.label.localeCompare(b.label)));
   }, [rows, sort]);
-  const renderRow = (row: (typeof rows)[number]) => {
+  const renderRow = (row: (typeof rows)[number], depth = 1) => {
         const session = row.session;
         const title = sidebarChatTitle(row);
         const isSaved = row.kind === "saved";
         const selected = openingId === session.id || selectedBackendId === host.id && selectedId === session.id;
-        return <div key={row.key} data-ui-selected={selected || undefined} className="sidebar-history-row group relative z-10 flex min-w-0 items-start rounded-[var(--radius-control)] hover:bg-muted/50">
-          <Button variant="row" size="sm" asChild className="min-w-0 flex-1 justify-start px-3 font-normal h-auto min-h-8 py-1.5">
+        return <div key={row.key} data-ui-selected={selected || undefined} style={depth > 1 ? { marginLeft: (depth - 1) * 12 } : undefined} className="sidebar-history-row group relative z-10 flex min-w-0 items-start rounded-[var(--radius-control)] hover:bg-muted/50">
+          <Button variant="row" size="sm" asChild className="min-w-0 flex-1 justify-start px-3 font-normal h-auto min-h-7 py-1">
             <a onPointerEnter={() => { if (prefetchTimer.current) clearTimeout(prefetchTimer.current); prefetchTimer.current = setTimeout(() => prefetch(session.id, isSaved), 80); }} onPointerLeave={() => { if (prefetchTimer.current) clearTimeout(prefetchTimer.current); }} onFocus={() => prefetch(session.id, isSaved)} aria-busy={openingId === session.id || undefined} href={backendRouteHref(host.id, `/chats/${isSaved ? "saved/" : ""}${encodeURIComponent(session.id)}`)} draggable={true} onDragStart={event => { suppressClickUntil.current = Number.POSITIVE_INFINITY; event.dataTransfer.setData(CHAT_DRAG_MIME, JSON.stringify({ id: session.id, sessionId: session.id, backendId: host.id, title, saved: isSaved })); event.dataTransfer.effectAllowed = "copy"; }} onDragEnd={() => { suppressClickUntil.current = Date.now() + 350; }} onClick={event => { if (Date.now() < suppressClickUntil.current) { event.preventDefault(); return; } if (!event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey && event.button === 0) { event.preventDefault(); if (isSaved) void resume(session.id, title); else { if (currentApi.client.backendId === host.id && row.kind === "live") cache.setQueryData<import("@/engine/shared").DesktopConsoleSession[]>(["console-sessions"], previous => [...(previous ?? []).filter(item => item.id !== session.id), row.session]); open(session.id, title); } } }}><span title={title} className="line-clamp-2 min-w-0 flex-1 text-left leading-snug"><span className="block whitespace-normal break-words">{title}</span></span></a>
           </Button>
           {row.kind === "live" && ["working", "cancelling"].includes(row.session.status) && <span role="status" aria-label={row.session.status === "cancelling" ? "Stopping" : "Working"} className={cn("mr-2 flex size-4 shrink-0 items-center justify-center self-start mt-[9px] text-muted-foreground", !readOnly && "group-hover:opacity-0 group-has-[:focus-visible]:opacity-0 [@media(hover:none)]:opacity-0")}><ActivityMark compact /></span>}
@@ -258,6 +264,12 @@ const HostChatGroup = memo(function HostChatGroup({ host, navigationVersion, onS
   const Icon = Server;
   if (offline && rows.length === 0) return null;
   const boxRows = boxes.data?.sandboxes ?? [];  // this row's own read (the component owns its boxes)
+  // A SESSION FILES UNDER ITS BOX (operator 2026-12-18: "a box folder shows in the
+  // sidebar"). The backend stamps `box` on every session; This Host keeps the ones
+  // with none, each box row holds its own - same rows, one level deeper.
+  // registered boxes with no live sandbox row still get their folder (the registry is durable)
+  const boxNames = [...new Set([...boxRows.map(box => box.name), ...rows.map(boxOfSession).filter(Boolean)])];
+  const rowsFor = (boxName: string) => rows.filter(row => (boxName ? boxOfSession(row) === boxName : !boxOfSession(row)));
   const [boxOpen, setBoxOpen] = useState<string | null>(null);
   // the box rename overlay: {id, name} while open (operator 2026-12-16: one big input)
   const [boxRename, setBoxRename] = useState<{ id: string; name: string } | null>(null);
@@ -267,23 +279,23 @@ const HostChatGroup = memo(function HostChatGroup({ host, navigationVersion, onS
   const swarmFor = (folderKey: string, folderLabel: string) =>
     (swarms.data?.swarms ?? []).find(item => (item.target_label || item.target || "").toLowerCase() === folderLabel.toLowerCase())
     ?? (swarms.data?.swarms ?? []).find(item => item.id === folderKey);
-  return <div className="mb-2">
+  return <div className="mb-1">
     {history.isError && !history.data ? <Button size="xs" variant="ghost" onClick={() => void history.refetch()}>Retry loading chats</Button> : history.isPending ? <ChatHistorySkeleton /> : <div className="relative isolate">
       <SelectionHighlight activeKey={`${selectedBackendId}:${openingId ?? selectedId}`} revision={rows.map(row => row.key).join(":") + JSON.stringify(folderState)} />
-      <div className="mb-1 flex flex-col gap-0.5">
+      <div className="flex flex-col gap-0.5">
         {/* The dev console also opens by right-click here (operator 2026-12-16): the rail's
             Memory row is the desktop-only entry; this row exists at every width. */}
         <Button variant="row" size="sm" asChild className="justify-start px-3 font-normal text-muted-foreground" onContextMenu={event => { event.preventDefault(); window.dispatchEvent(new CustomEvent("suijin-devconsole")); }}><Link to="/chats?new=1"><MessageSquare className="size-3.5" />New chat</Link></Button>
         <Button variant="row" size="sm" asChild className="justify-start px-3 font-normal text-muted-foreground"><Link to="/chats?new=1&kind=engagement"><Crosshair data-rail-icon="New engagement" className="size-3.5" />New engagement</Link></Button>
       </div>
-      {/* BOXES AT ONE INDENT LEVEL (operator 2026-12-16): This Computer first, then each
-          box; a box holds many swarms/engagements, so its chats nest one level deeper. */}
-      <BoxDisclosure name="This Host" icon={Monitor} rows={() => <>
-        {folders.length === 0 && <p className="px-3 py-2 text-xs text-muted-foreground">{filter ? "No matching chats." : "No chats yet."}</p>}
+      {/* NO "THIS HOST" LEVEL (operator 2026-12-19): the host's folders sit directly in
+          the rail; only real boxes get their own level. */}
+      <div className="flex flex-col gap-0.5">
+        {folders.length === 0 && <p className="px-3 py-1.5 text-xs text-muted-foreground">{filter ? "No matching chats." : "No chats yet."}</p>}
         {folders.map(folder => {
           const open = folderState[folder.key] ?? true;
-          const row = <Disclosure key={folder.key} open={open} onOpenChange={value => setFolderState(current => ({ ...current, [folder.key]: value }))} className="mb-0.5" triggerClassName="group flex h-7 w-full items-center gap-1.5 rounded-[var(--radius-control)] px-2 text-xs text-muted-foreground hover:bg-muted/50" summary={<><Folder className="size-3.5 shrink-0" /><span className="min-w-0 flex-1 truncate text-left font-medium text-foreground/80">{folder.label}</span><span className="shrink-0 rounded-full bg-muted px-1.5 py-0.5 font-mono text-[10px] tabular-nums">{folder.rows.length}</span><ChevronDown className="size-3 shrink-0 transition-transform group-aria-expanded:rotate-180" /></>}>
-            <div className="mb-1 flex flex-col gap-0.5 pl-2">
+          const row = <Disclosure key={folder.key} open={open} onOpenChange={value => setFolderState(current => ({ ...current, [folder.key]: value }))} className="mb-0.5" triggerClassName="group flex h-6 w-full items-center gap-1.5 rounded-[var(--radius-control)] px-2 text-xs text-muted-foreground hover:bg-muted/50" summary={<><Folder className="size-3.5 shrink-0" /><span className="min-w-0 flex-1 truncate text-left font-medium text-foreground/80">{folder.label}</span><span className="shrink-0 rounded-full bg-muted px-1.5 py-0.5 font-mono text-[10px] tabular-nums">{folder.rows.length}</span><ChevronDown className="size-3 shrink-0 transition-transform group-aria-expanded:rotate-180" /></>}>
+            <div className="flex flex-col gap-px pl-2">
               {folder.rows.map(row => renderRow(row))}
             </div>
           </Disclosure>;
@@ -301,8 +313,9 @@ const HostChatGroup = memo(function HostChatGroup({ host, navigationVersion, onS
             { label: "Move", icon: <MoveRight className="size-3.5" />, reason: "the backend has no swarm move" },
           ]}>{row}</IconContextMenu>;
         })}
-      </>} />
-      {boxRows.map(box => {
+      </div>
+      {boxNames.map(boxName => {
+        const box = boxRows.find(item => item.name === boxName) ?? { name: boxName, running: false, status: "" };
         // the registry id the verbs address (the box rows carry it); no id = no registry verbs
         const boxId = (box as { box_id?: string }).box_id ?? "";
         const verb = (name: string, body?: Record<string, unknown>, ok?: string) =>
@@ -317,7 +330,13 @@ const HostChatGroup = memo(function HostChatGroup({ host, navigationVersion, onS
             { label: "Export", icon: <MoveRight className="size-3.5" />, ...verb("export", { dest: "~/Desktop" }, "Box exported to your Desktop") },
             { label: "Delete", icon: <Trash2 className="size-3.5" />, danger: true, confirm: `Delete ${box.name}? Its folder and rows go together.`, ...verb("delete", undefined, "Box deleted") },
           ] : []),
-        ]}><BoxDisclosure name={box.name} icon={Box} forceOpen={boxOpen === box.name} status={box.running ? "" : box.status === "starting" ? "starting" : ""} rows={() => <p className="px-3 py-2 text-xs text-muted-foreground">No chats filed under this box yet.</p>} /></IconContextMenu>;
+        ]}><BoxDisclosure name={box.name} icon={Box} forceOpen={boxOpen === box.name} status={box.running ? "" : box.status === "starting" ? "starting" : ""} rows={() => {
+          // the box's own sessions, nested one level deeper than This Host's rows
+          const boxSessions = rowsFor(box.name);
+          return boxSessions.length
+            ? <>{boxSessions.map(row => renderRow(row, 2))}</>
+            : <p className="px-3 py-2 text-xs text-muted-foreground">No chats filed under this box yet.</p>;
+        }} /></IconContextMenu>;
       })}
     </div>}
     {error && <p role="alert" className="px-2 py-1 text-xs text-destructive">{error}</p>}

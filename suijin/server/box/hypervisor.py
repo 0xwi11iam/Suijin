@@ -36,6 +36,7 @@ import subprocess
 import threading
 import time
 from pathlib import Path
+from suijin.server.platform.lib.swallow import best_effort
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent.parent
 DOCKERFILE = REPO_ROOT / "suijin" / "server" / "box" / "sandbox.Dockerfile"
@@ -284,7 +285,7 @@ def build_image(force: bool = False, on_log=print) -> str:
             timeout=1800,
         )
     finally:
-        with contextlib.suppress(Exception):
+        with best_effort('hypervisor.py:288 _sh.rmtree(ctx, ignore_errors=True)'):
             import shutil as _sh
 
             _sh.rmtree(ctx, ignore_errors=True)
@@ -413,7 +414,7 @@ def pool_target() -> int:
     idle boxes exist ONLY when summoned (sandbox summon N) or configured
     (sandbox_pool_size). Spawns create what they need on demand."""
     with contextlib.suppress(Exception):
-        from suijin.modules.platform.lib.config_loader import load_config
+        from suijin.server.platform.lib.config_loader import load_config
 
         cfg = load_config() or {}
         return max(0, int(cfg.get("sandbox_pool_size", cfg.get("sandbox", {}).get("pool_size", 0))))
@@ -538,6 +539,15 @@ def spawn_sandbox_agent(coordinator: str, identity: str, engagement: str = "defa
         on_log(f"  ✗ start failed: {out[:150]} — removing the dead container")
         _docker("rm", "-f", name, timeout=30)
         return None
+    # THE SPAWNED SWARM FILES UNDER ITS BOX (operator 2026-12-18: a made box shows in
+    # the dropdown and gets its folder in the sidebar). The registry's members are
+    # SESSION ids - file the engagement session there; a registry hiccup never fails
+    # a live spawn.
+    if box_id:
+        with contextlib.suppress(Exception):
+            from suijin.server.box import box_registry as _reg
+
+            _reg.file_session(engagement, box_id)
     # refill lazily in the background — spawn stays sub-second
     threading.Thread(target=pool_refill, kwargs={"coordinator": coordinator}, daemon=True).start()
     return name

@@ -43,6 +43,7 @@ import { DropdownMenu } from "@/ui/components/dropdown-menu";
 import { ChatInput } from "@/components/ui/chat-input";
 import { type CatalogProvider } from "./model-picker";
 import { unconfiguredModelHint } from "../model-key-hint";
+import { useEffortLevels } from "../model-effort-picker";
 import { stripProvider } from "../model-source";
 import { registerSuijinBrandImages } from "./brand-art";
 import { BoxSelector, HERO_BOX_KEY } from "./box-selector";
@@ -480,8 +481,13 @@ export const SuijinHome = forwardRef<HeroBridge, SuijinHomeProps>(function Suiji
   };
 
   const current = runtime?.runtime;
+  const heroEfforts = useEffortLevels(current?.model);
   const modelKey = current?.providerId && current.model ? `${current.providerId}:${current.model}` : "";
-  const modelLabel = (modelKey && catalog.labels.get(modelKey)) || current?.model || "";
+  // THE LABEL IS THE BARE MODEL (operator 2026-12-19: "subq-live:subq-savant-1.4 ...
+  // we already know that" - the row already shows the maker's icon and "via <provider>").
+  // catalog.labels can be the qualified provider:model id; strip the provider half.
+  const rawLabel = (modelKey && catalog.labels.get(modelKey)) || current?.model || "";
+  const modelLabel = rawLabel.includes(":") ? rawLabel.slice(rawLabel.lastIndexOf(":") + 1) : rawLabel;
   const effort = runtime?.effort && runtime.effort !== "off" ? runtime.effort : "";
   // SAY IT BEFORE THE SEND (operator 2026-11-17): the chip names a model even when no
   // provider key is on file; the warning line says the key is missing first.
@@ -552,9 +558,10 @@ export const SuijinHome = forwardRef<HeroBridge, SuijinHomeProps>(function Suiji
             <div className="flex min-h-8 min-w-0 items-center justify-between gap-3 pb-1.5 pl-4 pr-4 text-muted-foreground">
               <div className="flex min-w-0 flex-1 items-center gap-3">
                 <ContextSelector label="Start a" value={kind} options={KINDS} onChange={chooseKind} disabled={closed} />
-                {/* CHATS GO TO THE HOST (operator 2026-12-17): a box is a location
-                    only for engagements - a chat never picks one. */}
-                {isEngagement && <BoxSelector disabled={closed} />}
+                {/* A BOX IS A LOCATION FOR BOTH KINDS (operator 2026-12-18): an
+                    engagement runs IN the box; a chat started there is the
+                    swarm's LEADER chat ("To Swarm"), not a General chat. */}
+                <BoxSelector disabled={closed} />
                 {isEngagement && (
                   <ContextSelector label="Mode" value={mode} options={MODES} onChange={chooseMode} disabled={closed} />
                 )}
@@ -625,7 +632,9 @@ export const SuijinHome = forwardRef<HeroBridge, SuijinHomeProps>(function Suiji
                   providerId: current?.providerId,
                   model: current?.model,
                   label: displayName(modelLabel),
-                  efforts: [],
+                  // THE MODEL'S OWN LADDER (operator 2026-12-19): fetched per model, so the
+                  // effort control offers exactly what this model accepts - never a fixed list.
+                  efforts: heroEfforts,
                   effort,
                   hint: modelHint,
                   pending: catalogPending,

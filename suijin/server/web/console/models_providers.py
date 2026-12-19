@@ -164,20 +164,36 @@ def providers():
 
 @router.get("/api/console/models")
 def models():
+    """The model catalog for the console's pickers: the CONFIGURED providers'
+    real model ids (the same source available-models uses), never a
+    hardcoded placeholder list attributed to whatever provider happens to be
+    active (operator 2026-12-18: a SubQ-configured machine listed GLM models
+    under SubQ's name). Unconfigured providers contribute nothing; the
+    configured pick is always present even when a live listing is empty."""
     cfg = _facade._cfg()
     primary = _facade._active_model_id(cfg)
-    # THE ROWS SPEAK FOR THE CONFIGURED PROVIDER (beta 2026-12-13, the stray triangle):
-    # a literal "z-ai" here labeled a deepseek-configured instance's rows with another
-    # provider's key, and the composer's key hint read the model as not connected. This
-    # catalog is still the small placeholder list — wiring it to the full models.dev
-    # catalog is the Leader's call — but its attribution must not lie.
     provider = str(cfg.get("provider") or "zai")
     routing = cfg.get("model_routing") or {}
-    cat = [
-        {"id": primary, "provider": provider, "price": "coding plan", "contextWindowTokens": 200000, "source": "account"},
-        {"id": "glm-4.7-air", "provider": provider, "price": "coding plan", "contextWindowTokens": 128000, "source": "account"},
-        {"id": "glm-4.6", "provider": provider, "price": "coding plan", "contextWindowTokens": 200000, "source": "public-catalog"},
-    ]
+    cat: list[dict] = []
+    seen: set[tuple[str, str]] = set()
+    # the active provider's rows come first - the picker leads with what runs
+    configured = sorted(
+        (entry for entry in _facade.provider_catalog()["providers"] if entry.get("configured")),
+        key=lambda entry: entry["key"] != provider,
+    )
+    for entry in configured:
+        key = entry["key"]
+        for mid in _facade._provider_model_ids(key):
+            if (key, mid) in seen:
+                continue
+            seen.add((key, mid))
+            cat.append({"id": mid, "provider": key, "price": "", "contextWindowTokens": 0, "source": "provider"})
+    # the operator's own pick is always a row, live listing or not
+    for pick in (primary, str(cfg.get("model") or "")):
+        pick = pick.split(":", 1)[-1]
+        if pick and (provider, pick) not in seen:
+            seen.add((provider, pick))
+            cat.insert(0, {"id": pick, "provider": provider, "price": "", "contextWindowTokens": 0, "source": "account"})
     return {"models": cat, "providerId": provider, "diagnostics": [],
             "roles": [routing.get("planner") or "planner", routing.get("worker") or primary]}
 

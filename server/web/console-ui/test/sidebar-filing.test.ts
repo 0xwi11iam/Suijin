@@ -28,6 +28,13 @@ describe("where a session files", () => {
     expect(folder({ kind: "engagement", targetKey: "   ", targetLabel: "" }).general).toBe(true);
   });
 
+  it("files a boxed session under its box, agreeing with the location (2026-12-19)", () => {
+    expect(folder({ kind: "engagement", box: "box-001", targetKey: "github", targetLabel: "GitHub" })).toEqual({ key: "box:box-001", label: "box-001", general: false });
+    expect(folder({ kind: "chat", box: " box-001 ", targetKey: "" }).key).toBe("box:box-001");
+    // an empty box changes nothing
+    expect(folder({ kind: "engagement", box: "", targetKey: "github", targetLabel: "GitHub" }).key).toBe("github");
+  });
+
   it("files a run about a target under that target", () => {
     expect(folder({ kind: "engagement", targetKey: "shop.example", targetLabel: "shop.example" })).toEqual({ key: "shop.example", label: "shop.example", general: false });
     expect(folder({ kind: "engagement", targetKey: "k", target: "shop.example" }).label).toBe("shop.example");

@@ -623,20 +623,21 @@ button.json-toggle:hover {
   --cyan-hairline-strong: rgba(34, 211, 238, 0.38);
 }
 
-/* glass is dead: opaque panels again, but with the cyan hairline */
+/* NO CYAN ON THE BOXES (operator 2026-12-19): panels, stats and overview cards
+   take the app's plain border like everything else - no accent hairline. */
 .dark [data-panel], .dark [data-stat], .dark [data-overview-card] {
-  border: 1px solid var(--cyan-hairline);
+  border: 1px solid hsl(var(--border));
   box-shadow: 0 6px 22px rgba(0, 0, 0, 0.32);
 }
 .dark [data-stat], .dark [data-panel] { transition: border-color 0.25s ease, background-color 0.25s ease; }
-.dark [data-stat]:hover { border-color: var(--cyan-hairline-strong); background-color: #191b1e; }
+.dark [data-stat]:hover { border-color: hsl(var(--border)); background-color: #191b1e; }
 
 .dark button { transition: border-color 0.25s ease, background-color 0.25s ease, color 0.25s ease; }
 .dark .bg-secondary {
-  border: 1px solid var(--cyan-hairline);
+  border: 1px solid hsl(var(--border));
   border-radius: calc(var(--radius-control, 8px) + 4px);
 }
-.dark .bg-secondary:hover { border-color: var(--cyan-hairline-strong); background-color: #26292e; }
+.dark .bg-secondary:hover { border-color: hsl(var(--border)); background-color: #26292e; }
 
 /* icons: colour lives here */
 .dark svg.lucide { color: color-mix(in srgb, #22d3ee 45%, var(--muted-foreground)); transition: color 0.25s ease; }

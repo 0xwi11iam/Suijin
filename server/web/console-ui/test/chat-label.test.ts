@@ -14,6 +14,13 @@ describe("the leader chat's label", () => {
     expect(sessionLabel("ping", "")).toBe("ping");
     expect(sessionLabel("ping", null)).toBe("ping");
   });
+  it("reads To Swarm when the leader chat was started from a box (2026-12-18)", () => {
+    // the box's swarm files under banner-<box>; a box on the session says so even before that
+    expect(sessionLabel("leader-banner-box-001", "x")).toBe("To Swarm");
+    expect(sessionLabel("leader-swarm-qa-1", "x", "box-001")).toBe("To Swarm");
+    // an ordinary chat's box never changes its title
+    expect(sessionLabel("hello", "hello", "box-001")).toBe("hello");
+  });
   it("names the swarm behind a leader session", () => {
     expect(leaderSwarmOf("leader-swarm-qa-1")).toBe("swarm-qa-1");
     expect(leaderSwarmOf("hello-regression")).toBeNull();

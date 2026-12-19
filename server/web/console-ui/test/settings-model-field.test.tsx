@@ -64,14 +64,14 @@ describe("the settings model field", () => {
   it("typing a listed model's exact id sends exactly one write", async () => {
     const { patches } = setup();
     const input = (await screen.findAllByPlaceholderText("provider:model — pick from the list or type it"))[0]!;
-    // the catalog must be in before an exact id can be known
-    await waitFor(() => expect(screen.queryAllByText(/via /).length).toBeGreaterThan(0));
+    // the catalog must be in before an exact id can be known (the panel button enables with it)
+    await waitFor(async () => expect((await screen.findAllByRole("button", { name: "Show models" }))[0]!.hasAttribute("disabled")).toBe(false));
     fireEvent.change(input, { target: { value: "zai:glm-5.3" } });
     await waitFor(() => expect(patches).toEqual([{ key: "model_1", value: "zai:glm-5.3", scope: "global" }]));
   });
   it("picking from the panel sends exactly one write", async () => {
     const { patches } = setup();
-    await waitFor(() => expect(screen.queryAllByText(/via /).length).toBeGreaterThan(0));
+    await waitFor(async () => expect((await screen.findAllByRole("button", { name: "Show models" }))[0]!.hasAttribute("disabled")).toBe(false));
     const buttons = await screen.findAllByRole("button", { name: "Show models" });
     fireEvent.click(buttons[0]!);
     const option = await screen.findByRole("option", { name: /glm-5\.3/ });

@@ -26,6 +26,10 @@ describe("the starting box", () => {
     const next = nextBoxState(starting(0), { found: true, running: false, name: "suijin-sbx-pool-9" });
     expect(next.phase === "starting" && next.name).toBe("suijin-sbx-pool-9");
   });
+  it("another box running never resolves or renames this box's wait (2026-12-18)", () => {
+    const next = nextBoxState(starting(3), { found: true, running: true, name: "some-other-box" });
+    expect(next).toEqual(starting(4));
+  });
   it("a fetch error fails at once with the route's own words", () => {
     const failed = pollErrorState(starting(2), "HTTP 500");
     expect(failed).toEqual({ phase: "failed", name: "box-001", reason: "HTTP 500" });

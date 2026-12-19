@@ -587,7 +587,7 @@ function ConsolePageContent({embeddedSessionId,embeddedBackendId,onOpenDockChat,
           // A CHAT is a conversation with Suijin and never spawns a hunt; an ENGAGEMENT does.
           const chat = hero.kind !== "engagement";
           if (!chat && hero.mode === "pentest" && !hero.attachments.length) { setNotice("Upload a text scope document before starting a pentest."); heroBridge.current?.reject("Upload a text scope document before starting a pentest."); return; }
-          const created = await createOwnedSession({ title: text.slice(0, 120), spawn: !chat && !hero.attachments.length, kind: chat ? "chat" : "engagement", role: "audit", autonomyMode: DEFAULT_AUTONOMY_MODE, permissions: hero.permissions, mode: hero.mode, model: hero.model, ...(hero.box && !chat ? { box: hero.box } : {}) } as ConsoleCreateSessionInput).catch((error: unknown) => { setNotice(error instanceof Error ? error.message : "Couldn't start the chat. Try again."); return null; });
+          const created = await createOwnedSession({ title: text.slice(0, 120), spawn: !chat && !hero.attachments.length, kind: chat ? "chat" : "engagement", role: "audit", autonomyMode: DEFAULT_AUTONOMY_MODE, permissions: hero.permissions, mode: hero.mode, model: hero.model, ...(hero.box ? { box: hero.box } : {}) } as ConsoleCreateSessionInput).catch((error: unknown) => { setNotice(error instanceof Error ? error.message : "Couldn't start the chat. Try again."); return null; });
           creatingSession.current = false;
           if (!created) { setNotice("Couldn't start the chat. Try again."); heroBridge.current?.reject("Couldn't start the chat. Try again."); return; }
           justCreated.current = created.id;
@@ -749,7 +749,7 @@ function ConsolePageContent({embeddedSessionId,embeddedBackendId,onOpenDockChat,
  * transcript as a chat — reasoning rows, tool rows, a composer that steers — under one slim
  * strip. The stats dashboard hides behind the Details toggle; Pause/Resume live on the strip. */
 function EngagementWorkspaceHeader({ session, agentActive, showDetails, onToggleDetails, transcript, details, onPause, onResume, onStop, onDelete }: {
-  session: { id: string; title?: string; targetLabel?: string; target?: string; status?: string; paused?: boolean; kind?: string; createdAt?: string };
+  session: { id: string; title?: string; targetLabel?: string; target?: string; status?: string; paused?: boolean; kind?: string; createdAt?: string; starting?: boolean };
   /** No agent-produced record yet — the spawn is still waking. Blank air here read
    * as a dead page (operator screenshot 2026-11-30), so we say what's happening. */
   agentActive?: boolean;
@@ -766,11 +766,11 @@ function EngagementWorkspaceHeader({ session, agentActive, showDetails, onToggle
   // Anything not ended can pause — the roster may lag the status by a second,
   // and the strip must never read dead while an agent hunts (2026-11-29).
   const live = !["stopped", "done", "deleted", "cancelled"].includes(session.status || "");
-  // "Starting" = freshly created and nothing alive yet: the blank air after submit
-  // (up to ten seconds) read as a dead page (operator 2026-11-30). Freshness comes
-  // from the folder's own createdAt — a 90s window. Old idle engagements just say idle.
-  const fresh = Date.now() - Date.parse(session.createdAt || "") < 90_000;
-  const starting = live && !paused && !agentActive && fresh;
+  // "Starting" = the backend says a spawn is in flight and nothing from the agent is on
+  // screen yet (operator 2026-12-18: a long start must stay Starting, never snap to idle).
+  // The old rule guessed from createdAt with a 90s window - a start that outlived the
+  // window silently became "idle" mid-flight.
+  const starting = live && !paused && !agentActive && Boolean(session.starting);
   // THE STRIP IS GONE (operator 2026-11-30, "delete the Google VRP strip with details,
   // just delete it"): no title row, no badges, no Details toggle — the engagement page is
   // the transcript, exactly like a chat. Starting keeps the air alive.

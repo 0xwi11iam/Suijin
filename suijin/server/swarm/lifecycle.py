@@ -66,6 +66,7 @@ def kill_agent(identity: str, sig: int = 15) -> bool:
 
 import time
 from pathlib import Path
+from suijin.server.platform.lib.swallow import best_effort
 
 _log = logging.getLogger(__name__)
 
@@ -556,7 +557,7 @@ def _spawn_agent(
 
         _track_hunt_pid(proc.pid)
     # the folder shows its population: one status file per agent, inside the swarm
-    with contextlib.suppress(Exception):
+    with best_effort("lifecycle.py:560 (agent_home.parent / 'status.json').write_text(json.dumps({'"):
         (agent_home.parent / "status.json").write_text(json.dumps({
             "identity": identity, "pid": proc.pid, "kind": agent_kind,
             "model": model, "tier": str(model).lower() if str(model).lower() in {"m1", "m2", "m3"} else "",
@@ -604,8 +605,13 @@ def run_swarm_spawn(args=None) -> int:
         # uses, so the one-box rule holds on every path - the runner included.
         from suijin.server.box import box_registry as _box_reg
 
-        _swarm_box = next((row for row in _box_reg.listing() if row.get("name") == "swarm-box"), None) \
-            or _box_reg.create("swarm-box")
+        # THE BOX THE OPERATOR PICKED IS THE BOX (operator 2026-12-18): the session's
+        # location (hero selector / sidebar) names an existing registry row - use it.
+        # "swarm-box" stays the fallback only when no box was named.
+        _wanted = str(getattr(args, "box", "") or "").strip()
+        _swarm_box = next((row for row in _box_reg.listing() if _wanted and row.get("name") == _wanted), None) \
+            or next((row for row in _box_reg.listing() if row.get("name") == "swarm-box"), None) \
+            or _box_reg.create(_wanted or "swarm-box")
         with contextlib.suppress(Exception):  # a box hiccup never fails the spawn
             if _swarm_box.get("state") != "running":
                 _swarm_box = _box_reg.start(str(_swarm_box["id"]))
@@ -739,7 +745,7 @@ def _spawn_tui(addr: tuple[str, int], swarm_name: str, console) -> int:
 
         # LOAD THE OPERATOR'S ACTUAL CONFIG — the old bare dict fell back
         # to deepseek (the code default) instead of the operator's provider
-        from suijin.modules.platform.lib.config_loader import load_config
+        from suijin.server.platform.lib.config_loader import load_config
         from suijin.server.redteam.lib.redteamer import run_red_team_async
 
         config = load_config()
@@ -837,7 +843,7 @@ def _resolve_agent_fragment(fragment: str) -> tuple[str, str] | None:
     ):
         aid = pf.stem.replace("suijin-agent-", "")
         if frag in aid.lower():
-            with contextlib.suppress(Exception):
+            with best_effort('lifecycle.py:846 os.kill(int(pf.read_text().strip()), 0)'):
                 os.kill(int(pf.read_text().strip()), 0)  # alive check
                 return ("host", aid)
 
@@ -888,7 +894,7 @@ def run_swarm_attach(args=None) -> int:
         )[:10]:
             aid = pf.stem.replace("suijin-agent-", "")
             alive = "  "
-            with contextlib.suppress(Exception):
+            with best_effort('lifecycle.py:897 os.kill(int(pf.read_text().strip()), 0)'):
                 os.kill(int(pf.read_text().strip()), 0)
                 alive = "●"
             console.print(f"  host {alive} {aid}")
@@ -914,7 +920,7 @@ def run_swarm_attach(args=None) -> int:
             proc = subprocess.Popen(["docker", "logs", "-f", "--tail", "40", ref], stdin=subprocess.DEVNULL)
         proc.wait()
     except KeyboardInterrupt:
-        with contextlib.suppress(Exception):
+        with best_effort('lifecycle.py:923 proc.terminate()'):
             proc.terminate()
         console.print("\n[dim]detached[/dim]")
     return 0
@@ -950,7 +956,7 @@ def run_swarm_resume(args=None) -> int:
 
     console = Console()
     flag = bus_port_file().parent / "pause-swarm"
-    with contextlib.suppress(OSError):
+    with best_effort('lifecycle.py:959 flag.unlink(missing_ok=True)'):
         flag.unlink(missing_ok=True)
     # broadcast resume on the bus
     addr = _bus_addr()
@@ -1012,6 +1018,7 @@ def run_swarm_hunt(
     mode: str = "",
     permissions: str = "",
     agent_kind: str = "engagement",
+    box_name: str = "",
 ) -> int:
     """`suijin swarm hunt "<title>"` — start a hunt by TITLE.
 
@@ -1028,7 +1035,7 @@ def run_swarm_hunt(
     # A FRESH SPAWN IS AN ORDER TO RUN (operator 2026-11-30, "random pausing"): a stale
     # fleet pause flag from an earlier session froze every engagement at its first turn
     # for an hour and a half. Spawning clears it; Stop writes it, Start clears it.
-    with contextlib.suppress(OSError):
+    with best_effort("lifecycle.py:1038 bus_port_file().parent.joinpath('pause-swarm').unlink(missin"):
         from suijin.server.mesh.bus import bus_port_file
 
         bus_port_file().parent.joinpath("pause-swarm").unlink(missing_ok=True)
@@ -1077,7 +1084,7 @@ def run_swarm_hunt(
         import types as _types
 
         r = run_swarm_spawn(
-            _types.SimpleNamespace(tui=False, swarm=swarm_name, count=0, sandbox=boxed_n, mission=title, model=model, mode=mode, permissions=permissions, agent_kind=agent_kind)
+            _types.SimpleNamespace(tui=False, swarm=swarm_name, count=0, sandbox=boxed_n, mission=title, model=model, mode=mode, permissions=permissions, agent_kind=agent_kind, box=box_name)
         )
         rc = rc or r
     for _ in range(host_n):
@@ -1214,7 +1221,7 @@ def run_swarm_stop_all(args=None) -> int:
     # 3. stop the coordinator last (it hosts the bus)
     from suijin.server.mesh.bus import bus_port_file
 
-    with contextlib.suppress(OSError):
+    with best_effort('lifecycle.py:1224 bus_port_file().unlink(missing_ok=True)'):
         bus_port_file().unlink(missing_ok=True)
     with contextlib.suppress(Exception):
         subprocess.run(["pkill", "-f", "suijin.server.swarm.coordinator"], capture_output=True, timeout=5)

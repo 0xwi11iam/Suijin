@@ -14,6 +14,7 @@ from fastapi import APIRouter, Body, HTTPException  # noqa: F401
 from fastapi.responses import JSONResponse  # noqa: F401
 
 import suijin.server.web.console_api as _facade  # the shared core + state
+from suijin.server.platform.lib.swallow import best_effort
 
 router = APIRouter()  # this domain's routes; assembled into the console router
 
@@ -205,7 +206,11 @@ def sessions_create(body: dict = Body(default={})):
             try:
                 from suijin.server.swarm.structured import start_structured
 
-                t = start_structured(full or title, workers_per_cat=workers_per_cat, model=_facade._qualified_model(str(body.get("model") or "")))
+                # THE PICKED BOX IS THE NODE (operator 2026-12-18): a structured
+                # engagement stamped with a box spawns its hierarchy IN that box,
+                # never on the host beside it.
+                _box = str(_facade._session_engagement_meta(name).get("box") or "").strip()
+                t = start_structured(full or title, workers_per_cat=workers_per_cat, model=_facade._qualified_model(str(body.get("model") or "")), node="box" if _box else "host")
                 if t.get("ok"):
                     _facade._emit(name, {"type": "notice", "text":
                                  f"structured swarm up: 1 leader · "
@@ -276,12 +281,16 @@ def sessions_create(body: dict = Body(default={})):
             if not _m:
                 _rt = _facade._runtime() or {}
                 _m = str(_rt.get("model") or "")
+            # THE PICKED BOX IS WHERE THE HUNT RUNS (operator 2026-12-18): a session
+            # stamped with a box spawns its agent IN that box; no box keeps the host path.
+            _box = str(_meta.get("box") or "").strip()
             rc = run_swarm_hunt(
-                _facade._mission_with_settings(name), host_n=1, boxed_n=0, swarm=name,
+                _facade._mission_with_settings(name), host_n=1 if not _box else 0, boxed_n=1 if _box else 0, swarm=name,
                 model=_facade._qualified_model(_m),
                 mode=str(_meta.get("mode") or ""),
                 permissions=str(_meta.get("permissions") or ""),
-                agent_kind="engagement")
+                agent_kind="engagement",
+                box_name=_box)
             if rc != 0:
                 # run_swarm_hunt refuses in words (capacity, no coordinator) and returns
                 # non-zero — that silence read as "working forever" on the walk
@@ -412,11 +421,13 @@ def session_message(session_id: str, body: dict = Body(default={})):
                 # ONE AGENT — see the spawn-gate comment in sessions_create
                 stored = _facade._qualified_model(str(_facade._session_engagement_meta(session_id).get("model") or ""))
                 _meta = _facade._session_engagement_meta(session_id)
+                _box = str(_meta.get("box") or "").strip()
                 run_swarm_hunt(
-                    _facade._mission_with_settings(session_id), host_n=1, boxed_n=0, swarm=session_id, model=stored,
+                    _facade._mission_with_settings(session_id), host_n=1 if not _box else 0, boxed_n=1 if _box else 0, swarm=session_id, model=stored,
                     mode=str(_meta.get("mode") or ""),
                     permissions=str(_meta.get("permissions") or ""),
-                    agent_kind="engagement")
+                    agent_kind="engagement",
+                    box_name=_box)
                 _facade._spawn_recorder(session_id)
                 _facade.time.sleep(3)  # first-heartbeat grace: the gate must see live agents
             except Exception as e:  # noqa: BLE001 — the failure is an event, not silence
@@ -461,7 +472,7 @@ def session_message(session_id: str, body: dict = Body(default={})):
             _facade._publish(f"/agent/{agent_id}/steer", {"swarm": session_id, "message": text[:500]})
         else:
             _facade._publish("/cmd/steer", {"message": text[:500], "swarm": session_id})
-        with _facade.contextlib.suppress(Exception):
+        with best_effort('session_actions.py:471 f.write(f"{_facade.time.strftime(\'%m-%d %H:%M:%S\')}|{os.getp'):
             from suijin.server.agent.lib.mesh import mesh_dir
 
             d = mesh_dir()
@@ -492,7 +503,7 @@ def session_config(session_id: str, body: dict = Body(default={})):
     # the session meta; the launchers read it.
     model = str(body.get("model") or "").strip()
     if model:
-        with _facade.contextlib.suppress(Exception):
+        with best_effort("session_actions.py:502 (_facade._eng_dir(session_id) / 'engagement.json').write_tex"):
             meta = _facade._session_engagement_meta(session_id)
             (_facade._eng_dir(session_id) / "engagement.json").write_text(
                 _facade.json.dumps({**meta, "model": model}, indent=2)
@@ -524,7 +535,7 @@ def session_config(session_id: str, body: dict = Body(default={})):
                         status_code=400,
                     )
         if provider or picked_model or effort:
-            with _facade.contextlib.suppress(Exception):
+            with best_effort("session_actions.py:534 (_facade._eng_dir(session_id) / 'engagement.json').write_tex"):
                 meta = _facade._session_engagement_meta(session_id)
                 previous = meta.get("runtime_pick") if isinstance(meta.get("runtime_pick"), dict) else {}
                 previous_model = str(previous.get("model") or "")

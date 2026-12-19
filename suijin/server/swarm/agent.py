@@ -18,6 +18,7 @@ import time
 from pathlib import Path
 
 from suijin.server.mesh.bus import BusClient
+from suijin.server.platform.lib.swallow import best_effort
 
 
 def _pause_flag_path() -> Path:
@@ -63,7 +64,7 @@ def _kill_child_browsers() -> int:
     except Exception:
         return 0
     for pid in pids:
-        with contextlib.suppress(ProcessLookupError, OSError):
+        with best_effort('agent.py:67 os.kill(pid, 9)'):
             os.kill(pid, 9)
             killed += 1
     return killed
@@ -505,7 +506,7 @@ class SwarmAgent:
             return
         # which pass a record belongs to: turn numbers restart at every pass
         records = [{**r, "pass": str((intent or {}).get("id") or "")} for r in records]
-        with contextlib.suppress(Exception), self._journal_lock:
+        with best_effort("agent.py:509 f.write(_json.dumps(r) + '\\n')"), self._journal_lock:
             import json as _json
 
             from suijin.server.platform.lib.workspace import engagements_root
@@ -550,7 +551,7 @@ class SwarmAgent:
     def _set_folder_state(self, state: str) -> None:
         """SWARMS ARE FOLDERS (operator 2026-11-30): the agent's own folder carries a
         status.json — the sidebar and the swarm page read THE FOLDER, not the db."""
-        with contextlib.suppress(Exception):
+        with best_effort('agent.py:554 mine.write_text(_json.dumps(status, indent=2))'):
             import json as _json
             import os as _os
 
@@ -563,9 +564,14 @@ class SwarmAgent:
             if not folder:
                 return
             mine = folder / "agents" / self._identity / "status.json"
-            if not mine.exists():
-                return
-            status = _json.loads(mine.read_text(encoding="utf-8")) if mine.stat().st_size else {}
+            # AN AGENT FOLDER IS CREATED ON FIRST NEED (2026-12-18): a spawned agent
+            # whose folder was not pre-created could never report a state at all -
+            # the early return made every later state invisible to the sidebar.
+            mine.parent.mkdir(parents=True, exist_ok=True)
+            status = _json.loads(mine.read_text(encoding="utf-8")) if mine.exists() and mine.stat().st_size else {}
+            status.setdefault("identity", self._identity)
+            status.setdefault("kind", "swarm")
+            status.setdefault("role", "worker")
             status["state"] = state
             status["since"] = _utc_now()
             mine.write_text(_json.dumps(status, indent=2))
@@ -630,7 +636,8 @@ class SwarmAgent:
         if state == "done":
             self._say_state("working", f"pass finished — {note[:160]}" if note else "pass finished")
         elif state == "stopped":
-            self._say_state("stopped", "stopped by operator")
+            # The agent may stop itself now (stop_me) - the note says who asked.
+            self._say_state("stopped", note or "stopped by operator")
         elif note.startswith("asked operator:"):
             self._blocked = True
             self._say_state("waiting", note[len("asked operator:") :].strip()[:300])
@@ -772,7 +779,7 @@ class SwarmAgent:
             # from the mission instead of leaving the engagement unnamed under General.
             if not getattr(self, "_meta_applied", False):
                 self._meta_applied = True
-                with contextlib.suppress(Exception):
+                with best_effort("agent.py:782 meta_path.write_text(json.dumps(meta, indent=2) + '\\n', enco"):
                     import re as _re2
 
                     from suijin.server.platform.lib.workspace import engagements_root
@@ -825,7 +832,7 @@ class SwarmAgent:
             # console, remote suijins) — the data layer reads the same
             # tally locally; this is the wire version
             with contextlib.suppress(Exception):
-                from suijin.modules.providers.lib import get_usage
+                from suijin.server.providers.lib import get_usage
 
                 u = get_usage()
                 self._bus.publish(

@@ -56,6 +56,19 @@ export function CvssBadge({
   return <Badge variant={variant}>{label}</Badge>;
 }
 
+/** The target a finding came from, as a small cyan badge beside its severity
+ *  (operator 2026-12-19): the folder it was found under, so a row is placed at
+ *  a glance. Nothing renders for the swarm-less "default" bucket. */
+export function TargetBadge({ target }: { target?: string | null }) {
+  const label = String(target || "").trim();
+  if (!label || label === "default") return null;
+  return (
+    <Badge variant="outline" className="max-w-40 truncate border-cyan-400/30 bg-cyan-400/10 text-[10px] font-medium text-cyan-300">
+      {label}
+    </Badge>
+  );
+}
+
 /** Short EXP identifier from the exploit catalog, e.g. EXP-002. */
 export function ExpIdBadge({ id }: { id?: string | null }) {
   if (!id) return null;

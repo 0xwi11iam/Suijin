@@ -6,6 +6,7 @@ import { ArrowUp, ChevronDown, Loader2, Paperclip } from "lucide-react";
 import { DropdownMenu } from "@/components/ui/dropdown-menu";
 import { Tooltip } from "@/components/ui/tooltip";
 import { ModelIcon } from "@/components/provider-icon";
+import { ModelCatalog } from "@/components/model-picker";
 
 /** The row's quiet control: no fill, no ring of its own, the tooltip says what it does. */
 const CHAT_INPUT_CONTROL = "inline-flex size-7 shrink-0 items-center justify-center rounded-[var(--radius-control)] text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-50";
@@ -85,17 +86,67 @@ export function usePlaceholderRotation(count: number, paused: boolean, reduced: 
   return count ? index % count : 0;
 }
 
-/** The model + effort display: provider icon, model name, then the effort.
- *  It STATES what Settings configured - model and effort are changed in Settings,
- *  never here (operator 2026-12-17), so there is nothing to click. */
-function ModelEffortControl({ model }: { model: ChatInputModel }) {
+/** EVERY EFFORT CARRIES ITS OWN LOOK (operator 2026-12-19): a colour and weight per
+ *  level, so the ladder reads at a glance - climbing from quiet grey to hot red.
+ *  Unknown levels (a provider's own names) get the neutral middling style. */
+export const EFFORT_STYLES: Record<string, { className: string; label?: string }> = {
+  off: { className: "text-muted-foreground/60 font-normal" },
+  low: { className: "text-[#6b7280] font-normal" },
+  medium: { className: "text-[#60a5fa] font-medium" },
+  high: { className: "text-[#22d3ee] font-semibold" },
+  xhigh: { className: "text-[#fbbf24] font-bold" },
+  max: { className: "text-[#f87171] font-extrabold" },
+  ultracode: { className: "text-[#e879f9] font-extrabold" },
+};
+export const effortStyle = (level?: string) => EFFORT_STYLES[String(level || "").toLowerCase()] ?? { className: "text-muted-foreground-1 font-medium" };
+
+/** The model + effort control: provider icon and the model name open the model list,
+ *  the effort opens its own ladder - the one both the hero and a chat composer carry.
+ *  A surface without pickers (no options / no change handler) keeps the plain display. */
+function ModelEffortControl({ model, onModelChange, onEffortChange }: {
+  model: ChatInputModel;
+  onModelChange?: (option: ChatInputModelOption) => void;
+  onEffortChange?: (effort: string) => void;
+}) {
   const effortShown = model.effort || "";
   const running = model.runningEffort || effortShown;
+  const options = model.options ?? [];
+  const canPickModel = Boolean(onModelChange) && options.length > 0;
+  const canPickEffort = Boolean(onEffortChange) && model.efforts.length > 0;
+  const effort = <span data-chat-input-effort="" data-running-effort={running || undefined} className={`shrink-0 text-xs ${effortStyle(effortShown).className}`}>{effortShown}</span>;
+  const modelName = <span data-chat-input-model-name="" className="max-w-40 truncate">{model.pending && !model.label ? "Loading" : model.label || "Model"}</span>;
   return (
     <div className="flex min-w-0 items-center gap-1.5 px-1.5 py-1 text-[13px] text-muted-foreground" data-chat-input-model="">
       {model.model && <ModelIcon modelId={model.model} providerId={model.providerId ?? ""} className="size-4 shrink-0" />}
-      <span data-chat-input-model-name="" className="max-w-40 truncate">{model.pending && !model.label ? "Loading" : model.label || "Model"}</span>
-      {effortShown && <span data-chat-input-effort="" data-running-effort={running || undefined} className="shrink-0 text-xs text-muted-foreground/85">{effortShown}</span>}
+      {canPickModel ? (
+        <DropdownMenu>
+          <DropdownMenu.Trigger aria-label="Model" className="min-w-0 rounded-[var(--radius-control)] hover:text-foreground">{modelName}<ChevronDown aria-hidden="true" className="size-3 shrink-0" /></DropdownMenu.Trigger>
+          {/* THE SAME PICKER AS SETTINGS (operator 2026-12-19): the shared ModelCatalog -
+              search, the provider rail with icons, grouped rows, keyboard - never a
+              second, flatter list. */}
+          <DropdownMenu.Content side="top" align="start" sideOffset={4} collisionPadding={12} className="console-model-picker ui-menu-surface flex w-[min(400px,calc(100vw-24px))] min-w-0 flex-col overflow-hidden font-sans">
+            <ModelCatalog
+              models={options.map(option => ({ id: option.id, provider: option.providerId }))}
+              selected={{ providerId: model.providerId, model: model.model }}
+              onSelect={(picked) => onModelChange?.({ id: picked.id, label: picked.id, providerId: picked.provider })}
+              pending={model.pending}
+              emptyMessage="No models available. Connect a provider to get started."
+            />
+          </DropdownMenu.Content>
+        </DropdownMenu>
+      ) : modelName}
+      {effortShown && (canPickEffort ? (
+        <DropdownMenu>
+          <DropdownMenu.Trigger aria-label="Effort" className={`flex shrink-0 items-center gap-0.5 rounded-[var(--radius-control)] text-xs hover:text-foreground ${effortStyle(effortShown).className}`}>{effortShown}<ChevronDown aria-hidden="true" className="size-3" /></DropdownMenu.Trigger>
+          <DropdownMenu.Content side="top" align="start" sideOffset={4} collisionPadding={12} className="w-44">
+            <DropdownMenu.Label>Effort</DropdownMenu.Label>
+            {model.efforts.map(level => <DropdownMenu.Item key={level} selected={level === effortShown} onClick={() => onEffortChange?.(level)}>
+              <span className={`flex-1 ${effortStyle(level).className}`}>{level}</span>
+              {level === running && <span className="shrink-0 text-[10px] text-muted-foreground">running</span>}
+            </DropdownMenu.Item>)}
+          </DropdownMenu.Content>
+        </DropdownMenu>
+      ) : effort)}
     </div>
   );
 }
@@ -187,7 +238,7 @@ export function ChatInput({
               <Paperclip aria-hidden="true" className="size-4" />
             </button>
           </Tooltip>}
-          {model && <ModelEffortControl model={model} />}
+          {model && <ModelEffortControl model={model} onModelChange={onModelChange} onEffortChange={onEffortChange} />}
           <div className="ml-auto flex shrink-0 items-center gap-1">
             {trailing}
             <Tooltip content={`${sendLabel}. Shift+Enter for a new line.`} shortcut="Enter">

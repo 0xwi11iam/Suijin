@@ -44,21 +44,19 @@ export function IconContextMenu({ entries, children, ariaLabel }: { entries: Men
     <span onContextMenu={event => { event.preventDefault(); setAt({ x: event.clientX, y: event.clientY }); }} className="contents">{children}</span>
     {at && createPortal(
       <div ref={menu} role="menu" aria-label={ariaLabel} data-context-menu style={{ left: Math.min(at.x, window.innerWidth - 220), top: Math.min(at.y, window.innerHeight - entries.length * 34 - 16) }} className="fixed z-[9997] w-52 overflow-hidden rounded-[10px] border border-border bg-popover py-1 text-[13px] shadow-xl">
-        {/* an entry with neither an action nor a reason is dead: it never renders
-            (operator 2026-12-17: don't show what does not apply) */}
-        {entries.filter(entry => entry.onSelect || entry.reason).map(entry => (
+        {/* NO UNACTIONABLE ENTRIES (operator 2026-12-19: "instead of showing
+            unavailable, just don't show the option entirely"): a verb with no
+            backend route is omitted, not greyed out. */}
+        {entries.filter(entry => entry.onSelect).map(entry => (
           <button
             key={entry.label}
             type="button"
             role="menuitem"
-            disabled={!entry.onSelect}
-            title={entry.onSelect ? undefined : entry.reason}
             onClick={() => pick(entry)}
-            className={`flex w-full items-center gap-2 px-3 py-1.5 text-left hover:bg-muted/60 disabled:cursor-not-allowed disabled:opacity-40 ${entry.danger ? "text-destructive" : "text-foreground"}`}
+            className={`flex w-full items-center gap-2 px-3 py-1.5 text-left hover:bg-muted/60 ${entry.danger ? "text-destructive" : "text-foreground"}`}
           >
             <span aria-hidden="true" className="flex size-4 shrink-0 items-center justify-center">{entry.icon}</span>
             <span className="min-w-0 flex-1 truncate">{entry.label}</span>
-            {!entry.onSelect && <span className="shrink-0 text-[10px] text-muted-foreground/70">unavailable</span>}
           </button>
         ))}
       </div>,

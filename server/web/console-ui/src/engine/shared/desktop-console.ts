@@ -72,6 +72,9 @@ export interface DesktopConsoleSession {
   scopeConfigured: boolean;
   localScopeConfigured: boolean;
   status: DesktopConsoleSessionStatus;
+  /** Suijin: the backend says a spawn is in flight (naming, box start, agent boot) - the
+   *  Starting state is this fact, never a timer on createdAt. */
+  starting?: boolean;
   createdAt: string;
   updatedAt: string;
   title?: string;

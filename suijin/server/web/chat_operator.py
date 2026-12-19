@@ -183,6 +183,11 @@ LEADER_TOOLS: dict[str, dict] = {
         "args": {},
         "roles": ("leader",), "check": "true",
     },
+    "swarm_stop": {
+        "description": "Stop YOUR swarm: every agent of it is told to stop. Never another swarm and never the whole fleet - a leader's authority ends at its own swarm, so one engagement can never kill another's work.",
+        "args": {"reason": {"type": "string", "required": False, "description": "Why, for the record."}},
+        "roles": ("leader",), "check": "true",
+    },
     "extend_clock": {
         "description": "Add time to the hunt clock. This is operator-grade: it is audited, and the referee reads the extension.",
         "args": {"seconds": {"type": "number", "required": True, "description": "Seconds to add."}},

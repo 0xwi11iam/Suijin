@@ -72,6 +72,11 @@ SYSTEM_TEMPLATE = (
     'or when THIS intent is fully worked (real tool evidence, intent-scope '
     'only — never "the target is done"):\n'
     '  {{"action": "complete", "reason": "...", "facts": [...], "say": "Mapped the edge; working the found hosts next."}}\n'
+    'or when you should STOP and leave the hunt (a dead end, a finding that needs no '
+    'more probing, nothing safe left to try):\n'
+    '  {{"action": "stop_me", "reason": "<why you are stopping>", "say": "Stopping: <one sentence>."}}\n'
+    'stop_me is the honest stop and skips the never-done gate; use it only with a reason '
+    'you would defend to the operator — "done" about the target is still not a reason.\n'
     "Your FIRST reply, and only it, also names and homes this engagement — the name becomes its\n"
     "folder and sidebar label:\n"
     '  ... "say": "...", "name": "<3-6 word title>", "home": "<target like example.com>"}}\n'
@@ -132,7 +137,7 @@ def _hunt_policy() -> str:
     with contextlib.suppress(Exception):
         from pathlib import Path as _P
 
-        from suijin.modules.platform.lib.workspace import WORKSPACE_DIR
+        from suijin.server.platform.lib.workspace import WORKSPACE_DIR
 
         f = _P(WORKSPACE_DIR) / "hunt-policy.md"
         if f.exists():
@@ -272,7 +277,7 @@ def _load_catalog() -> str:
     """The full tool catalog (how-to-call header + every tool). The model
     cannot call tools it cannot see — this is not optional context."""
     try:
-        from suijin.modules.tools.lib import dispatch
+        from suijin.server.tools.lib import dispatch
 
         return str(dispatch.get_tool_catalog())
     except Exception:  # noqa: BLE001 — degrade to a hint, never crash the loop
@@ -445,8 +450,8 @@ def _call_reads_images(tier: str) -> bool:
     layer's one vision opinion (config ``vision`` override → models.dev). An
     UNKNOWN model is given the attempt, like everywhere else. Never raises."""
     try:
-        from suijin.modules.platform.lib.config_loader import load_config
-        from suijin.modules.providers.lib.model_meta import supports_images
+        from suijin.server.platform.lib.config_loader import load_config
+        from suijin.server.providers.lib.model_meta import supports_images
         from suijin.server.tools.lib.model_routing import apply_routing, model_for
 
         cfg = dict(load_config() or {})
@@ -551,7 +556,7 @@ def _work_intent(
 
     if max_turns <= 0:
         try:
-            from suijin.modules.platform.lib.config_loader import load_config
+            from suijin.server.platform.lib.config_loader import load_config
 
             cap = int(load_config().get("swarm_turn_cap") or 0)
             max_turns = cap if cap > 0 else 100000  # no cap configured = effectively unlimited
@@ -641,7 +646,7 @@ def _work_intent(
         """Record finished background jobs: their output lands in the same stdout box (a
         placeholder result is replaced exactly once) and the model is told they finished."""
         for job_id, meta in list(pending_jobs.items()):
-            from suijin.modules.tools.lib import job_registry
+            from suijin.server.tools.lib import job_registry
 
             if block:
                 with contextlib.suppress(Exception):
@@ -691,10 +696,10 @@ def _work_intent(
         route = ""
         doubt = ""
         try:
-            from suijin.modules.platform.lib.config_loader import load_config, load_env
+            from suijin.server.platform.lib.config_loader import load_config, load_env
 
             load_env()  # pick up the operator's .env (API keys)
-            from suijin.modules.providers.lib import generate
+            from suijin.server.providers.lib import generate
 
             cfg = load_config()
             # TIERED ROUTING (fully wired): volume work → the cheap
@@ -857,6 +862,12 @@ def _work_intent(
                         _registry.rename(swarm_id, m_name.group(1).strip())
                         print(f"[{identity}] named the swarm: {m_name.group(1).strip()}", flush=True)
 
+        if action in ("stop_me", "stop_agent", "request_stop"):
+            # AN AGENT CAN SEND ITSELF HOME (operator 2026-12-18: "utilising all the
+            # stop tools it has on hand"). The never-done gate stays for "complete";
+            # this is the honest stop - evidenced finds that need no more hunting.
+            why = str(decision.get("reason") or "")[:200]
+            return {"state": "stopped", "facts": facts, "note": f"agent requested stop: {why}" or "agent requested stop"}
         if action == "complete":
             reason = str(decision.get("reason") or decision.get("completion_reason") or "done")
             # NEVER-DONE GATE (2026-11-21): the model "feels done", claims the
@@ -977,7 +988,7 @@ def _work_intent(
         # --- execute -----------------------------------------------------
         job_pending = False
         try:
-            from suijin.modules.tools.lib import dispatch
+            from suijin.server.tools.lib import dispatch
             from suijin.server.tools.lib.scope import scope
 
             # DISPATCH UNDER THIS AGENT'S SCOPE (audit 2026-12-02): the repeat
@@ -985,7 +996,7 @@ def _work_intent(
             # this agent's blocked calls and cached results reached the other agents.
             with scope(_scope_name):
                 if tool_name in AUTO_JOB_TOOLS:
-                    from suijin.modules.tools.lib import job_registry
+                    from suijin.server.tools.lib import job_registry
 
                     job_id = job_registry.spawn(tool_name, tool_args, lambda n, a, config=None: dispatch.route_tool(n, a, config={}))
                     with contextlib.suppress(Exception):

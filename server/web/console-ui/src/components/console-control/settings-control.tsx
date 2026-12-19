@@ -125,15 +125,15 @@ function ModelSelect({ definition, value, disabled, onChange }: { definition: Se
             </button>)}
         </div>
       </div>, document.body)}
+    {/* NO PROVIDER LINE (operator 2026-12-19: "no need to show this model pick again
+        manually, subq-live, we already know that") - the field already holds the
+        provider:model id and each row carries its maker. */}
     <p className="flex items-center gap-1.5 text-xs leading-4 text-muted-foreground">
       {unmatched
         ? <span role="status" className="text-warning">{typed!.trim()} is not a model any provider lists — pick one from the list</span>
-        : <>
-          {routeLabel && <ProviderIcon providerId={routeId} className="size-3 shrink-0" />}
-          {routeLabel ? `via ${routeLabel}` : list.isPending ? "Fetching connected providers' models…"
-            : list.isError ? "Model list unreachable — type a provider:model id."
-            : "Pick a provider:model from the list, or type one"}
-        </>}
+        : list.isPending ? "Fetching connected providers' models…"
+          : list.isError ? "Model list unreachable — type a provider:model id."
+            : !value ? "Pick a provider:model from the list, or type one" : null}
     </p>
   </div>;
 }

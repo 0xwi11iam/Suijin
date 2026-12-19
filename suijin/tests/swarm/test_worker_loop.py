@@ -80,3 +80,8 @@ class TestCatalog:
         assert "CATALOG-BODY" in msg
         assert "use_tool" in msg
         assert "complete" in msg
+
+    def test_system_prompt_offers_the_honest_stop(self):
+        # operator 2026-12-18: an agent uses every stop tool it has - stop_me is named
+        msg = worker_loop.SYSTEM_TEMPLATE.format(catalog="C")
+        assert "stop_me" in msg

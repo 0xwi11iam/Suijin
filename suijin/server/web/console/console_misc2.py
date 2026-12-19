@@ -121,8 +121,8 @@ Description: {short}
 Do not invent target behavior."""
 
 def _write_explain_report(finding_id: str) -> dict:
-    from suijin.modules.platform.lib.config_loader import load_config
-    from suijin.modules.providers.lib import generate
+    from suijin.server.platform.lib.config_loader import load_config
+    from suijin.server.providers.lib import generate
 
     rec, catalog, evidence = _facade._explain_context(finding_id)
     prompt = _facade._explain_prompt(rec, catalog, evidence)
@@ -181,6 +181,13 @@ def _write_explain_report(finding_id: str) -> dict:
     path.write_text(markdown, encoding="utf-8")
     return {"path": str(path), "markdown": markdown}
 
+def mode_tag(mode: str) -> str:
+    """The engagement's tag in its display name (operator 2026-12-18): the folder and
+    name read `GitHub VDP #1`, `GitHub BBP #2`, `GitHub Hunt #3` (pentest = Hunt) -
+    the program, the kind of program, and the number that separates repeats."""
+    return {"bbp": "BBP", "vdp": "VDP", "ctf": "CTF", "pentest": "Hunt"}.get(str(mode or "").strip().lower(), "Hunt")
+
+
 def _hunt_identity(session: str, mission: str, generator=None) -> tuple[bool, str]:
     """THE AI NAMES AND HOMES THE HUNT BEFORE ANY AGENT RUNS.
 
@@ -219,8 +226,8 @@ def _hunt_identity(session: str, mission: str, generator=None) -> tuple[bool, st
             if generator is not None:
                 raw = generator(messages)
             else:
-                from suijin.modules.platform.lib.config_loader import load_config, load_env
-                from suijin.modules.providers.lib import generate
+                from suijin.server.platform.lib.config_loader import load_config, load_env
+                from suijin.server.providers.lib import generate
                 from suijin.server.swarm.worker_loop import _generate_with_retry
 
                 load_env()
@@ -245,7 +252,7 @@ def _hunt_identity(session: str, mission: str, generator=None) -> tuple[bool, st
             # VERBATIM NAMES, NO TAGS (operator 2026-12-10: a name is a label for a
             # folder — "Google", not "Google VDP #1"). The number still separates
             # repeated hunts of one program.
-            meta["name"] = f"{program} #{_facade._next_hunt_number(program, mode)}"
+            meta["name"] = f"{program} {mode_tag(mode)} #{_facade._next_hunt_number(program, mode)}"
             meta["target"] = program
             meta["targetLabel"] = program
             meta["host"] = home or program.lower()
@@ -449,15 +456,21 @@ def _leader_tool(session: str, name: str, clean: dict) -> object:
                                          body=text, mentions=mentions)
         return {"ok": True, "msg_id": envelope.get("msg_id"), "mentions": sorted(set(mentions))}
 
-    if name in ("pause_swarm", "resume_swarm"):
-        definition = registry.load(swarm_id) or {}
-        if definition.get("clock"):
-            if name == "pause_swarm":
-                hunt_clock.paused(definition["clock"], now=_time.time())
-            else:
-                hunt_clock.resumed(definition["clock"], now=_time.time())
-            registry.save(definition)
-        _facade._publish("/cmd/pause" if name == "pause_swarm" else "/cmd/resume", {"swarm": swarm_id})
+    if name in ("pause_swarm", "resume_swarm", "swarm_stop"):
+        # A LEADER CONTROLS ITS OWN SWARM ONLY (operator 2026-12-18: "leader stuff is
+        # for swarms, make sure no cross contamination"): swarm_id is fixed from the
+        # session (leader-<swarm>), never a request argument - a leader cannot name
+        # another swarm, and the fleet-wide verbs live on the operator's surfaces.
+        if name in ("pause_swarm", "resume_swarm"):
+            definition = registry.load(swarm_id) or {}
+            if definition.get("clock"):
+                if name == "pause_swarm":
+                    hunt_clock.paused(definition["clock"], now=_time.time())
+                else:
+                    hunt_clock.resumed(definition["clock"], now=_time.time())
+                registry.save(definition)
+        topic = {"pause_swarm": "/cmd/pause", "resume_swarm": "/cmd/resume", "swarm_stop": "/cmd/stop"}[name]
+        _facade._publish(topic, {"swarm": swarm_id})
         return {"ok": True, "action": name, "swarm": swarm_id}
 
     if name == "extend_clock":
