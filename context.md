@@ -17,10 +17,43 @@ per-engagement journals under `~/.suijin/`. Python backend in `suijin/`
 
 ## Ground truth (update after every round that changes it)
 
+- TUI (2026-12-19): the selector is "Select Mode" with EXACTLY two modes —
+  Red Team / Settings (+ Exit). The advanced-basic `operator_mode` spine,
+  the Operator Tools menu, and the Swarm Control selector row are RETIRED;
+  `suijin/modules/console/lib/operator_tui.py` is DELETED (callers repointed
+  to the swarm console; CLI verbs untouched). Red Team's Load Objective
+  menu has "Resume a saved engagement (.sje)" (run_load_cmd).
+- Engagement parity (2026-12-19): `suijin/server/ops/lib/engagement_parity.py`
+  is the ONE parity path — a TUI red-team boot writes engagement.json,
+  registers an agent row in swarm.db (same table/id convention as spawn,
+  kind='engagement'), heartbeats via the runtime publisher, marks stopped on
+  teardown, and rebuilds the engagement index. The web listing
+  (data_stores._engagement_rows + ops /engagements) shows TUI engagements
+  like GUI ones. Pinned: tests/ops/test_engagement_parity.py,
+  tests/tools/test_mesh_parity_pin.py (mesh access is a PERMANENT rule),
+  tests/console/test_mode_selector_menu.py.
+
 - Backend suite: `pytest suijin/tests` (repo venv `.venv/bin/python`).
   Last full counts: see `agent-vault/sessions.md` latest entry — the
   number moves every round; do not trust this line, trust the last run.
-- Frontend: `vitest` (108 as of 2026-12-13) + `tsc --noEmit` (0 errors).
+- Frontend: `vitest` (316 as of 2026-12-19) + `tsc --noEmit` (0 errors).
+- Confinement (2026-12-19): `suijin/server/confinement.py` picks the process
+  jail PER HOST — macOS `sandbox-exec`, Linux Landlock via
+  `suijin/server/confinement_landlock.py` (stdlib ctypes helper: unprivileged,
+  container-safe, FAILS CLOSED exit 126 with the reason); `jail_backend()`
+  names what runs and `confinement_status` reports it. The system floor is
+  per platform (`_SYSTEM_FLOOR_DARWIN/_LINUX`). Every AGENT-controlled spawn
+  is jailed: `result.run_command(..., jail=True)` is the ONE runner (opts in;
+  infra keeps raw subprocess), and the agent-controlled sites use it
+  (code_harness, metasploit, ssh_exec/pull/push, ensure_tools; terminal +
+  shell_session keep their direct wrap_exec). CommandResult carries `.jailed`.
+- Web serving (2026-12-19): `web/server.py` sets `Cache-Control: no-cache`
+  on EVERY response (one middleware) — the UI builds to stable filenames, so
+  without it a rebuild never reached the operator's browser.
+- GitHub push (operator order 2026-12-19): shipped = ON GITHUB; push main to
+  origin in the same round as the batch (the operator authorised it). From
+  this machine the network to GitHub is degraded — retry patiently with
+  `-c http.version=HTTP/1.1`; SSH (port 22) is blocked.
 - Chat composers (hero + printer) share `model-effort-picker.tsx`; a chat's model/effort
   pick stores `runtime_pick` on the session meta and `_chat_generate` overlays it onto the
   routed config (effort rides `intelligence`). Thinking duration = the journal's real
