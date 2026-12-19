@@ -31,6 +31,8 @@ import os
 import re
 import subprocess
 
+from suijin.server.tools.lib.result import run_command
+
 _CAP = 12000
 
 
@@ -307,10 +309,10 @@ def ssh_exec(host: str, cmd: str, user: str = "", port: int = 22, key: str = "",
     if not host or not command:
         return "Error: host and cmd required."
     full = _ssh_base(host, user, port, key) + [command]
-    r = subprocess.run(full, capture_output=True, text=True, timeout=max(5, min(int(timeout or 60), 300)))
+    r = run_command(full, timeout=max(5, min(int(timeout or 60), 300)), jail=True)
     out = (r.stdout or "").strip()
     err = (r.stderr or "").strip()
-    head = f"[ssh {user + '@' if user else ''}{host}:{port}] exit {r.returncode}\n"
+    head = f"[ssh {user + '@' if user else ''}{host}:{port}] exit {r.exit_code}\n"
     body = out[:_CAP]
     if not body and err:
         body = f"(stderr)\n{err[:2000]}"
@@ -330,15 +332,14 @@ def ssh_pull(host: str, remote_path: str, local_path: str = "", user: str = "", 
 
         dest = str(workspace.home_dir() / os.path.basename(remote_path))
     spec = f"{user + '@' if user else ''}{host}:{remote_path}"
-    r = subprocess.run(
+    r = run_command(
         ["scp", "-P", str(port or 22), "-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=accept-new"]
         + (["-i", os.path.expanduser(str(key))] if key else [])
         + [spec, dest],
-        capture_output=True,
-        text=True,
         timeout=120,
+        jail=True,
     )
-    return f"[scp {spec} -> {dest}] exit {r.returncode}\n{(r.stderr or '').strip()[:500] or 'done'}"
+    return f"[scp {spec} -> {dest}] exit {r.exit_code}\n{(r.stderr or '').strip()[:500] or 'done'}"
 
 
 def ssh_push(host: str, local_path: str, remote_path: str, user: str = "", port: int = 22, key: str = "") -> str:
@@ -349,15 +350,14 @@ def ssh_push(host: str, local_path: str, remote_path: str, user: str = "", port:
     if not str(remote_path or "").strip():
         return "Error: remote_path required."
     spec = f"{user + '@' if user else ''}{host}:{remote_path}"
-    r = subprocess.run(
+    r = run_command(
         ["scp", "-P", str(port or 22), "-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=accept-new"]
         + (["-i", os.path.expanduser(str(key))] if key else [])
         + [src, spec],
-        capture_output=True,
-        text=True,
         timeout=120,
+        jail=True,
     )
-    return f"[scp {src} -> {spec}] exit {r.returncode}\n{(r.stderr or '').strip()[:500] or 'done'}"
+    return f"[scp {src} -> {spec}] exit {r.exit_code}\n{(r.stderr or '').strip()[:500] or 'done'}"
 
 
 def ssh_inventory() -> str:

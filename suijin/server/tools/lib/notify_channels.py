@@ -28,7 +28,7 @@ from pathlib import Path
 
 def _cfg() -> dict:
     with contextlib.suppress(Exception):
-        from suijin.modules.platform.lib.config_loader import load_config
+        from suijin.server.platform.lib.config_loader import load_config
 
         n = (load_config() or {}).get("notify") or {}
         return n if isinstance(n, dict) else {}
@@ -53,7 +53,7 @@ def _severity_rank(sev: str) -> int:
 
 
 def _queue_path() -> Path:
-    from suijin.modules.platform.lib.workspace import WORKSPACE_DIR
+    from suijin.server.platform.lib.workspace import WORKSPACE_DIR
 
     p = Path(WORKSPACE_DIR) / "notifications.jsonl"
     p.parent.mkdir(parents=True, exist_ok=True)
@@ -65,11 +65,16 @@ def _push_macos(title: str, body: str) -> bool:
     missing/unavailable (headless, SSH-without-session, Linux) — the
     caller just skips the channel silently."""
     try:
+        # THE SAME QUOTING AS ops/lib/notify (rule 1: one fix per class): raw
+        # text inside an AppleScript string let a quote in a title break the
+        # script (or inject one); double quotes become single quotes first.
+        safe_title = title[:60].replace('"', "'")
+        safe_body = body[:200].replace('"', "'")
         r = subprocess.run(
             [
                 "osascript",
                 "-e",
-                f'display notification "{body[:200]}" with title "{title[:60]}" sound name "Glass"',
+                f'display notification "{safe_body}" with title "{safe_title}" sound name "Glass"',
             ],
             capture_output=True,
             timeout=10,

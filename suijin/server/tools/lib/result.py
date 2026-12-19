@@ -32,14 +32,17 @@ def _active_sink():
 
 
 class CommandResult:
-    __slots__ = ("command", "exit_code", "stdout", "stderr", "duration_ms")
+    __slots__ = ("command", "exit_code", "stdout", "stderr", "duration_ms", "jailed")
 
-    def __init__(self, command: str, exit_code: int | None, stdout: str, stderr: str, duration_ms: int):
+    def __init__(self, command: str, exit_code: int | None, stdout: str, stderr: str, duration_ms: int, jailed: bool = False):
         self.command = command
         self.exit_code = exit_code
         self.stdout = stdout
         self.stderr = stderr
         self.duration_ms = duration_ms
+        #: what confinement actually applied (honesty contract): True when the
+        #: process ran inside the OS jail, False when env-only or infra path
+        self.jailed = jailed
 
     def to_dict(self) -> dict:
         return {
@@ -63,7 +66,7 @@ class CommandResult:
         return out
 
 
-def run_command(cmd, *, timeout=300, cwd=None, env=None, shell=False, command_text=None) -> CommandResult:
+def run_command(cmd, *, timeout=300, cwd=None, env=None, shell=False, command_text=None, jail=False) -> CommandResult:
     """Run a command and wrap the result.
 
     `cmd` may be a string (with shell=True) or a list of arguments (shell=False).
@@ -72,11 +75,30 @@ def run_command(cmd, *, timeout=300, cwd=None, env=None, shell=False, command_te
 
     When a stream sink is active on this thread, output lines are pushed to it
     live (used by the background job system for progress).
+
+    jail=True puts the process inside the agent's confinement (the OS jail when
+    the host has one, the confined HOME/TMPDIR env always) - for AGENT-controlled
+    commands. Infrastructure callers keep the default: the jail is opt-in
+    precisely so infra never takes the jail path down with it.
     """
     display = command_text or (cmd if isinstance(cmd, str) else " ".join(str(p) for p in cmd))
+    if jail:
+        try:
+            from suijin.server.confinement import executor_env, wrap_exec
+
+            # a string always runs through a shell; a list runs as argv
+            argv, jailed = wrap_exec(["/bin/sh", "-c", cmd] if isinstance(cmd, str) else list(cmd))
+            cmd = argv
+            shell = False
+            if env is None:
+                env = executor_env()
+        except Exception:  # noqa: BLE001 - a confinement hiccup degrades to env-only, never blocks the tool
+            jailed = False
+    else:
+        jailed = False
     sink = _active_sink()
     if sink is not None:
-        return _run_streaming(cmd, timeout=timeout, cwd=cwd, env=env, shell=shell, display=display, sink=sink)
+        return _run_streaming(cmd, timeout=timeout, cwd=cwd, env=env, shell=shell, display=display, sink=sink, jailed=jailed)
 
     start = time.time()
     try:
@@ -95,6 +117,7 @@ def run_command(cmd, *, timeout=300, cwd=None, env=None, shell=False, command_te
             proc.stdout or "",
             proc.stderr or "",
             int((time.time() - start) * 1000),
+            jailed=jailed,
         )
     except subprocess.TimeoutExpired:
         return CommandResult(
@@ -103,6 +126,7 @@ def run_command(cmd, *, timeout=300, cwd=None, env=None, shell=False, command_te
             "",
             f"timed out after {timeout}s",
             int((time.time() - start) * 1000),
+            jailed=jailed,
         )
     except FileNotFoundError as e:
         return CommandResult(
@@ -111,6 +135,7 @@ def run_command(cmd, *, timeout=300, cwd=None, env=None, shell=False, command_te
             "",
             f"command not found: {e}",
             int((time.time() - start) * 1000),
+            jailed=jailed,
         )
     except Exception as e:
         return CommandResult(
@@ -119,10 +144,11 @@ def run_command(cmd, *, timeout=300, cwd=None, env=None, shell=False, command_te
             "",
             f"execution fault: {e}",
             int((time.time() - start) * 1000),
+            jailed=jailed,
         )
 
 
-def _run_streaming(cmd, *, timeout, cwd, env, shell, display, sink) -> CommandResult:
+def _run_streaming(cmd, *, timeout, cwd, env, shell, display, sink, jailed=False) -> CommandResult:
     """Run with Popen, streaming each merged stdout/stderr line to `sink`."""
     start = time.time()
     try:
@@ -140,19 +166,19 @@ def _run_streaming(cmd, *, timeout, cwd, env, shell, display, sink) -> CommandRe
         # register with the active background job (if any) so cancel()
         # can kill this process group — v5.2
         with contextlib.suppress(Exception):
-            from suijin.modules.tools.lib.job_registry import _register_proc
+            from suijin.server.tools.lib.job_registry import _register_proc
 
             _register_proc(proc)
     except FileNotFoundError as e:
-        return CommandResult(display, -1, "", f"command not found: {e}", int((time.time() - start) * 1000))
+        return CommandResult(display, -1, "", f"command not found: {e}", int((time.time() - start) * 1000), jailed=jailed)
     except Exception as e:
-        return CommandResult(display, -1, "", f"execution fault: {e}", int((time.time() - start) * 1000))
+        return CommandResult(display, -1, "", f"execution fault: {e}", int((time.time() - start) * 1000), jailed=jailed)
 
     chunks: list[str] = []
 
     def _read():
         try:
-            for line in proc.stdout:
+            for line in proc.stdout or []:
                 chunks.append(line)
                 with contextlib.suppress(Exception):
                     sink(line)
@@ -169,8 +195,8 @@ def _run_streaming(cmd, *, timeout, cwd, env, shell, display, sink) -> CommandRe
         proc.kill()
         reader.join()
         return CommandResult(
-            display, -1, "".join(chunks), f"timed out after {timeout}s", int((time.time() - start) * 1000)
+            display, -1, "".join(chunks), f"timed out after {timeout}s", int((time.time() - start) * 1000), jailed=jailed
         )
 
     code = proc.wait()
-    return CommandResult(display, code, "".join(chunks), "", int((time.time() - start) * 1000))
+    return CommandResult(display, code, "".join(chunks), "", int((time.time() - start) * 1000), jailed=jailed)

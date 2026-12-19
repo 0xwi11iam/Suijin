@@ -93,13 +93,14 @@ def ensure_tools(tools: list | None = None, install: bool = True) -> str:
             full = f"{sys.executable} -m {cmd}" if cmd.startswith("pip ") else cmd
             try:
                 with contextlib.suppress(Exception):
-                    proc = subprocess.run(
+                    from suijin.server.tools.lib.result import run_command
+
+                    proc = run_command(
                         ["/bin/sh", "-c", full],
-                        capture_output=True,
-                        text=True,
                         timeout=420,
+                        jail=True,
                     )
-                ok = proc.returncode == 0 or _which_any(t)
+                ok = proc.exit_code == 0 or _which_any(t)
                 tail = (proc.stdout or proc.stderr or "").strip().splitlines()[-1][:120] if proc else ""
                 results.append(f"- {t}: {'INSTALLED' if ok else 'FAILED'}{f' — {tail}' if tail else ''}")
             except subprocess.TimeoutExpired:
