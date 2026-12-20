@@ -24,11 +24,16 @@ const suffix = (n: number) => String(n).padStart(3, "0");
 /** The picked location, shared with the hero submit: "this-computer" or a box name. */
 export const HERO_BOX_KEY = "suijin-hero-box";
 
-export function BoxSelector({ disabled, onBoxChange }: { disabled?: boolean; onBoxChange?: (box: string) => void }) {
+export function BoxSelector({ disabled, onBoxChange, kind = "engagement" }: { disabled?: boolean; onBoxChange?: (box: string) => void; kind?: "chat" | "engagement" }) {
   const { webFetchJson } = useBackendApi();
   const boxes = useQuery({ queryKey: ["ops", "boxes", "hero"], queryFn: ({ signal }) => webFetchJson<OpsBoxes>("/api/ops/boxes", { signal }), refetchInterval: 5000 });
-  // THE CHOICE IS PERMANENT (operator 2026-12-16): a picked box survives a reload.
+  // TWO MEMORIES (operator 2026-12-20, the bare-minimum spec): an ENGAGEMENT
+  // remembers its box across visits (persisted); a CHAT swaps to This Computer
+  // automatically when the kind flips - its pick is for this visit only, so the
+  // engagement's memory is never overwritten by a chat.
   const [selected, setSelected] = usePersistentState<string>(HERO_BOX_KEY, "this-computer");
+  const [chatPick, setChatPick] = useState<string>("this-computer");
+  const effective = kind === "chat" ? chatPick : selected;
   const [overlay, setOverlay] = useState<string | null>(null);
   const [answer, setAnswer] = useState<{ text: string; failed: boolean } | null>(null);
   const [pending, setPending] = useState(false);
@@ -36,9 +41,10 @@ export function BoxSelector({ disabled, onBoxChange }: { disabled?: boolean; onB
   const [starting, setStarting] = useState<BoxStartState | null>(null);
   const [startAttempt, setStartAttempt] = useState(0);
   const sandboxes = boxes.data?.sandboxes ?? [];
-  const label = selected === "this-computer" ? "This Computer" : selected === "new" ? DEFAULT_BOX_NAME : selected;
+  const label = effective === "this-computer" ? "This Computer" : effective === "new" ? DEFAULT_BOX_NAME : effective;
 
   const choose = (value: string) => {
+    const pick = (box: string) => { if (kind === "chat") setChatPick(box); else setSelected(box); };
     if (value === "new") {
       const taken = new Set(sandboxes.map(box => box.name));
       let n = 1;
@@ -51,14 +57,14 @@ export function BoxSelector({ disabled, onBoxChange }: { disabled?: boolean; onB
       // A SLEEPING BOX WAKES ON FIRST USE (operator 2026-12-16): boxes sleep when
       // idle, so acting on one starts it - the Starting screen shows until it
       // really runs (the same screen a fresh box gets, never a fake progress).
-      setSelected(value);
+      pick(value);
       setStarting({ phase: "starting", name: value, polls: 0 });
       setStartAttempt(attempt => attempt + 1);
       void webFetchJson(`/api/ops/boxes/sandboxes/${encodeURIComponent(value)}/start`, { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" })
         .catch(() => { /* the poll reports the real state, including a failure */ });
       return;
     }
-    setSelected(value);
+    pick(value);
     onBoxChange?.(value);
   };
 
@@ -77,7 +83,7 @@ export function BoxSelector({ disabled, onBoxChange }: { disabled?: boolean; onB
       // THE BOX IS THE NAME THE OPERATOR TYPED (operator 2026-12-18: "in the location it
       // shows whatever I said... selected for the box"). The registry row is created under
       // that label by the summon; the selector shows it as selected from now on.
-      setSelected(name);
+      if (kind === "chat") setChatPick(name); else setSelected(name);
       onBoxChange?.(name);
       // A SUMMON THAT SAYS READY IS READY (operator 2026-12-18: no Starting forever): the
       // route starts the boxes and answers ready - the screen only waits when it is not.
@@ -121,8 +127,10 @@ export function BoxSelector({ disabled, onBoxChange }: { disabled?: boolean; onB
     if (starting?.phase !== "running") return;
     // NEVER WEAKEN THE CHOICE (operator 2026-12-18): the poll may resolve to a container's
     // own name, but the operator's typed name was already selected at create - only fall
-    // back to the polled name when nothing was chosen yet.
-    setSelected(current => (current && current !== "this-computer" ? current : starting.name));
+    // back to the polled name when nothing was chosen yet (kind-aware: a chat's pick
+    // must never leak into the engagement's memory).
+    if (kind === "chat") setChatPick(current => (current && current !== "this-computer" ? current : starting.name));
+    else setSelected(current => (current && current !== "this-computer" ? current : starting.name));
     const done = window.setTimeout(() => setStarting(null), 600);
     return () => window.clearTimeout(done);
   }, [starting]);
@@ -131,7 +139,7 @@ export function BoxSelector({ disabled, onBoxChange }: { disabled?: boolean; onB
   // earlier visit (persisted) must ride the next engagement too, not only a fresh click.
   const reportBox = useRef(onBoxChange);
   reportBox.current = onBoxChange;
-  useEffect(() => { reportBox.current?.(selected === "new" ? DEFAULT_BOX_NAME : selected); }, [selected]);
+  useEffect(() => { reportBox.current?.(effective === "new" ? DEFAULT_BOX_NAME : effective); }, [effective]);
 
   // A REMEMBERED BOX THAT NO LONGER EXISTS COMES BACK AS A ROW (operator 2026-12-19, live:
   // the location showed box-001 while the dropdown - the registry - did not list it and the
@@ -139,23 +147,23 @@ export function BoxSelector({ disabled, onBoxChange }: { disabled?: boolean; onB
   // reads, so a missing row is re-created once the list is known (never while it loads).
   const ensured = useRef("");
   useEffect(() => {
-    if (selected === "this-computer" || selected === "new" || !boxes.data) return;
-    if (ensured.current === selected) return;
-    if (sandboxes.some(box => box.name === selected)) { ensured.current = selected; return; }
-    ensured.current = selected;
+    if (effective === "this-computer" || effective === "new" || !boxes.data) return;
+    if (ensured.current === effective) return;
+    if (sandboxes.some(box => box.name === effective)) { ensured.current = effective; return; }
+    ensured.current = effective;
     void webFetchJson("/api/ops/boxes/summon", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ n: 0, engagement: selected }),
+      body: JSON.stringify({ n: 0, engagement: effective }),
     }).then(() => boxes.refetch()).catch(() => { /* the next render retries */ });
-  }, [selected, boxes.data, sandboxes]);
+  }, [effective, boxes.data, sandboxes]);
 
   return <>
     <div className="flex min-w-0 shrink-0 items-center gap-1">
       <DropdownMenu>
         <DropdownMenu.Trigger aria-label="Where the swarm runs" disabled={disabled}>
           <Button type="button" variant="ghost" size="sm" className="h-8 gap-1.5 px-2 text-[13px] font-[450] text-muted-foreground-1 hover:text-foreground">
-            {selected === "this-computer"
+            {effective === "this-computer"
               ? <Monitor aria-hidden="true" className="size-3.5 shrink-0" strokeWidth={1} />
               : <Box aria-hidden="true" className="size-3.5 shrink-0" strokeWidth={1} />}
             <span className="max-w-32 truncate">{label}</span>
@@ -164,8 +172,8 @@ export function BoxSelector({ disabled, onBoxChange }: { disabled?: boolean; onB
         </DropdownMenu.Trigger>
         <DropdownMenu.Content side="bottom" align="start" sideOffset={4} collisionPadding={12} className="w-64 font-sans">
           <DropdownMenu.Label>Where the swarm runs</DropdownMenu.Label>
-          <DropdownMenu.Item selected={selected === "this-computer"} onClick={() => choose("this-computer")}>This Computer</DropdownMenu.Item>
-          {sandboxes.map(box => <DropdownMenu.Item key={box.name} selected={selected === box.name} onClick={() => choose(box.name)}>
+          <DropdownMenu.Item selected={effective === "this-computer"} onClick={() => choose("this-computer")}>This Computer</DropdownMenu.Item>
+          {sandboxes.map(box => <DropdownMenu.Item key={box.name} selected={effective === box.name} onClick={() => choose(box.name)}>
             <span className="min-w-0 flex-1 truncate">{box.name}</span>
             <span className="shrink-0 text-xs text-muted-foreground">{box.running ? "running" : box.status}</span>
           </DropdownMenu.Item>)}

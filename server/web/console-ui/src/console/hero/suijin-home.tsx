@@ -46,7 +46,7 @@ import { unconfiguredModelHint } from "../model-key-hint";
 import { useEffortLevels } from "../model-effort-picker";
 import { stripProvider } from "../model-source";
 import { registerSuijinBrandImages } from "./brand-art";
-import { BoxSelector, HERO_BOX_KEY } from "./box-selector";
+import { BoxSelector } from "./box-selector";
 import { mountStudioBackground, type StudioBackgroundOptions } from "./studio-background";
 import { heroQuote } from "./hero-quotes";
 import {
@@ -151,16 +151,6 @@ const MODES: Choice<HeroMode>[] = [
 ];
 
 /** What the send button starts — the slot 0 gives its project selector above the composer. */
-/** The location the operator picked in the hero (persisted by the selector). */
-function readHeroBox(): string | undefined {
-  try {
-    const value = JSON.parse(localStorage.getItem(HERO_BOX_KEY) ?? "null");
-    return typeof value === "string" && value !== "this-computer" ? value : undefined;
-  } catch {
-    return undefined;
-  }
-}
-
 const KINDS: Choice<HeroKind>[] = [
   { id: "chat", label: "Chat", icon: MessageSquare, hint: "Talk to Suijin. It answers, looks things up, runs tools, and starts an engagement when you ask." },
   { id: "engagement", label: "Engagement", icon: Crosshair, hint: "An autonomous hunt. Suijin works the target on its own and reports what it finds." },
@@ -316,6 +306,9 @@ export const SuijinHome = forwardRef<HeroBridge, SuijinHomeProps>(function Suiji
   const attach = useComposerAttachments({ attachments, onChange: setAttachments, disabled: busy || readOnly, policy: isEngagement ? "text-only" : "full", accept: isEngagement ? ACCEPT : undefined });
   /** The submission waiting for the console's acknowledgment; the send control shows it as in flight. */
   const [submitting, setSubmitting] = useState<HeroSubmitMessage | null>(null);
+  // THE LOCATION THE OPERATOR PICKED (kind-aware: a chat reads This Computer unless
+  // they pick a box now; an engagement remembers theirs) - reported by the selector.
+  const [heroBox, setHeroBox] = useState<string | undefined>(undefined);
   const [notice, setNotice] = useState<string | null>(null);
   const [dragging, setDragging] = useState(false);
   const [runtime, setRuntime] = useState<RuntimeResponse | null>(null);
@@ -466,7 +459,7 @@ export const SuijinHome = forwardRef<HeroBridge, SuijinHomeProps>(function Suiji
 
   const submit = () => {
     if (!canSend) return;
-    const message: HeroSubmitMessage = { type: "suijin:hero:submit", text: draft.trim().slice(0, HERO_MAX_TEXT), permissions, mode, kind, attachments, box: readHeroBox(), model: current ? `${current.providerId}:${current.model}` : undefined };
+    const message: HeroSubmitMessage = { type: "suijin:hero:submit", text: draft.trim().slice(0, HERO_MAX_TEXT), permissions, mode, kind, attachments, box: heroBox, model: current ? `${current.providerId}:${current.model}` : undefined };
     onSubmit(message);
     setSubmitting(message);
   };
@@ -516,7 +509,7 @@ export const SuijinHome = forwardRef<HeroBridge, SuijinHomeProps>(function Suiji
     if (send) {
       // send directly: submit() closes over `draft`, which the state update
       // above has not propagated yet (the chip sent an empty composer).
-      const message: HeroSubmitMessage = { type: "suijin:hero:submit", text: prompt.slice(0, HERO_MAX_TEXT), permissions, mode, kind, attachments: [], box: readHeroBox(), model: current ? `${current.providerId}:${current.model}` : undefined };
+      const message: HeroSubmitMessage = { type: "suijin:hero:submit", text: prompt.slice(0, HERO_MAX_TEXT), permissions, mode, kind, attachments: [], box: heroBox, model: current ? `${current.providerId}:${current.model}` : undefined };
       onSubmit(message);
       setSubmitting(message);
       return;
@@ -558,10 +551,11 @@ export const SuijinHome = forwardRef<HeroBridge, SuijinHomeProps>(function Suiji
             <div className="flex min-h-8 min-w-0 items-center justify-between gap-3 pb-1.5 pl-4 pr-4 text-muted-foreground">
               <div className="flex min-w-0 flex-1 items-center gap-3">
                 <ContextSelector label="Start a" value={kind} options={KINDS} onChange={chooseKind} disabled={closed} />
-                {/* A BOX IS A LOCATION FOR BOTH KINDS (operator 2026-12-18): an
-                    engagement runs IN the box; a chat started there is the
-                    swarm's LEADER chat ("To Swarm"), not a General chat. */}
-                <BoxSelector disabled={closed} />
+                {/* A BOX IS A LOCATION FOR BOTH KINDS, WITH TWO MEMORIES (operator
+                    2026-12-20 spec): flipping to Chat swaps to This Computer; an
+                    engagement remembers its box. A chat that picks a box anyway is
+                    the swarm's leader chat ("To Swarm"). */}
+                <BoxSelector disabled={closed} kind={kind} onBoxChange={setHeroBox} />
                 {isEngagement && (
                   <ContextSelector label="Mode" value={mode} options={MODES} onChange={chooseMode} disabled={closed} />
                 )}
