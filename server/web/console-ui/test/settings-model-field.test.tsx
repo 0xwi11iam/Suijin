@@ -54,7 +54,7 @@ function setup() {
 describe("the settings model field", () => {
   it("typing a partial value character by character sends nothing", async () => {
     const { patches } = setup();
-    const field = await screen.findAllByPlaceholderText("provider:model — pick from the list or type it");
+    const field = await screen.findAllByPlaceholderText("model — pick from the list or type it");
     const input = field[0]!;
     for (const text of ["e", "ex", "exa", "exam", "examp", "exampl", "example"]) fireEvent.change(input, { target: { value: text } });
     await new Promise(resolve => setTimeout(resolve, 50));
@@ -63,19 +63,23 @@ describe("the settings model field", () => {
   });
   it("typing a listed model's exact id sends exactly one write", async () => {
     const { patches } = setup();
-    const input = (await screen.findAllByPlaceholderText("provider:model — pick from the list or type it"))[0]!;
+    const input = (await screen.findAllByPlaceholderText("model — pick from the list or type it"))[0]!;
     // the catalog must be in before an exact id can be known (the panel button enables with it)
-    await waitFor(async () => expect((await screen.findAllByRole("button", { name: "Show models" }))[0]!.hasAttribute("disabled")).toBe(false));
-    fireEvent.change(input, { target: { value: "zai:glm-5.3" } });
+    await waitFor(async () => expect((await screen.findAllByTestId("show-models"))[0]!.hasAttribute("disabled")).toBe(false));
+    // the typed BARE id commits as the listed row's qualified value (provider rides inside)
+    fireEvent.change(input, { target: { value: "glm-5.3" } });
     await waitFor(() => expect(patches).toEqual([{ key: "model_1", value: "zai:glm-5.3", scope: "global" }]));
   });
   it("picking from the panel sends exactly one write", async () => {
     const { patches } = setup();
-    await waitFor(async () => expect((await screen.findAllByRole("button", { name: "Show models" }))[0]!.hasAttribute("disabled")).toBe(false));
-    const buttons = await screen.findAllByRole("button", { name: "Show models" });
+    await waitFor(async () => expect((await screen.findAllByTestId("show-models"))[0]!.hasAttribute("disabled")).toBe(false));
+    const buttons = await screen.findAllByTestId("show-models");
     fireEvent.click(buttons[0]!);
-    const option = await screen.findByRole("option", { name: /glm-5\.3/ });
+    const option = await screen.findByText("glm-5.3");
     fireEvent.click(option);
+    // a catalog pick commits the qualified value; the box keeps showing the bare model
     await waitFor(() => expect(patches).toEqual([{ key: "model_1", value: "zai:glm-5.3", scope: "global" }]));
+    const box = (await screen.findAllByPlaceholderText("model — pick from the list or type it"))[0] as HTMLInputElement;
+    await waitFor(() => expect(box.value).toBe("glm-5.3"));
   });
 });

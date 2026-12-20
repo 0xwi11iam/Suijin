@@ -16,6 +16,8 @@ import { Feedback, QueryState, SubmitButton, jsonBody } from "./control-ui";
 import { SettingsRow, SettingsSection } from "./settings-section";
 import { Input } from "@/components/ui/input";
 import { ProviderIcon } from "@/console/hero/provider-icon";
+import { ModelCatalog } from "@/components/model-picker";
+import { DropdownMenu } from "@/components/ui/dropdown-menu";
 import type { SettingDefinition, SettingsResponse } from "./contracts";
 
 export function useConsoleSettings() {
@@ -40,33 +42,37 @@ function ModelSelect({ definition, value, disabled, onChange }: { definition: Se
     retry: 1,
   });
   const options = list.data?.models ?? [];
-  const providerFromPrefix = (list.data?.providers ?? []).find(pr => value.startsWith(`${pr.key}:`));
-  const selected = options.find(m => m.value === value
-    || (value.length > 0 && m.value.endsWith(":" + value))
-    || m.label === value);
-  const selectedProvider = selected && (list.data?.providers ?? []).find(pr => pr.label === selected.providerLabel);
-  const routeId = providerFromPrefix?.key ?? selectedProvider?.key ?? "";
-  const routeLabel = providerFromPrefix?.label ?? selectedProvider?.label ?? (selected?.providerLabel ?? "");
-  // PORTALLED dropdown — the settings control column is only 12rem wide and
-  // card surfaces clip absolutely-positioned panels, so the list renders into
-  // <body> with fixed coordinates: 22rem wide, scrolls, opens below the input
-  // (flips above when there is no room). The native <datalist> this replaces
-  // could not scroll at all.
-  const [open, setOpen] = useState(false);
-  const [anchor, setAnchor] = useState<{ right: number; top: number; bottom: number } | null>(null);
-  const boxRef = useRef<HTMLDivElement>(null);
-  // ONLY A COMPLETE, VALID CHOICE WRITES (baseline finding 2026-12-16): the field used to
-  // PATCH on every keystroke, so "example" mid-typing answered 400 each time. The typed
-  // text is local; the write fires when it names a model the catalog lists (or the
-  // current saved value, so re-typing it is a no-op) — one request per real choice.
+  // ONLY A COMPLETE, VALID CHOICE WRITES (baseline finding 2026-12-16): the typed text is
+  // local; the write fires when it names a model the catalog lists (or the current saved
+  // value) — one request per real choice.
   const [typed, setTyped] = useState<string | null>(null);
-  const shown = typed ?? value;
-  const isKnown = (candidate: string) => options.some(m => m.value === candidate) || candidate === value;
+  // THE BOX SHOWS ONLY THE MODEL (operator 2026-12-20: "no double subq-live... the box
+  // jsut shows the model") - the provider rides internally in the stored provider:model
+  // value; the field displays the bare id.
+  const bare = (candidate: string) => candidate.includes(":") ? candidate.slice(candidate.indexOf(":") + 1) : candidate;
+  const shown = typed ?? bare(value);
+  const isKnown = (candidate: string) =>
+    candidate === value
+    || options.some(m => m.value === candidate)
+    || options.some(m => m.label === candidate);
   const commit = (candidate: string) => {
     setTyped(null);
-    if (candidate !== value) onChange(candidate);
+    // a bare id commits as the listed row's qualified value (provider rides inside)
+    const row = options.find(m => m.label === candidate);
+    const next = row ? row.value : candidate;
+    if (next !== value) onChange(next);
   };
-  const unmatched = typed !== null && typed.trim().length > 0 && !isKnown(typed);
+  const unmatched = typed !== null && typed.trim().length > 0 && !isKnown(typed.trim());
+  // THE GOOD PICKER (operator 2026-12-20: "its not the fucking good picker"): the same
+  // shared ModelCatalog every other surface carries - search, the provider rail with
+  // icons, grouped rows, keyboard. The settings column is narrow, so the catalog opens
+  // in the portalled panel (opens below, flips above).
+  const [open, setOpen] = useState(false);
+  // ONLY A COMPLETE, VALID CHOICE WRITES (baseline finding 2026-12-16): the typed text is
+  // local; the write fires when it names a model the catalog lists (or the current saved
+  // value) — one request per real choice.
+  const [anchor, setAnchor] = useState<{ right: number; top: number; bottom: number } | null>(null);
+  const boxRef = useRef<HTMLDivElement>(null);
   const syncAnchor = () => {
     const r = boxRef.current?.getBoundingClientRect();
     if (r) setAnchor({ right: r.right, top: r.bottom, bottom: window.innerHeight - r.bottom });
@@ -81,59 +87,46 @@ function ModelSelect({ definition, value, disabled, onChange }: { definition: Se
     window.addEventListener("resize", onScroll);
     return () => { document.removeEventListener("mousedown", onDown); document.removeEventListener("keydown", onKey); window.removeEventListener("resize", onScroll); };
   }, [open]);
-  const toggle = () => { if (!open) { syncAnchor(); setPanelQuery(""); } setOpen(o => !o); };
-  // The panel shows ALL connected providers' models (511+) — filtering only
-  // happens in the panel's own search box, never from the typed model value.
-  const [panelQuery, setPanelQuery] = useState("");
-  const searchRef = useRef<HTMLInputElement>(null);
-  useEffect(() => { if (open) searchRef.current?.focus(); }, [open]);
-  const q = panelQuery.trim().toLowerCase();
-  const matches = options.filter(m => !q || `${m.value} ${m.providerLabel} ${m.label}`.toLowerCase().includes(q));
+  const toggle = () => { if (!open) syncAnchor(); setOpen(o => !o); };
   const panelStyle = anchor ? (() => {
-    const width = 352;
+    const width = 400;
     const left = Math.max(8, Math.min(anchor.right - width, window.innerWidth - width - 8));
     const below = anchor.bottom - 12;
-    if (below >= 160) return { left, top: anchor.top + 4, width, maxHeight: Math.min(320, below) };
-    const above = anchor.top - window.innerHeight + anchor.bottom - anchor.top; // space above = top edge y
+    if (below >= 420) return { left, top: anchor.top + 4, width, maxHeight: Math.min(420, below) };
     const spaceAbove = anchor.top - 12;
-    return { left, bottom: window.innerHeight - anchor.top + 4, width, maxHeight: Math.min(320, Math.max(160, spaceAbove)) };
-  })() : { left: 8, top: 8, width: 352, maxHeight: 320 };
+    return { left, bottom: window.innerHeight - anchor.top + 4, width, maxHeight: Math.min(420, Math.max(200, spaceAbove)) };
+  })() : { left: 8, top: 8, width: 400, maxHeight: 420 };
+  const selectedBare = bare(value);
   return <div className="space-y-1" ref={boxRef}>
     <div className="flex gap-1.5">
-      <Input value={shown} onChange={e => { const next = e.target.value; setTyped(next); if (isKnown(next)) commit(next); }} onBlur={() => { if (typed !== null && isKnown(typed)) commit(typed); }} onKeyDown={e => { if (e.key === "Enter" && typed !== null) { if (isKnown(typed)) commit(typed); else setTyped(null); } }} disabled={disabled}
-        title={shown} placeholder="provider:model — pick from the list or type it" className="w-full" autoComplete="off" aria-invalid={unmatched || undefined} />
-      <Button type="button" variant="outline" size="icon" aria-label="Show models" aria-expanded={open}
-        disabled={disabled || options.length === 0} onClick={toggle} className="shrink-0">
-        <ChevronDown aria-hidden="true" className="size-4" />
-      </Button>
+      <Input value={shown} onChange={e => { const next = e.target.value; setTyped(next); if (isKnown(next.trim())) commit(next.trim()); }} onBlur={() => { if (typed !== null && isKnown(typed.trim())) commit(typed.trim()); }} onKeyDown={e => { if (e.key === "Enter" && typed !== null) { if (isKnown(typed.trim())) commit(typed.trim()); else setTyped(null); } }} disabled={disabled}
+        title={shown} placeholder="model — pick from the list or type it" className="w-full" autoComplete="off" aria-invalid={unmatched || undefined} />
     </div>
-    {open && createPortal(
-      <div role="listbox" data-model-panel aria-label={`${definition.label} models`} style={panelStyle}
-        className="ui-menu-surface fixed z-[80] flex flex-col overflow-hidden rounded-[var(--radius-menu,12px)] border border-border bg-popover text-popover-foreground shadow-[var(--ui-panel-shadow,0_8px_24px_rgb(0_0_0_/_16%))]" >
-        <div className="shrink-0 border-b border-border/60 p-1.5">
-          <Input ref={searchRef} value={panelQuery} onChange={e => setPanelQuery(e.target.value)}
-            placeholder={`Search ${options.length} models…`} className="h-8 w-full text-sm" autoComplete="off" />
-        </div>
-        <div className="min-h-0 flex-1 overflow-y-auto p-1">
-        {matches.length === 0
-          ? <p className="px-3 py-2 text-xs text-muted-foreground">{options.length ? "No models match." : "No models available."}</p>
-          : matches.map(m => <button key={m.value} type="button" role="option" aria-selected={m.value === value}
-              onClick={() => { setTyped(null); commit(m.value); setOpen(false); }}
-              className={`block w-full rounded-[var(--radius-control,8px)] px-2.5 py-1.5 text-left ${m.value === value ? "bg-muted" : "hover:bg-muted/60"}`}>
-              <span className="block w-full truncate text-sm leading-5">{m.label}</span>
-              <span className="block w-full truncate text-xs leading-4 text-muted-foreground">{m.providerLabel}</span>
-            </button>)}
-        </div>
-      </div>, document.body)}
-    {/* NO PROVIDER LINE (operator 2026-12-19: "no need to show this model pick again
-        manually, subq-live, we already know that") - the field already holds the
-        provider:model id and each row carries its maker. */}
+    <DropdownMenu open={open} onOpenChange={setOpen}>
+      <DropdownMenu.Trigger data-testid="show-models" disabled={disabled || options.length === 0}
+        className="inline-flex size-9 shrink-0 items-center justify-center rounded-[var(--radius-control,8px)] border border-transparent text-sm font-medium text-foreground transition-colors hover:bg-[var(--surface-hover)] data-[popup-open]:bg-[var(--surface-selected)] disabled:pointer-events-none disabled:opacity-50">
+        <span className="sr-only">Show models</span>
+        <ChevronDown aria-hidden="true" className="size-4" />
+      </DropdownMenu.Trigger>
+      <DropdownMenu.Content side="bottom" align="end" sideOffset={4} collisionPadding={12}
+        className="console-model-picker ui-menu-surface flex w-[min(400px,calc(100vw-24px))] min-w-0 flex-col overflow-hidden font-sans max-h-[calc(100dvh-14rem)]">
+        <ModelCatalog
+          models={options.map(m => ({ id: m.label, provider: m.value.slice(0, m.value.indexOf(":")) }))}
+          providers={(list.data?.providers ?? []).map(pr => ({ id: pr.key, label: pr.label }))}
+          selected={{ providerId: value.includes(":") ? value.slice(0, value.indexOf(":")) : "", model: bare(value) }}
+          onSelect={picked => { commit(`${picked.provider}:${picked.id}`); }}
+          pending={list.isPending}
+          error={list.isError ? "Model list unreachable — reopen to retry, or type the model id." : undefined}
+          emptyMessage="No models available. Connect a provider to get started."
+        />
+      </DropdownMenu.Content>
+    </DropdownMenu>
     <p className="flex items-center gap-1.5 text-xs leading-4 text-muted-foreground">
       {unmatched
         ? <span role="status" className="text-warning">{typed!.trim()} is not a model any provider lists — pick one from the list</span>
         : list.isPending ? "Fetching connected providers' models…"
-          : list.isError ? "Model list unreachable — type a provider:model id."
-            : !value ? "Pick a provider:model from the list, or type one" : null}
+          : list.isError ? "Model list unreachable — type the model id."
+            : !value ? "Pick a model from the list, or type one" : null}
     </p>
   </div>;
 }

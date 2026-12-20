@@ -5,10 +5,7 @@ import { JsonView } from "@/console/json-view";
 import { TerminalOutput } from "@/console/terminal-output";
 import { Tooltip } from "@/components/ui/tooltip";
 import { ChatInput } from "@/components/ui/chat-input";
-import { useModelCatalog } from "./use-model-catalog";
 import { useBackendApi } from "@/api";
-import { unconfiguredModelHint } from "./model-key-hint";
-import { useEffortLevels } from "./model-effort-picker";
 import { fmtSeconds, thinkingSeconds } from "./thinking-duration";
 import { safeJsonText } from "./json-pretty";
 import { RenderBoundary } from "@/components/render-boundary";
@@ -107,7 +104,7 @@ function ThinkingBlock({ text, ended, seconds }: { text: string; ended: boolean;
   </div>;
 }
 
-export function ChatPrinter({ events, sessionKey, working, paused, onSend, onTogglePause, runtime, onConfigureRuntime }: {
+export function ChatPrinter({ events, sessionKey, working, paused, onSend, onTogglePause, runtime }: {
   events: PrinterEvent[];
   sessionKey: string;
   working: boolean;
@@ -115,11 +112,9 @@ export function ChatPrinter({ events, sessionKey, working, paused, onSend, onTog
   onSend: (text: string) => void;
   onTogglePause: () => void;
   /** The session's model display: the session's own pick (survives a reload) or the global
-   *  snapshot, merged with this composer's optimistic pick. */
+   *  snapshot. THE CHIP IS AN INDICATOR (operator 2026-12-20): icon, model, effort —
+   *  M1's configuration, unclickable. */
   runtime?: { providerId?: string; model?: string; effort?: string; connectionIdentity?: string | null } | null;
-  /** Present = this composer carries the model+effort picker. The surface owns the write:
-   *  a rejected pick resolves rejected and the optimistic label reverts. */
-  onConfigureRuntime?: (selection: { providerId?: string; model?: string; reasoningEffort?: string }) => Promise<unknown>;
 }) {
   // ACCUMULATE, NEVER RE-REDUCE (field 2026-12-08, "why do the old tool calls
   // disappear"): blocks live in state and only grow. New events merge in by
@@ -146,34 +141,12 @@ export function ChatPrinter({ events, sessionKey, working, paused, onSend, onTog
     const el = page.current;
     if (el && place.current > 0) el.scrollTop = place.current;
   }, [blocks]);
-  /* THE MODEL+EFFORT CONTROL (operator 2026-12-15, the chat input rebuild): the shared
-   * ChatInput carries the provider icon, the model name and the effort; a pick applies to
-   * THIS session's NEXT call and the label updates at once (reverting if the backend
-   * refuses). The write path belongs to the page (onConfigureRuntime). */
-  const chatApi = useBackendApi();
-  const catalog = useModelCatalog({ backendId: chatApi.client.backendId, webFetchJson: chatApi.webFetchJson, connectionIdentity: runtime?.connectionIdentity ?? null });
-  const [picked, setPicked] = useState<{ providerId?: string; model?: string; effort?: string }>({});
-  const currentModel = picked.model ?? runtime?.model ?? "";
-  const currentProvider = picked.providerId ?? runtime?.providerId ?? "";
-  const currentEffort = picked.effort ?? runtime?.effort ?? "";
-  // WHAT IS RUNNING vs WHAT RUNS NEXT (operator 2026-12-15): the effort control shows the
-  // in-flight turn's level; a pick mutates only the NEXT call.
-  const runningEffort = runtime?.effort ?? "";
-  const efforts = useEffortLevels(currentModel);
-  const modelHint = catalog.data ? unconfiguredModelHint({ providerId: currentProvider, model: currentModel }, catalog.data.models ?? []) : null;
-  const applyPick = (selection: { providerId?: string; model?: string; reasoningEffort?: string }) => {
-    if (!onConfigureRuntime) return;
-    const previous = picked;
-    setPicked({
-      providerId: selection.providerId ?? previous.providerId,
-      model: selection.model ?? previous.model,
-      // THE LABEL REFLECTS A MODEL SWITCH AT ONCE (tester bug 2026-12-13): a new model may
-      // refuse the carried effort — the backend resets it, so the chip stops claiming it
-      // immediately instead of showing the stale level until the next poll.
-      effort: selection.reasoningEffort ?? (selection.model && selection.model !== previous.model ? "" : previous.effort),
-    });
-    Promise.resolve(onConfigureRuntime(selection)).catch(() => setPicked(previous));
-  };
+  /* THE MODEL+EFFORT INDICATOR (operator 2026-12-20): icon, model, effort — M1's
+   * configuration, unclickable. The configuration lives in Settings; the chip only
+   * shows it. */
+  const currentModel = runtime?.model ?? "";
+  const currentProvider = runtime?.providerId ?? "";
+  const currentEffort = runtime?.effort ?? "";
 
   const send = () => {
     const text = draft.trim();
@@ -263,17 +236,13 @@ export function ChatPrinter({ events, sessionKey, working, paused, onSend, onTog
           placeholder="Add a message…"
           canSend={Boolean(draft.trim())}
           ariaLabel="Message Suijin"
-          model={onConfigureRuntime ? {
+          model={{
             providerId: currentProvider,
             model: currentModel,
             label: currentModel || "Model",
-            efforts,
+            efforts: [],
             effort: currentEffort,
-            runningEffort,
-            hint: modelHint,
-            pending: catalog.isLoading,
-            options: (catalog.data?.models ?? []).map(item => ({ id: item.id, providerId: item.provider, label: item.id })),
-          } : undefined}
+          }}
           trailing={<Tooltip content={paused ? "Resume agents" : "Pause agents"}>
             <button type="button" aria-label={paused ? "Resume" : "Pause"} onClick={onTogglePause} className="inline-flex size-7 shrink-0 items-center justify-center rounded-[var(--radius-control)] text-muted-foreground transition-colors hover:bg-muted hover:text-foreground">
               {paused ? <Play aria-hidden="true" className="size-4" /> : <Pause aria-hidden="true" className="size-4" />}

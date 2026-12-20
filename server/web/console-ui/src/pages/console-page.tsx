@@ -716,14 +716,10 @@ function ConsolePageContent({embeddedSessionId,embeddedBackendId,onOpenDockChat,
         runtime={snapshot.session.runtimePick
           // THE CHIP READS THE SESSION'S OWN PICK (operator 2026-12-13) — it survives a
           // reload because it is this session's brain, not the global runtime's.
+          // THE CHIP IS AN INDICATOR (operator 2026-12-20): the configuration lives in
+          // Settings; the composer only shows it.
           ? { providerId: snapshot.session.runtimePick.providerId, model: snapshot.session.runtimePick.model, effort: snapshot.session.runtimePick.effort }
           : snapshot.runtime}
-        onConfigureRuntime={async (selection) => {
-          // THE PICK RIDES THE NEXT TURN (operator 2026-12-13): the session's own
-          // configuration; a refusal surfaces through the workspace and the chip reverts.
-          const result = await workspace.perform(() => configureChatRuntime(scopedApi, snapshot.session.id, selection, snapshot.runtime), snapshot.session.id);
-          if (!result) throw new Error("The model pick was refused.");
-        }}
       />
     : null;
   // THE ROUTE'S BOUNDARY: whatever this chat's page renders from server data, a throw

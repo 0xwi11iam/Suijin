@@ -43,7 +43,6 @@ import { DropdownMenu } from "@/ui/components/dropdown-menu";
 import { ChatInput } from "@/components/ui/chat-input";
 import { type CatalogProvider } from "./model-picker";
 import { unconfiguredModelHint } from "../model-key-hint";
-import { useEffortLevels } from "../model-effort-picker";
 import { stripProvider } from "../model-source";
 import { registerSuijinBrandImages } from "./brand-art";
 import { BoxSelector } from "./box-selector";
@@ -405,21 +404,6 @@ export const SuijinHome = forwardRef<HeroBridge, SuijinHomeProps>(function Suiji
     };
   }, []);
 
-  const pickModel = async (option: { id: string; providerId: string }) => {
-    setModelError(undefined);
-    try {
-      const next = await requestJson<RuntimePatchResponse>("/api/console/runtime", {
-        method: "PATCH",
-        body: JSON.stringify({ providerId: option.providerId, model: option.id }),
-      });
-      if (next.ok === false || !next.runtime) throw new Error("runtime not switched");
-      setRuntime((previous) => ({ runtime: next.runtime ?? null, effort: next.effort || previous?.effort }));
-      refocusComposer();
-    } catch {
-      setModelError(`Couldn't switch to ${option.id}. It stays on the previous model.`);
-    }
-  };
-
   /* ── typing ─────────────────────────────────────────────────────────────────────────── */
 
   useEffect(() => {
@@ -474,7 +458,6 @@ export const SuijinHome = forwardRef<HeroBridge, SuijinHomeProps>(function Suiji
   };
 
   const current = runtime?.runtime;
-  const heroEfforts = useEffortLevels(current?.model);
   const modelKey = current?.providerId && current.model ? `${current.providerId}:${current.model}` : "";
   // THE LABEL IS THE BARE MODEL (operator 2026-12-19: "subq-live:subq-savant-1.4 ...
   // we already know that" - the row already shows the maker's icon and "via <provider>").
@@ -488,20 +471,6 @@ export const SuijinHome = forwardRef<HeroBridge, SuijinHomeProps>(function Suiji
   // EFFORT FOR M1, HERE (operator 2026-12-02: "make sure there is an effort selector in the
   // hero and it just changes the m1 model") — now the ONE shared EffortPicker; the list is
   // the model's own, and a level the model refuses comes back as the backend's sentence.
-  const pickEffort = async (level: string) => {
-    setModelError(undefined);
-    try {
-      const next = await requestJson<RuntimePatchResponse>("/api/console/runtime", {
-        method: "PATCH",
-        body: JSON.stringify({ effort: level }),
-      });
-      if (next.ok === false) throw new Error("refused");
-      setRuntime((previous) => (previous ? { runtime: previous.runtime ?? null, effort: level } : previous));
-      refocusComposer();
-    } catch {
-      setModelError(`Couldn't set ${level} for this model.`);
-    }
-  };
   const PermissionsIcon = (PERMISSIONS.find((option) => option.id === permissions) ?? PERMISSIONS[0]).icon;
   const chooseSuggestion = (prompt: string, send = false) => {
     // A complete prompt asks for itself (2026-11-29 beta: the chat chips only
@@ -626,16 +595,12 @@ export const SuijinHome = forwardRef<HeroBridge, SuijinHomeProps>(function Suiji
                   providerId: current?.providerId,
                   model: current?.model,
                   label: displayName(modelLabel),
-                  // THE MODEL'S OWN LADDER (operator 2026-12-19): fetched per model, so the
-                  // effort control offers exactly what this model accepts - never a fixed list.
-                  efforts: heroEfforts,
+                  efforts: [],
                   effort,
                   hint: modelHint,
                   pending: catalogPending,
-                  options: catalog.models.map((item) => ({ id: item.id, providerId: item.provider, label: item.id })),
                 }}
-                onModelChange={(option) => void pickModel(option)}
-                onEffortChange={(level) => void pickEffort(level)}
+                onModelRowClick={() => onNavigate("/settings#setting-model_1")}
                 trailing={
                   <>
                     {isEngagement && (
@@ -670,9 +635,8 @@ export const SuijinHome = forwardRef<HeroBridge, SuijinHomeProps>(function Suiji
               />
             </div>
 
-            {/* THE SUGGESTIONS STRETCH (operator 2026-12-20: "everything must stretch
-                and expand"): one equal row across the composer's full width. */}
-            <div aria-label="Suggested prompts" className="grid w-full grid-cols-3 items-stretch gap-2 pt-5">
+            {/* 0's suggestion row */}
+            <div aria-label="Suggested prompts" className="flex w-full flex-wrap items-center justify-center gap-2 pt-5">
               {(isEngagement ? ENGAGEMENT_SUGGESTIONS : CHAT_SUGGESTIONS).map((suggestion) => {
                 const Icon = suggestion.icon;
                 return (
@@ -683,7 +647,7 @@ export const SuijinHome = forwardRef<HeroBridge, SuijinHomeProps>(function Suiji
                       size="sm"
                       data-suijin-home-suggestion={suggestion.label}
                       disabled={closed}
-                      className="h-auto w-full justify-center bg-[var(--card)] whitespace-normal !px-2.5 !py-2" /* suijin: solid surface — the animated backdrop runs behind the row */
+                      className="max-w-full bg-[var(--card)] !px-2.5" /* suijin: solid surface — the animated backdrop runs behind the row */
                       onClick={() => chooseSuggestion(suggestion.prompt, !isEngagement)}
                     >
                       <Icon aria-hidden="true" strokeWidth={1} className="shrink-0 text-icon-muted" />

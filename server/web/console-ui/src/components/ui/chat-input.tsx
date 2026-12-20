@@ -44,6 +44,10 @@ export interface ChatInputProps {
   model?: ChatInputModel;
   onEffortChange?: (effort: string) => void;
   onModelChange?: (option: ChatInputModelOption) => void;
+  /** HERO-LINK MODE (operator 2026-12-20: the hero's model+effort row is just a link
+   *  to the M1/M2/M3 configuration): set = the whole row is one click to that place,
+   *  and the inline pickers do not render. The chat composers keep their pickers. */
+  onModelRowClick?: () => void;
   onAttach?: () => void;
   attachDisabled?: boolean;
   /** The attach button's accessible name, when the surface's picker takes more than files. */
@@ -91,7 +95,7 @@ export function usePlaceholderRotation(count: number, paused: boolean, reduced: 
  *  Unknown levels (a provider's own names) get the neutral middling style. */
 export const EFFORT_STYLES: Record<string, { className: string; label?: string }> = {
   off: { className: "text-muted-foreground/60 font-normal" },
-  low: { className: "text-[#6b7280] font-normal" },
+  low: { className: "text-foreground font-bold" },
   medium: { className: "text-[#60a5fa] font-medium" },
   high: { className: "text-[#22d3ee] font-semibold" },
   xhigh: { className: "text-[#fbbf24] font-bold" },
@@ -103,16 +107,28 @@ export const effortStyle = (level?: string) => EFFORT_STYLES[String(level || "")
 /** The model + effort control: provider icon and the model name open the model list,
  *  the effort opens its own ladder - the one both the hero and a chat composer carry.
  *  A surface without pickers (no options / no change handler) keeps the plain display. */
-function ModelEffortControl({ model, onModelChange, onEffortChange }: {
+function ModelEffortControl({ model, onModelChange, onEffortChange, onRowClick }: {
   model: ChatInputModel;
   onModelChange?: (option: ChatInputModelOption) => void;
   onEffortChange?: (effort: string) => void;
+  onRowClick?: () => void;
 }) {
   const effortShown = model.effort || "";
   const running = model.runningEffort || effortShown;
   const options = model.options ?? [];
   const canPickModel = Boolean(onModelChange) && options.length > 0;
   const canPickEffort = Boolean(onEffortChange) && model.efforts.length > 0;
+  // THE LINK MODE: the whole row is one click (the hero's door to the M1/M2/M3 config).
+  if (onRowClick) return (
+    <button type="button" data-chat-input-model="" aria-label="Model and effort settings"
+      onClick={onRowClick}
+      className="flex min-w-0 shrink-0 items-center gap-2 px-1.5 py-1 text-[13px] text-muted-foreground transition-colors hover:text-foreground">
+      {model.model && <ModelIcon modelId={model.model} providerId={model.providerId ?? ""} className="size-4 shrink-0" />}
+      <span data-chat-input-model-name="" className="max-w-52 truncate">{model.pending && !model.label ? "Loading" : model.label || "Model"}</span>
+      {effortShown && <span data-chat-input-effort="" className={`shrink-0 whitespace-nowrap text-xs ${effortStyle(effortShown).className}`}>{effortShown}</span>}
+      <ChevronDown aria-hidden="true" className="size-3 shrink-0 text-muted-foreground-3" />
+    </button>
+  );
   const effort = <span data-chat-input-effort="" data-running-effort={running || undefined} className={`shrink-0 whitespace-nowrap text-xs ${effortStyle(effortShown).className}`}>{effortShown}</span>;
   const modelName = <span data-chat-input-model-name="" className="max-w-52 truncate">{model.pending && !model.label ? "Loading" : model.label || "Model"}</span>;
   return (
@@ -157,7 +173,7 @@ function ModelEffortControl({ model, onModelChange, onEffortChange }: {
  * over an autosizing field, and the spring on the row as it grows and shrinks. No mic.
  */
 export function ChatInput({
-  value, onChange, onSubmit, placeholder, placeholders = [], model, onEffortChange, onModelChange,
+  value, onChange, onSubmit, placeholder, placeholders = [], model, onEffortChange, onModelChange, onModelRowClick,
   onAttach, attachDisabled, attachLabel = "Attach files", onPaste, onDrop, onDragOver, attachments, sending, disabled, canSend,
   sendLabel = "Send", trailing, popup, onKeyDown, textareaRef, textareaData, sendData, className, autoFocus, ariaLabel, maxLength, status,
 }: ChatInputProps) {
@@ -238,7 +254,7 @@ export function ChatInput({
               <Paperclip aria-hidden="true" className="size-4" />
             </button>
           </Tooltip>}
-          {model && <ModelEffortControl model={model} onModelChange={onModelChange} onEffortChange={onEffortChange} />}
+          {model && <ModelEffortControl model={model} onModelChange={onModelChange} onEffortChange={onEffortChange} onRowClick={onModelRowClick} />}
           <div className="ml-auto flex shrink-0 items-center gap-1">
             {trailing}
             <Tooltip content={`${sendLabel}. Shift+Enter for a new line.`} shortcut="Enter">
