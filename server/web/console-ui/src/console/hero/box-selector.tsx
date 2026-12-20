@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from "react";
-import { usePersistentState } from "@/lib/use-persistent-state";
 import { useQuery } from "@tanstack/react-query";
 import { Box, ChevronDown, Monitor } from "lucide-react";
 import { DropdownMenu } from "@/ui/components/dropdown-menu";
@@ -15,25 +14,31 @@ import { BOX_POLL_INTERVAL_MS, nextBoxState, pollErrorState, type BoxStartState 
  * default name and opens the blurred overlay with one big centred typeable input;
  * its Create summons a box through the real backend verb (POST /api/ops/boxes/summon)
  * and reports the route's own answer.
+ *
+ * IMPARITY INVARIANT (operator 2026-12-20): what the chip shows is ALWAYS a member
+ * of this dropdown's own option list. The chip derives from the same query the
+ * dropdown renders — never from localStorage, never from a parallel memory. An
+ * ENGAGEMENT remembers its box through REAL data: the last engagement session that
+ * carries a box stamp (the sessions list the app already fetches). A CHAT is This
+ * Computer unless the operator picks one in this visit. A pick that stops existing
+ * simply stops showing — reality first.
  */
 
 export const DEFAULT_BOX_NAME = "box-001";
 
 const suffix = (n: number) => String(n).padStart(3, "0");
 
-/** The picked location, shared with the hero submit: "this-computer" or a box name. */
-export const HERO_BOX_KEY = "suijin-hero-box";
-
 export function BoxSelector({ disabled, onBoxChange, kind = "engagement" }: { disabled?: boolean; onBoxChange?: (box: string) => void; kind?: "chat" | "engagement" }) {
   const { webFetchJson } = useBackendApi();
   const boxes = useQuery({ queryKey: ["ops", "boxes", "hero"], queryFn: ({ signal }) => webFetchJson<OpsBoxes>("/api/ops/boxes", { signal }), refetchInterval: 5000 });
-  // TWO MEMORIES (operator 2026-12-20, the bare-minimum spec): an ENGAGEMENT
-  // remembers its box across visits (persisted); a CHAT swaps to This Computer
-  // automatically when the kind flips - its pick is for this visit only, so the
-  // engagement's memory is never overwritten by a chat.
-  const [selected, setSelected] = usePersistentState<string>(HERO_BOX_KEY, "this-computer");
-  const [chatPick, setChatPick] = useState<string>("this-computer");
-  const effective = kind === "chat" ? chatPick : selected;
+  // THE MEMORY IS REAL DATA: the most recent engagement session stamped with a box.
+  // Same query key the sidebar/workspace uses - one shared cache, no extra fetch.
+  const sessions = useQuery({
+    queryKey: ["console-sessions"],
+    queryFn: ({ signal }) => webFetchJson<{ sessions?: Array<{ id: string; kind?: string; box?: string; updatedAt?: string; createdAt?: string }> }>("/api/console/sessions", { signal }),
+    staleTime: 15_000,
+  });
+  const [chosen, setChosen] = useState<string | null>(null);
   const [overlay, setOverlay] = useState<string | null>(null);
   const [answer, setAnswer] = useState<{ text: string; failed: boolean } | null>(null);
   const [pending, setPending] = useState(false);
@@ -41,10 +46,36 @@ export function BoxSelector({ disabled, onBoxChange, kind = "engagement" }: { di
   const [starting, setStarting] = useState<BoxStartState | null>(null);
   const [startAttempt, setStartAttempt] = useState(0);
   const sandboxes = boxes.data?.sandboxes ?? [];
-  const label = effective === "this-computer" ? "This Computer" : effective === "new" ? DEFAULT_BOX_NAME : effective;
+  const exists = (name: string) => sandboxes.some(box => box.name === name);
+
+  // THE LAST BOXED ENGAGEMENT, from the sessions themselves (most recent stamp wins).
+  const lastBoxed = (() => {
+    const rows = [...(sessions.data?.sessions ?? [])]
+      .filter(row => String(row.box || "").trim())
+      .sort((a, b) => Date.parse(b.updatedAt || b.createdAt || "") - Date.parse(a.updatedAt || a.createdAt || ""));
+    return rows[0]?.box?.trim() || "";
+  })();
+
+  // THE DERIVED VALUE - the only place a box name may come from: this visit's pick
+  // (while it still exists), else the engagement's remembered box (while it exists),
+  // else This Computer. A CHAT is This Computer unless picked in this visit.
+  const effective = (() => {
+    if (chosen && chosen !== "this-computer" && exists(chosen)) return chosen;
+    if (chosen === "this-computer") return "this-computer";
+    if (kind === "engagement" && lastBoxed && exists(lastBoxed)) return lastBoxed;
+    return "this-computer";
+  })();
+
+  // THE KIND FLIP RESETS THIS VISIT'S PICK (the spec: switching to Chat swaps to
+  // This Computer; an engagement falls back to its remembered box).
+  const lastKind = useRef(kind);
+  useEffect(() => {
+    if (lastKind.current !== kind) { lastKind.current = kind; setChosen(null); }
+  }, [kind]);
+
+  const label = effective === "this-computer" ? "This Computer" : effective;
 
   const choose = (value: string) => {
-    const pick = (box: string) => { if (kind === "chat") setChatPick(box); else setSelected(box); };
     if (value === "new") {
       const taken = new Set(sandboxes.map(box => box.name));
       let n = 1;
@@ -52,20 +83,17 @@ export function BoxSelector({ disabled, onBoxChange, kind = "engagement" }: { di
       setOverlay(`box-${suffix(n)}`);
       return;
     }
+    setChosen(value);
     const box = sandboxes.find(item => item.name === value);
     if (box && !box.running) {
       // A SLEEPING BOX WAKES ON FIRST USE (operator 2026-12-16): boxes sleep when
       // idle, so acting on one starts it - the Starting screen shows until it
       // really runs (the same screen a fresh box gets, never a fake progress).
-      pick(value);
       setStarting({ phase: "starting", name: value, polls: 0 });
       setStartAttempt(attempt => attempt + 1);
       void webFetchJson(`/api/ops/boxes/sandboxes/${encodeURIComponent(value)}/start`, { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" })
         .catch(() => { /* the poll reports the real state, including a failure */ });
-      return;
     }
-    pick(value);
-    onBoxChange?.(value);
   };
 
   const createBox = async () => {
@@ -81,16 +109,14 @@ export function BoxSelector({ disabled, onBoxChange, kind = "engagement" }: { di
       });
       if (result.error) { setAnswer({ text: result.error, failed: true }); return; }
       // THE BOX IS THE NAME THE OPERATOR TYPED (operator 2026-12-18: "in the location it
-      // shows whatever I said... selected for the box"). The registry row is created under
-      // that label by the summon; the selector shows it as selected from now on.
-      if (kind === "chat") setChatPick(name); else setSelected(name);
-      onBoxChange?.(name);
+      // shows whatever I said... selected for the box"). The summon registers it in the
+      // registry; the box query refetches and the chip shows it BECAUSE IT EXISTS.
+      setChosen(name);
+      void boxes.refetch();
       // A SUMMON THAT SAYS READY IS READY (operator 2026-12-18: no Starting forever): the
       // route starts the boxes and answers ready - the screen only waits when it is not.
       setOverlay(null);
       if (result.ready) { setAnswer(null); return; }
-      // THE STARTING BOX SCREEN (operator 2026-12-16): the summon is accepted but still
-      // starting → a fullscreen spinner with the box's name, then the normal UI once it runs.
       setStarting({ phase: "starting", name, polls: 0 });
       setStartAttempt(attempt => attempt + 1);
     } catch (cause) {
@@ -102,8 +128,6 @@ export function BoxSelector({ disabled, onBoxChange, kind = "engagement" }: { di
 
   // THE BOUNDED WAIT (no fake progress): the box route is polled every 2s; running ends
   // the wait, the poll limit or a fetch error ends it with the exact reason + a retry.
-  // The summon fills the WARM POOL and the backend names the box itself, so the poll
-  // reads pool members AND sandboxes (the real names), never a name we guessed.
   useEffect(() => {
     if (starting?.phase !== "starting") return;
     let alive = true;
@@ -111,8 +135,8 @@ export function BoxSelector({ disabled, onBoxChange, kind = "engagement" }: { di
       webFetchJson<OpsBoxes>("/api/ops/boxes")
         .then(next => {
           if (!alive) return;
-          const boxes = [...(next.pool?.members ?? []), ...(next.sandboxes ?? [])];
-          const box = boxes.find(item => item.name === starting.name) ?? boxes[0];
+          const list = [...(next.pool?.members ?? []), ...(next.sandboxes ?? [])];
+          const box = list.find(item => item.name === starting.name) ?? list[0];
           // the operator's name stays the label; the container name is internal
           setStarting(current => (current ? nextBoxState(current, box ? { found: true, running: Boolean(box.running), name: current.name } : { found: false }) : current));
         })
@@ -125,38 +149,15 @@ export function BoxSelector({ disabled, onBoxChange, kind = "engagement" }: { di
   }, [starting, startAttempt, webFetchJson]);
   useEffect(() => {
     if (starting?.phase !== "running") return;
-    // NEVER WEAKEN THE CHOICE (operator 2026-12-18): the poll may resolve to a container's
-    // own name, but the operator's typed name was already selected at create - only fall
-    // back to the polled name when nothing was chosen yet (kind-aware: a chat's pick
-    // must never leak into the engagement's memory).
-    if (kind === "chat") setChatPick(current => (current && current !== "this-computer" ? current : starting.name));
-    else setSelected(current => (current && current !== "this-computer" ? current : starting.name));
+    void boxes.refetch(); // the chip shows the box BECAUSE IT NOW EXISTS in the list
     const done = window.setTimeout(() => setStarting(null), 600);
     return () => window.clearTimeout(done);
   }, [starting]);
 
-  // TELL THE SUBMIT WHERE THE SWARM RUNS, ALWAYS (operator 2026-12-18): a box picked in an
-  // earlier visit (persisted) must ride the next engagement too, not only a fresh click.
+  // TELL THE SUBMIT WHERE THE SWARM RUNS, ALWAYS: the derived value rides every change.
   const reportBox = useRef(onBoxChange);
   reportBox.current = onBoxChange;
-  useEffect(() => { reportBox.current?.(effective === "new" ? DEFAULT_BOX_NAME : effective); }, [effective]);
-
-  // A REMEMBERED BOX THAT NO LONGER EXISTS COMES BACK AS A ROW (operator 2026-12-19, live:
-  // the location showed box-001 while the dropdown - the registry - did not list it and the
-  // sidebar had no folder). The pick is permanent; the registry row is what every surface
-  // reads, so a missing row is re-created once the list is known (never while it loads).
-  const ensured = useRef("");
-  useEffect(() => {
-    if (effective === "this-computer" || effective === "new" || !boxes.data) return;
-    if (ensured.current === effective) return;
-    if (sandboxes.some(box => box.name === effective)) { ensured.current = effective; return; }
-    ensured.current = effective;
-    void webFetchJson("/api/ops/boxes/summon", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ n: 0, engagement: effective }),
-    }).then(() => boxes.refetch()).catch(() => { /* the next render retries */ });
-  }, [effective, boxes.data, sandboxes]);
+  useEffect(() => { reportBox.current?.(effective); }, [effective]);
 
   return <>
     <div className="flex min-w-0 shrink-0 items-center gap-1">
@@ -185,8 +186,6 @@ export function BoxSelector({ disabled, onBoxChange, kind = "engagement" }: { di
     {overlay !== null && <div role="dialog" aria-modal="true" aria-label="New box" data-box-overlay className="fixed inset-0 z-[9998] grid place-items-center bg-background/60 backdrop-blur-md">
       <div className="w-[min(560px,calc(100vw-32px))] rounded-[var(--radius-panel)] border border-border bg-card p-6 shadow-2xl">
         <h2 className="text-sm font-medium text-muted-foreground">New box</h2>
-        {/* The engagement label rides the summon; the BOX name is the backend's own
-            (suijin-sbx-…), which the Starting screen then shows as it appears. */}
         <input
           autoFocus
           aria-label="Box label"

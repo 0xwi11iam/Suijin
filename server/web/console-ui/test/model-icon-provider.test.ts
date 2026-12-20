@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { modelIconProvider } from "@/components/provider-icon";
+import { modelIconProvider } from "@/console/hero/provider-icon";
 
 /** The icon-routing layer that decides brand art vs the generic glyph: known makers map to
  *  their brand, everything else falls back to the connection's provider id — which either

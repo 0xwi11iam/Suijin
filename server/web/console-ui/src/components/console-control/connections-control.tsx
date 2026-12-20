@@ -11,7 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { Badge } from "@/components/ui/badge";
-import { ModelIcon, ProviderIcon } from "@/components/provider-icon";
+import { ModelIcon, ProviderIcon } from "@/console/hero/provider-icon";
 import { ModelPicker } from "@/components/model-picker";
 import { useModelCatalog } from "@/console/use-model-catalog";
 import { ControlCard, Empty, Feedback, Field, QueryState, SubmitButton, TextField, jsonBody } from "./control-ui";

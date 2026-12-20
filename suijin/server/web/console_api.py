@@ -570,7 +570,10 @@ def _runtime() -> dict | None:
         from suijin.server.platform.lib.config_loader import load_config
 
         cfg = load_config() or {}
-        provider = str(cfg.get("provider") or "z-ai").lower()
+        # NO INVENTED PROVIDER (operator 2026-12-20: the old `or "z-ai"` default made an
+        # uncoherent config report Z.ai for a SubQ model - the chip's wrong icon was the
+        # backend lying). An unknown provider is "" and the model routes at call time.
+        provider = str(cfg.get("provider") or "").lower()
         # M1 IS THE SOURCE OF TRUTH (operator 2026-12-05: "the hero doesn't show what I
         # configured in m1"). Settings writes model_1; this reader preferred the old
         # provider-specific key and kept answering the previous model. M1 wins; a qualified

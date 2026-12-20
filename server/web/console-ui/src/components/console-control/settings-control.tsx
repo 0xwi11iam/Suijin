@@ -15,7 +15,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Feedback, QueryState, SubmitButton, jsonBody } from "./control-ui";
 import { SettingsRow, SettingsSection } from "./settings-section";
 import { Input } from "@/components/ui/input";
-import { ProviderIcon } from "@/components/provider-icon";
+import { ProviderIcon } from "@/console/hero/provider-icon";
 import type { SettingDefinition, SettingsResponse } from "./contracts";
 
 export function useConsoleSettings() {
@@ -204,14 +204,6 @@ function ExecutionControl() {
   const ready = Boolean(execution && (!isolated || execution.configured && execution.runtimeReady && execution.imageApproved && execution.platformSupported !== false));
   return <div className="space-y-3 py-4">
     <QueryState pending={status.isPending} error={status.error} retry={status.refetch} />
-    {execution && <>
-      <Disclosure summary="Runtime details" triggerClassName="rounded-[var(--radius-control)] px-1 py-2 text-xs text-muted-foreground hover:text-foreground" contentClassName="space-y-3 px-1 pb-2"><dl className="grid gap-x-4 gap-y-2 text-xs sm:grid-cols-[8rem_minmax(0,1fr)]">
-        {isolated && <><dt className="text-muted-foreground">Workspace setup</dt><dd>{execution.configured ? "Configured" : "Not configured"}</dd><dt className="text-muted-foreground">Runtime</dt><dd>{execution.runtimeReady ? "Available" : "Unavailable"}</dd><dt className="text-muted-foreground">Image</dt><dd>{execution.imageApproved ? "Approved" : "Not approved"}</dd></>}
-        {execution.workspace && <><dt className="text-muted-foreground">Workspace</dt><dd className="break-all">{execution.workspace}</dd></>}
-        {execution.imageDigest && <><dt className="text-muted-foreground">Image digest</dt><dd className="break-all">{execution.imageDigest}</dd></>}
-        {execution.resources && <><dt className="text-muted-foreground">Resources</dt><dd>{execution.resources.cpus} CPUs · {execution.resources.memoryMb} MiB memory · {execution.resources.storageGb} GiB storage</dd></>}
-      </dl>{(execution.error || execution.message) && <p className="text-xs leading-5 text-muted-foreground">{execution.error || execution.message}</p>}</Disclosure>
-    </>}
   </div>;
 }
 

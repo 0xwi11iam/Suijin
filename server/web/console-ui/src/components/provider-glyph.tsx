@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { GenericProviderIcon } from "./provider-icon";
+import { GenericProviderIcon } from "@/console/hero/provider-icon";
 
 /** A provider icon that shows real artwork only after it actually decodes; until then
  *  (or if it fails) the GENERIC glyph shows (operator 2026-12-13: never a letter

@@ -670,8 +670,9 @@ export const SuijinHome = forwardRef<HeroBridge, SuijinHomeProps>(function Suiji
               />
             </div>
 
-            {/* 0's suggestion row */}
-            <div aria-label="Suggested prompts" className="flex w-full flex-wrap items-center justify-center gap-2 pt-5">
+            {/* THE SUGGESTIONS STRETCH (operator 2026-12-20: "everything must stretch
+                and expand"): one equal row across the composer's full width. */}
+            <div aria-label="Suggested prompts" className="grid w-full grid-cols-3 items-stretch gap-2 pt-5">
               {(isEngagement ? ENGAGEMENT_SUGGESTIONS : CHAT_SUGGESTIONS).map((suggestion) => {
                 const Icon = suggestion.icon;
                 return (
@@ -682,7 +683,7 @@ export const SuijinHome = forwardRef<HeroBridge, SuijinHomeProps>(function Suiji
                       size="sm"
                       data-suijin-home-suggestion={suggestion.label}
                       disabled={closed}
-                      className="max-w-full bg-[var(--card)] !px-2.5" /* suijin: solid surface — the animated backdrop runs behind the row */
+                      className="h-auto w-full justify-center bg-[var(--card)] whitespace-normal !px-2.5 !py-2" /* suijin: solid surface — the animated backdrop runs behind the row */
                       onClick={() => chooseSuggestion(suggestion.prompt, !isEngagement)}
                     >
                       <Icon aria-hidden="true" strokeWidth={1} className="shrink-0 text-icon-muted" />

@@ -11,12 +11,13 @@ from fastapi import APIRouter, Body, HTTPException  # noqa: E402,F401
 from fastapi.responses import JSONResponse  # noqa: E402,F401
 
 import suijin.server.web.console_api as _facade  # the shared core + state
+from suijin.server.platform.lib.swallow import best_effort
 
 router = APIRouter()  # this domain's routes; assembled into the console router
 
 def _cfg() -> dict:
     with _facade.contextlib.suppress(Exception):
-        from suijin.modules.platform.lib.config_loader import load_config
+        from suijin.server.platform.lib.config_loader import load_config
 
         return load_config() or {}
     return {}
@@ -44,7 +45,7 @@ def provider_rename(body: dict = Body(default={})) -> dict:
     import json as _json
     import re as _re
 
-    from suijin.modules.platform.lib.config_loader import CONFIG_PATH, ENV_PATH
+    from suijin.server.platform.lib.config_loader import CONFIG_PATH, ENV_PATH
     from suijin.server.providers.lib.registry import PROVIDER_REGISTRY, dynamic_provider_env_name
 
     def _clean(raw: str) -> str:
@@ -72,7 +73,7 @@ def provider_rename(body: dict = Body(default={})) -> dict:
 
     # the key follows the name (its VALUE is kept - never re-typed)
     old_env, new_env = dynamic_provider_env_name(old), dynamic_provider_env_name(new)
-    with _facade.contextlib.suppress(OSError):
+    with best_effort("settings.py:76 ENV_PATH.write_text('\\n'.join(kept) + '\\n')"):
         lines = ENV_PATH.read_text().splitlines() if ENV_PATH.exists() else []
         moved: dict[str, str] = {}
         kept = []
@@ -96,7 +97,7 @@ def provider_rename(body: dict = Body(default={})) -> dict:
             save_provider_override(new, override)
 
     # a stored model key like "old-model" or "old:model" follows the provider
-    with _facade.contextlib.suppress(Exception):
+    with best_effort('settings.py:100 CONFIG_PATH.write_text(_json.dumps(cfg, indent=2))'):
         for key in [k for k in cfg if k.startswith(f"{old}_")]:
             cfg[new + key[len(old):]] = cfg.pop(key)
         CONFIG_PATH.write_text(_json.dumps(cfg, indent=2))
@@ -156,14 +157,14 @@ def connections_post(body: dict = Body(default={})):
             kept.append(f"{env_name}_BASE_URL={base_url}")
         extras = body.get("extras") or {}
         if isinstance(extras, dict) and extras:
-            with _facade.contextlib.suppress(Exception):
+            with best_effort('settings.py:160 CONFIG_PATH.write_text(_jx.dumps(cfgx, indent=2))'):
                 cfgx = _facade.load_config_safe()
                 px = dict(cfgx.get("provider_extras") or {})
                 px[provider] = {k: str(v)[:200] for k, v in extras.items() if str(v).strip()}
                 cfgx["provider_extras"] = px
                 import json as _jx
 
-                from suijin.modules.platform.lib.config_loader import CONFIG_PATH
+                from suijin.server.platform.lib.config_loader import CONFIG_PATH
 
                 CONFIG_PATH.write_text(_jx.dumps(cfgx, indent=2))
         # A provider the REGISTRY does not list keeps its own entry: name,
@@ -184,7 +185,7 @@ def connections_post(body: dict = Body(default={})):
         message = f"{provider} credential removed."
     else:
         return JSONResponse({"error": "nothing to do"}, status_code=400)
-    with _facade.contextlib.suppress(OSError):
+    with best_effort("settings.py:188 env_path.write_text('\\n'.join(kept) + '\\n')"):
         env_path.parent.mkdir(parents=True, exist_ok=True)
         env_path.write_text("\n".join(kept) + "\n")
     result = _facade.providers()
@@ -243,6 +244,35 @@ def settings_patch(body: dict = Body(default={})):
                     {"error": f"'{candidate}' is not a model any provider lists — pick one from the model list"},
                     status_code=400,
                 )
+    if key in {"routing_worker_model", "model_1", "model_2", "model_3"} and str(val).strip():
+        # PROVIDER AND MODEL MOVE TOGETHER (operator 2026-12-20, the zai-icon root):
+        # model_1 used to be writable WITHOUT its provider, leaving an incoherent
+        # config (provider=zai, model_1=subq-savant-1.4) that every surface then
+        # mislabeled. A qualified "provider:model" carries its provider; a bare id
+        # resolves to the provider that lists it. One write = one coherent pair.
+        candidate = str(val).strip()
+        head = candidate.split(":", 1)[0].strip().lower()
+        resolved = ""
+        with _facade.contextlib.suppress(Exception):
+            if ":" in candidate and head:
+                from suijin.server.web.console.models_providers import _provider_key
+
+                resolved = _provider_key(head)
+            if not resolved:
+                wanted = candidate.split(":", 1)[-1].strip().lower()
+                for m in _facade.available_models()["models"]:
+                    if str(m.get("id") or "").strip().lower() == wanted or str(m.get("value") or "").strip().lower() == candidate.lower():
+                        resolved = str(m.get("provider") or "").strip()
+                        break
+        if resolved:
+            cfg = _facade._cfg()
+            cfg[key] = candidate if key != "model_1" else candidate.split(":", 1)[-1]
+            cfg["provider"] = "zai" if resolved == "z-ai" else resolved
+            cfg[f"{cfg['provider']}_model"] = candidate.split(":", 1)[-1] if ":" in candidate else candidate
+            _facade._cfg_save(cfg)
+            if key in {"routing_worker_model", "model_1", "model_2", "model_3", "model_1_effort"}:
+                _facade._runtime_cache.update(value=None, at=0.0)
+            return _facade.settings_get()
     _facade._cfg_save({key: val})
     if key in {"routing_worker_model", "model_1", "model_2", "model_3", "model_1_effort"}:
         # THE HERO READS THIS CACHE (operator 2026-12-05: changed M1 in Settings, the hero did
@@ -303,10 +333,10 @@ def runtime_patch(body: dict = Body(default={})):
     if effort and model:
         routing["planner"] = model
         cfg["model_routing"] = routing
-    with _facade.contextlib.suppress(OSError):
+    with best_effort('settings.py:307 CONFIG_PATH.write_text(_json.dumps(cfg, indent=2))'):
         import json as _json
 
-        from suijin.modules.platform.lib.config_loader import CONFIG_PATH
+        from suijin.server.platform.lib.config_loader import CONFIG_PATH
 
         CONFIG_PATH.write_text(_json.dumps(cfg, indent=2))
     # The reader caches for 30s: answer with what was just written, never with what was cached before.

@@ -4,7 +4,7 @@ import { DropdownMenu } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "../ui/components/skeleton";
-import { ModelIcon, ProviderIcon } from "@/components/provider-icon";
+import { ModelIcon, ProviderIcon } from "@/console/hero/provider-icon";
 
 export interface CatalogModel { id: string; provider: string; price?: string; contextWindowTokens?: number | null; source?: string }
 export interface CatalogProvider { id: string; label: string }

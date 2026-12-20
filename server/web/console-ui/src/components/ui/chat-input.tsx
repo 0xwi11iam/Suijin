@@ -5,7 +5,7 @@ import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { ArrowUp, ChevronDown, Loader2, Paperclip } from "lucide-react";
 import { DropdownMenu } from "@/components/ui/dropdown-menu";
 import { Tooltip } from "@/components/ui/tooltip";
-import { ModelIcon } from "@/components/provider-icon";
+import { ModelIcon } from "@/console/hero/provider-icon";
 import { ModelCatalog } from "@/components/model-picker";
 
 /** The row's quiet control: no fill, no ring of its own, the tooltip says what it does. */
@@ -113,14 +113,14 @@ function ModelEffortControl({ model, onModelChange, onEffortChange }: {
   const options = model.options ?? [];
   const canPickModel = Boolean(onModelChange) && options.length > 0;
   const canPickEffort = Boolean(onEffortChange) && model.efforts.length > 0;
-  const effort = <span data-chat-input-effort="" data-running-effort={running || undefined} className={`shrink-0 text-xs ${effortStyle(effortShown).className}`}>{effortShown}</span>;
-  const modelName = <span data-chat-input-model-name="" className="max-w-40 truncate">{model.pending && !model.label ? "Loading" : model.label || "Model"}</span>;
+  const effort = <span data-chat-input-effort="" data-running-effort={running || undefined} className={`shrink-0 whitespace-nowrap text-xs ${effortStyle(effortShown).className}`}>{effortShown}</span>;
+  const modelName = <span data-chat-input-model-name="" className="max-w-52 truncate">{model.pending && !model.label ? "Loading" : model.label || "Model"}</span>;
   return (
-    <div className="flex min-w-0 items-center gap-1.5 px-1.5 py-1 text-[13px] text-muted-foreground" data-chat-input-model="">
+    <div className="flex min-w-0 items-center gap-2 px-1.5 py-1 text-[13px] text-muted-foreground" data-chat-input-model="">
       {model.model && <ModelIcon modelId={model.model} providerId={model.providerId ?? ""} className="size-4 shrink-0" />}
       {canPickModel ? (
         <DropdownMenu>
-          <DropdownMenu.Trigger aria-label="Model" className="min-w-0 rounded-[var(--radius-control)] hover:text-foreground">{modelName}<ChevronDown aria-hidden="true" className="size-3 shrink-0" /></DropdownMenu.Trigger>
+          <DropdownMenu.Trigger aria-label="Model" className="flex min-w-0 shrink-0 items-center gap-1 rounded-[var(--radius-control)] hover:text-foreground">{modelName}<ChevronDown aria-hidden="true" className="size-3 shrink-0 text-muted-foreground-3" /></DropdownMenu.Trigger>
           {/* THE SAME PICKER AS SETTINGS (operator 2026-12-19): the shared ModelCatalog -
               search, the provider rail with icons, grouped rows, keyboard - never a
               second, flatter list. */}
@@ -137,7 +137,7 @@ function ModelEffortControl({ model, onModelChange, onEffortChange }: {
       ) : modelName}
       {effortShown && (canPickEffort ? (
         <DropdownMenu>
-          <DropdownMenu.Trigger aria-label="Effort" className={`flex shrink-0 items-center gap-0.5 rounded-[var(--radius-control)] text-xs hover:text-foreground ${effortStyle(effortShown).className}`}>{effortShown}<ChevronDown aria-hidden="true" className="size-3" /></DropdownMenu.Trigger>
+          <DropdownMenu.Trigger aria-label="Effort" className={`flex shrink-0 items-center gap-1 rounded-[var(--radius-control)] text-xs hover:text-foreground ${effortStyle(effortShown).className}`}>{effortShown}<ChevronDown aria-hidden="true" className="size-3" /></DropdownMenu.Trigger>
           <DropdownMenu.Content side="top" align="start" sideOffset={4} collisionPadding={12} className="w-44">
             <DropdownMenu.Label>Effort</DropdownMenu.Label>
             {model.efforts.map(level => <DropdownMenu.Item key={level} selected={level === effortShown} onClick={() => onEffortChange?.(level)}>

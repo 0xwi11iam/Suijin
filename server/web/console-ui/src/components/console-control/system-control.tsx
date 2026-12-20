@@ -12,7 +12,7 @@ import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { Check, ControlCard, Empty, Facts, Feedback, Field, QueryState, SubmitButton, TextField, jsonBody } from "./control-ui";
-import { ProviderIcon } from "@/components/provider-icon";
+import { ProviderIcon } from "@/console/hero/provider-icon";
 import type { CheckItem, ChecksResponse, ProjectResponse, Provider, SessionSnapshot, SessionSummary } from "./contracts";
 import { DiagnosticReportControl } from "./diagnostic-report-control";
 import { JsonView } from "@/console/json-view";

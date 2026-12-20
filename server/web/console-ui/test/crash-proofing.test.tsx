@@ -22,7 +22,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { RenderBoundary } from "../src/components/render-boundary";
 import { JsonView } from "../src/console/json-view";
 import { TerminalOutput } from "../src/console/terminal-output";
-import { ProviderIcon, ModelIcon } from "../src/components/provider-icon";
+import { ProviderIcon, ModelIcon } from "../src/console/hero/provider-icon";
 import { ProviderIcon as HeroProviderIcon, ModelIcon as HeroModelIcon } from "../src/console/hero/provider-icon";
 import { ToolActivity } from "../src/console/tool-activity";
 import { toolRowTitle } from "../src/console/tool-row";

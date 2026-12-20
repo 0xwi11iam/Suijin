@@ -467,14 +467,17 @@
   scroll-padding-block: 4px;
 }
 
-/* Titles use the whole rail; contextual actions overlay only the active row. */
+/* Titles use the whole rail; contextual actions overlay only the active row.
+   RAIL DENSITY (operator 2026-12-20: "clear up the spacing"): rows are compact
+   — 28px, 0 margin; a wrapped two-line title still grows its row. */
 .console-navigation-rail :is(.sidebar-history-row, .session-row) {
-  min-height:38px;
-  margin-block:2px;
+  min-height:28px;
+  margin-block:0;
 }
 .console-navigation-rail :is(.sidebar-history-row, .session-row) > :is(a, button):first-child {
-  height:auto;          /* a wrapped title grows its row; a fixed 38px let it spill over the next row */
-  min-height:38px;
+  height:auto;
+  min-height:28px;
+  padding-block:2px;
   padding-right:12px;
 }
 .console-navigation-rail :is(.sidebar-history-delete, .session-row-actions) {
