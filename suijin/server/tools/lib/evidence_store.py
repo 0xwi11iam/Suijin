@@ -26,6 +26,7 @@ import hashlib
 import json
 import time
 from pathlib import Path
+from suijin.server.platform.lib.swallow import best_effort
 
 
 def _entry_root(engagement_dir, entry_id: str) -> Path:
@@ -45,7 +46,7 @@ def _adopt_nested(entry_root: Path) -> None:
     passed the exploits root where the engagement folder was expected. Move it beside its entry."""
     nested = entry_root.parent / "exploits" / entry_root.name / "evidence"
     target = _blobs_root(entry_root)
-    with contextlib.suppress(OSError):
+    with best_effort('evidence_store.py:49 shell.rmdir()'):
         if nested.is_dir() and not target.exists():
             target.parent.mkdir(parents=True, exist_ok=True)
             nested.replace(target)

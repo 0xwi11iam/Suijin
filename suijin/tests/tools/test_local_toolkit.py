@@ -117,7 +117,7 @@ class TestLocalOps:
 
 class TestDispatchWiring:
     def test_local_and_ssh_tools_route(self):
-        from suijin.modules.tools.lib.dispatch import route_tool
+        from suijin.server.tools.lib.dispatch import route_tool
 
         assert "host:" in route_tool("local_sys_info", {}, {})
         assert route_tool("ssh_exec", {"host": "", "cmd": "x"}, {}).startswith("Error")
@@ -126,7 +126,7 @@ class TestDispatchWiring:
     def test_tool_names_in_dispatch(self):
         import inspect
 
-        import suijin.modules.tools.lib.dispatch as d
+        import suijin.server.tools.lib.dispatch as d
 
         src = inspect.getsource(d)
         for tool in (
@@ -145,7 +145,7 @@ class TestForceCompact:
     COUNT (10 giant tool outputs were uncompactable), honest no-op reasons."""
 
     def test_few_huge_messages_compact(self):
-        from suijin.modules.agent.lib.compact import compact, history_chars
+        from suijin.server.agent.lib.compact import compact, history_chars
 
         msgs = [{"role": "system", "content": "sys"}] + [
             {"role": "assistant" if i % 2 else "user", "content": "X" * 30000} for i in range(10)
@@ -155,13 +155,13 @@ class TestForceCompact:
         assert history_chars(out) < history_chars(msgs) // 2
 
     def test_genuinely_tiny_conversation_stays(self):
-        from suijin.modules.agent.lib.compact import compact
+        from suijin.server.agent.lib.compact import compact
 
         msgs = [{"role": "system", "content": "sys"}] + [{"role": "user", "content": f"t{i}"} for i in range(4)]
         assert compact(msgs, trigger_chars=0) is msgs
 
     def test_normal_trigger_path_unchanged(self):
-        from suijin.modules.agent.lib.compact import compact
+        from suijin.server.agent.lib.compact import compact
 
         small = [{"role": "user", "content": "x" * 500}] * 10
         assert compact(small, trigger_chars=120_000) is small  # under trigger: no-op
@@ -175,7 +175,7 @@ class TestForceCompact:
         no-op into the dead checkpoint)."""
         import inspect
 
-        import suijin.modules.redteam.lib.redteamer as rt
+        import suijin.server.redteam.lib.redteamer as rt
 
         src = inspect.getsource(rt)
         # v7.3 restart block anchors: the progressive-restart branch (the

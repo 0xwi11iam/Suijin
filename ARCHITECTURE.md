@@ -15,8 +15,8 @@ commands, same look throughout.
                  ┌─────────────────────────────────────────┐
                  │  console (TUI · CLI · WebUI · MCP)      │  <- surfaces, feature-blind
                  ├─────────────────────────────────────────┤
-   recommended ──┤  redteam · knowledge · ops   │
-   + 49 packs    │  providers · nmap · sqlmap · ...        │  <- disableable, bundled
+   recommended ──┤  redteam · knowledge · ops              │
+   + 138 packs   │  providers · nmap · sqlmap · ...        │  <- disableable, bundled
                  ├─────────────────────────────────────────┤
    core          │  platform · tools · agent (graph/       │  <- boot-required
                  │              nodes/ memory)             │
@@ -26,14 +26,15 @@ commands, same look throughout.
                  │  controller · jobs · vfs · security     │
                  │  config · health · journal · errors     │
                  │  ───────────────────────────────────────│
-                 │  suijin-core (Rust): resolve_dag,       │  <- compiled heart,
-                 │  check_paths + pure-Python oracles      │    optional wheel
+                 │  kernel/native.py: resolve_dag,         │  <- pure stdlib,
+                 │  check_paths (the compiled core is      │    the only DAG path
+                 │  retired — no wheel, no toolchain)      │
                  └─────────────────────────────────────────┘
 ```
 
 ## The kernel
 
-`suijin/kernel/` — ~3,000 lines, **imports nothing outside stdlib and
+`suijin/kernel/` — ~1,600 lines, **imports nothing outside stdlib and
 itself** (enforced two ways: AST scan + clean-interpreter import, in
 `test_kernel_purity.py`). It understands *categories* of software,
 never specific modules — that's what lets arbitrary future code snap in
@@ -44,7 +45,7 @@ without kernel changes.
 | `contracts` | driver model | `Module` / `Tool` protocols, `Tier` enum — the shapes everything implements |
 | `context` | syscall table | THE object handed to every module: config, workspace, events, tools registry, lazy services |
 | `events` | IPC | pub/sub with per-subscriber fault isolation + re-entrancy depth bound |
-| `registry` | init parsing | manifest scan (nested = dotted ids), dependency DAG via the Rust core, collision policy, quarantine |
+| `registry` | init parsing | manifest scan (nested = dotted ids), dependency DAG (kernel/native.py), collision policy, quarantine |
 | `controller` | init system | `boot()` — the composition root; register() all, start() topological, shutdown() reverse |
 | `jobs` | scheduler | spawn/status/wait/cancel, capped |
 | `vfs` | VFS | the single file chokepoint — workspace-anchored, symlink-normalized, allowlist |
@@ -53,18 +54,14 @@ without kernel changes.
 | `health` | watchdog | per-module last-boot status -> boot report, doctor, Module Manager |
 | `journal` | dmesg | ring + rotated disk log; atomic drain; drops are counted, never silent |
 | `errors` | — | BootError / DependencyError / PermissionDenied / QuarantinedModule |
-| `_pure` + `native` | — | pure-Python oracles + the ONLY file that may touch the compiled core |
+| `native` | — | `resolve_dag` + `check_paths` (pure stdlib; the compiled core is retired) |
 
-### The Rust core
+### The compiled core (retired)
 
-`native/suijin-core/` (PyO3, abi3 wheel): exactly **two** functions
-cross the boundary, both JSON-in/JSON-out — `resolve_dag` and
-`check_paths`. Zero Python object graph crosses. The pure-Python
-implementations are permanent and ship everywhere: they're the fallback
-when the wheel is absent AND the test oracle (CI asserts both produce
-canonically identical output across fixtures + 600-case fuzz — that
-suite caught a real divergence and a real algorithm bug on its first
-run). `pipx install suijin` never needs a Rust toolchain.
+The Rust accelerator (`native/suijin-core`) was RETIRED in v4.1: the pure
+stdlib implementations in `suijin/kernel/native.py` were byte-identical and
+resolve the DAG in milliseconds. `resolve_dag` and `check_paths` live there
+now — no wheel, no toolchain, no oracle problem.
 
 ## Boot — the scene analysis
 
@@ -73,7 +70,7 @@ run). `pipx install suijin` never needs a Rust toolchain.
 1. **SCAN** every root (vendored `suijin/modules/` -> `~/.suijin/modules/` -> dev
    trees; later sources win). Nested manifests become dotted-id units
    (`agent/graph` -> `agent.graph`) — first-class DAG members.
-2. **RESOLVE** the DAG (Rust core): boot order, cycles *named*,
+2. **RESOLVE** the DAG (kernel/native.py): boot order, cycles *named*,
    missing deps skip, tier collisions (later tier loses unless the
    manifest declares `overrides`), broken manifests quarantined.
 3. **POLICY**: disabled units (operator state) drop before
@@ -154,7 +151,7 @@ core-tier imposters, reports python deps with exact pip commands;
 | Tier | Ships | Disable | Examples |
 |:-----|:-------|:---------|:---------|
 | core | wheel | refused (boot aborts, readable reason) | platform, tools, agent, console |
-| recommended | wheel | yes — vanishes from every surface | redteam, knowledge, ops, providers, 49 packs |
+| recommended | wheel | yes — vanishes from every surface | redteam, knowledge, ops, providers, 138 packs |
 | installed | `~/.suijin/modules/` | yes / uninstall | community modules |
 
 ## Enforcement (what keeps it an OS)
@@ -162,8 +159,8 @@ core-tier imposters, reports python deps with exact pip commands;
 - **kernel purity** — AST + clean-interpreter, path-guarded (a vacuous
   scan once hid two violations for days; the guard now fails on empty)
 - **module boundaries** — the one-rule AST linter above
-- **oracle equality** — Rust and pure implementations, canonically
-  identical, fuzzed every CI run
+- **history honesty** — the retired compiled core is documented as retired,
+  not left pretending to load
 - **regression pins** — every audit bug has a named test
   (`test_audit_regressions.py`): journal atomic drain, event depth
   bound, deep merge, VFS root canonicalization, ...
@@ -176,8 +173,8 @@ client/server split. This is the real tree as of the 2026-12-02 audit:
 ```
 suijin/
 ├── kernel/          # OS core: registry, boot, contracts, audit (stdlib-pure, frozen)
-├── server/          # THE CODE (328 files): agent graph, tools dispatch, swarm,
-│                    #   providers, redteam, web API, platform infra
+├── server/          # THE CODE: agent graph, tools dispatch, providers,
+│                    #   redteam, box, api, platform infra
 ├── modules/         # two things at once:
 │                    #   a) one-line shims: `sys.modules[__name__] = suijin.server.X`
 │                    #      bridged by server/platform/lib/namespace_unifier.py
@@ -196,7 +193,7 @@ Consequences a new contributor must know:
   load-bearing: without it the two trees create duplicate module state.
 - packs are still real (`suijin/modules/<pack>/`) and are discovered by
   `modules/loader.py`; `get_module_tools()` returns what the last scan found.
-- the workspace is `~/.suijin/` (config, engagements, intel, swarm, artifacts).
+- the workspace is `~/.suijin/` (config, engagements, intel, artifacts).
 
 ## History
 ## History

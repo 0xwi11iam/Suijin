@@ -10,7 +10,7 @@ import pytest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", ".."))
 
-from suijin.modules.tools.lib.self_config import (  # noqa: E402
+from suijin.server.tools.lib.self_config import (  # noqa: E402
     adjust_config,
     set_live_config,
 )
@@ -21,7 +21,7 @@ def live(tmp_path, monkeypatch):
     """Point self_config at a scratch config.json + a scratch live dict."""
     cfg_path = tmp_path / "config.json"
     cfg_path.write_text(json.dumps({"provider": "zai", "posture": "assertive", "temperature": 0.4}))
-    monkeypatch.setattr("suijin.modules.tools.lib.self_config._config_path", lambda: cfg_path)
+    monkeypatch.setattr("suijin.server.tools.lib.self_config._config_path", lambda: cfg_path)
     live = {"provider": "zai", "posture": "assertive"}
     set_live_config(live)
     yield cfg_path, live
@@ -93,7 +93,7 @@ class TestAdjustConfig:
 
 class TestAutoChain:
     def test_chain_bounded_and_excludes_primary(self):
-        from suijin.modules.redteam.lib.red.llm_client import _auto_chain
+        from suijin.server.redteam.lib.red.llm_client import _auto_chain
 
         chain = _auto_chain({"provider": "zai", "ollama_model": "qwen3-coder:14b"})
         assert "ollama" in chain  # configured local tier last
@@ -101,8 +101,8 @@ class TestAutoChain:
         assert len(chain) <= 2  # bounded: dead-night cost is seconds, not minutes
 
     def test_keyless_when_no_cloud_keys(self, monkeypatch):
-        from suijin.modules.providers.lib.registry import PROVIDER_REGISTRY
-        from suijin.modules.redteam.lib.red import llm_client as lc
+        from suijin.server.providers.lib.registry import PROVIDER_REGISTRY
+        from suijin.server.redteam.lib.red import llm_client as lc
 
         # The list is DERIVED from the registry, never hand-kept: a
         # hardcoded list missed OPENCODE_API_KEY when OpenCode Zen was
@@ -119,8 +119,8 @@ class TestAutoChain:
         configured must not ride the auto-chain — [ollama] alone burned a
         resumed engagement in 6s-connection-timeout walls while masking the
         real error (primary key missing from a stale process env)."""
-        from suijin.modules.providers.lib.registry import PROVIDER_REGISTRY
-        from suijin.modules.redteam.lib.red import llm_client as lc
+        from suijin.server.providers.lib.registry import PROVIDER_REGISTRY
+        from suijin.server.redteam.lib.red import llm_client as lc
 
         for spec in PROVIDER_REGISTRY.values():
             for env in spec.key_envs:
@@ -128,8 +128,8 @@ class TestAutoChain:
         assert lc._auto_chain({"provider": "zai"}) == []
 
     def test_registry_cloud_key_pickup(self, monkeypatch):
-        from suijin.modules.providers.lib.registry import PROVIDER_REGISTRY
-        from suijin.modules.redteam.lib.red import llm_client as lc
+        from suijin.server.providers.lib.registry import PROVIDER_REGISTRY
+        from suijin.server.redteam.lib.red import llm_client as lc
 
         for spec in PROVIDER_REGISTRY.values():  # derived, never hand-kept
             for env in spec.key_envs:
@@ -141,7 +141,7 @@ class TestAutoChain:
 
 class TestInstallHints:
     def test_missing_binary_gets_hint(self):
-        from suijin.modules.tools.lib.dispatch import _with_install_hint
+        from suijin.server.tools.lib.dispatch import _with_install_hint
 
         err = "Error: hashcat not installed"
         out = _with_install_hint("hashcat_crack", err)
@@ -149,7 +149,7 @@ class TestInstallHints:
         assert "install" in out.lower()
 
     def test_success_results_untouched(self):
-        from suijin.modules.tools.lib.dispatch import _with_install_hint
+        from suijin.server.tools.lib.dispatch import _with_install_hint
 
         ok = "[{'host': 'up'}]"
         assert _with_install_hint("nmap_scan", ok) is ok
@@ -174,13 +174,13 @@ class TestWriteTool:
         yield home / ".suijin" / "modules"
 
     def test_registers_immediately(self):
-        from suijin.modules.tools.lib.self_improve import write_tool
+        from suijin.server.tools.lib.self_improve import write_tool
 
         code = "def agent_probe_tool(**kwargs):\n    return f\"probe-ok:{kwargs.get('x', 0)}\"\n"
         out = write_tool("agent_probe_tool", code)
         assert "REGISTERED" in out
         try:
-            from suijin.modules.tools.lib.dispatch import route_tool
+            from suijin.server.tools.lib.dispatch import route_tool
 
             result = route_tool("agent_probe_tool", {"x": 7}, {})
             assert "probe-ok:7" in str(result)
@@ -193,7 +193,7 @@ class TestWriteTool:
             discover_modules()  # rescan without the probe pack
 
     def test_missing_function_contract_rejected(self):
-        from suijin.modules.tools.lib.self_improve import write_tool
+        from suijin.server.tools.lib.self_improve import write_tool
 
         out = write_tool("bad_tool", "def wrong_name(): pass")
         assert out.startswith("Error:")

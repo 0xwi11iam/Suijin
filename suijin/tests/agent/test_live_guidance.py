@@ -5,8 +5,8 @@ import json
 
 import pytest
 
-import suijin.modules.platform.lib.workspace as ws
-from suijin.modules.agent.lib import live_guidance as lg
+import suijin.server.platform.lib.workspace as ws
+from suijin.server.agent.lib import live_guidance as lg
 
 
 @pytest.fixture(autouse=True)
@@ -20,7 +20,7 @@ def _ws(tmp_path, monkeypatch):
 
 
 def _run_think(state_extra=None):
-    from suijin.modules.agent.lib.nodes.think_node import think_node
+    from suijin.server.agent.lib.nodes.think_node import think_node
 
     got = []
 

@@ -17,13 +17,13 @@ from pathlib import Path
 
 
 def guidance_path() -> Path:
-    from suijin.modules.platform.lib.workspace import state_dir
+    from suijin.server.platform.lib.workspace import state_dir
 
     return state_dir() / "live_guidance.md"
 
 
 def context_path() -> Path:
-    from suijin.modules.platform.lib.workspace import state_dir
+    from suijin.server.platform.lib.workspace import state_dir
 
     return state_dir() / "context.md"
 

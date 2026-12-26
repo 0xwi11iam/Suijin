@@ -37,7 +37,7 @@ from pathlib import Path
 
 def rows_dir() -> Path:
     """<engagement>/state/rows/ — one JSONL file per row kind."""
-    from suijin.modules.platform.lib.workspace import state_dir
+    from suijin.server.platform.lib.workspace import state_dir
 
     d = state_dir() / "rows"
     d.mkdir(parents=True, exist_ok=True)

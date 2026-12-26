@@ -11,7 +11,7 @@ def _ws_dir():
     v = globals().get("WORKSPACE_DIR")
     if v is not None:
         return v
-    from suijin.modules.platform.lib.workspace import WORKSPACE_DIR
+    from suijin.server.platform.lib.workspace import WORKSPACE_DIR
 
     return WORKSPACE_DIR
 
@@ -36,7 +36,7 @@ def export_burp_xml(findings: list, output_path: str = None) -> str:
         ET.SubElement(issue, "issueDetail").text = str(f.get("detail", f.get("evidence", "")))[:2000]
         ET.SubElement(issue, "remediationBackground").text = str(f.get("remediation", ""))[:1000]
     tree = ET.ElementTree(root)
-    from suijin.modules.platform.lib.workspace import artifact_dir as _ad
+    from suijin.server.platform.lib.workspace import artifact_dir as _ad
 
     path = output_path or str(_ad("reports") / "burp_export.xml")
     Path(path).parent.mkdir(parents=True, exist_ok=True)

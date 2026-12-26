@@ -28,7 +28,7 @@ _MAX_PAGES = 50  # runaway-pagination guard
 
 def _headers(token: str | None = None) -> dict:
     try:
-        from suijin.modules.platform.lib.stealth import user_agent
+        from suijin.server.platform.lib.stealth import user_agent
 
         ua = user_agent()
     except Exception:  # noqa: BLE001 — standalone fallback
@@ -42,7 +42,7 @@ def _headers(token: str | None = None) -> dict:
 def _get(url: str, headers: dict, params: dict | None = None) -> requests.Response:
     """SSL-verified GET with burst-limited pacing."""
     try:
-        from suijin.modules.platform.lib.stealth import pace
+        from suijin.server.platform.lib.stealth import pace
 
         pace()
     except Exception:  # noqa: BLE001
@@ -53,7 +53,7 @@ def _get(url: str, headers: dict, params: dict | None = None) -> requests.Respon
 
 
 def _store() -> Path:
-    from suijin.modules.platform.lib.workspace import artifact_dir
+    from suijin.server.platform.lib.workspace import artifact_dir
 
     d = artifact_dir("bugscope")
     d.mkdir(parents=True, exist_ok=True)

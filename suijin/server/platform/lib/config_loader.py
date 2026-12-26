@@ -16,7 +16,7 @@ from pathlib import Path
 
 from rich.console import Console
 
-from suijin.modules.platform.lib.constants import (
+from suijin.server.platform.lib.constants import (
     DEFAULT_MODEL,
     EXPERT_MODELS,
     GEMINI_MODEL,
@@ -141,7 +141,7 @@ def load_config() -> dict:
         config.setdefault(k, v)
     # Validate with Pydantic — catch typos at startup
     try:
-        from suijin.modules.platform.lib.config_models import RedConfig
+        from suijin.server.platform.lib.config_models import RedConfig
 
         validated = RedConfig(**config)
         config.update(validated.model_dump())

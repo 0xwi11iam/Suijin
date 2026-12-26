@@ -26,7 +26,7 @@ def maybe_offload(tool_name: str, output: str) -> tuple[str, bool]:
     # Offload — engagement toollogs (v7.2: no more stray outputs/ at the
     # workspace root; a tool dump is engagement-scoped, it dies with the
     # engagement like every other artifact)
-    from suijin.modules.platform.lib.workspace import toollogs_dir
+    from suijin.server.platform.lib.workspace import toollogs_dir
 
     outputs_dir = toollogs_dir()
     outputs_dir.mkdir(parents=True, exist_ok=True)

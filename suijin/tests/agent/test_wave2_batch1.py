@@ -1,7 +1,7 @@
 """Wave 2 batch 1: dead-end detector, payload escalation, confidence, profiles."""
 
-from suijin.modules.agent.lib.profiles import PROFILES, get_profile, profile_directive
-from suijin.modules.agent.lib.supervisor import _confidence_from_decision
+from suijin.server.agent.lib.profiles import PROFILES, get_profile, profile_directive
+from suijin.server.agent.lib.supervisor import _confidence_from_decision
 
 # TestDeadEnd + TestPayloadEscalation RETIRED 2026-12-07: their detectors
 # belonged to the retired coach sweep (no production callers).

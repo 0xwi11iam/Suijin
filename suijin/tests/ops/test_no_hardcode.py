@@ -66,8 +66,6 @@ _MACHINE_PATH = re.compile(r"/Users/[a-z][\w.-]*/|/home/[a-z][\w.-]*/")
 #:   hard_guardrail.py — the SAFETY denylist must name the domains it
 #:   blocks (a config-driven denylist is a disable-by-accident footgun).
 _EXEMPT_FILES = {"suijin/server/platform/lib/helpers/hard_guardrail.py"}
-#: vendored upstream trees are not ours to scrub (third-party source).
-_EXEMPT_PREFIXES = ("server/web/console-ui/vendor/",)
 
 _TEXT_SUFFIXES = {".py", ".json", ".md", ".sh", ".toml", ".yml", ".yaml", ".txt", ".cfg", ".ini"}
 
@@ -110,7 +108,7 @@ class TestNoHardcode:
         offenders = []
         for f in _tracked_files():
             rel = str(f.relative_to(REPO))
-            if rel in _EXEMPT_FILES or rel.startswith(_EXEMPT_PREFIXES):
+            if rel in _EXEMPT_FILES:
                 continue
             for line in f.read_text(errors="replace").splitlines():
                 if any(t in line for t in targets) and not any(p.search(line) for p in _VENDOR_LINE_PATTERNS):
@@ -144,7 +142,7 @@ class TestNoHardcode:
     def test_knowledge_graph_writes_never_touch_the_package_seed(self):
         """The mechanism behind the 2026-10-23 leak: learned intel must
         land in the WORKSPACE, never in the package tree."""
-        from suijin.modules.redteam.lib.intel import knowledge_graph as kg
+        from suijin.server.redteam.lib.intel import knowledge_graph as kg
 
         assert kg.SEED_PATH == kg.BASE_DIR / "knowledge_graph.json"
         assert kg._default_graph_path() != kg.SEED_PATH, "default write path must be workspace-first"

@@ -73,7 +73,7 @@ def run_self_critique(
         return None
 
     if generate_fn is None:
-        from suijin.modules.redteam.lib.red.llm_client import generate_async
+        from suijin.server.redteam.lib.red.llm_client import generate_async
 
         generate_fn = generate_async
 
@@ -129,7 +129,7 @@ def run_self_critique(
 
 def _write_report(critique: dict, objective: str, thread_id: str, final_state: dict) -> None:
     try:
-        from suijin.modules.platform.lib.workspace import artifact_dir
+        from suijin.server.platform.lib.workspace import artifact_dir
 
         rdir = artifact_dir("reports")
         rdir.mkdir(parents=True, exist_ok=True)
@@ -172,7 +172,7 @@ def _record_learnings(critique: dict, config: dict, final_state: dict) -> None:
     [self-critique] prefix for searchability.
     """
     try:
-        from suijin.modules.redteam.lib.intel import knowledge_graph as kg
+        from suijin.server.redteam.lib.intel import knowledge_graph as kg
 
         target = (final_state.get("target_info") or {}).get("name") or "methodology"
         for tactic in (critique.get("tactics_to_remember") or [])[:5]:
@@ -194,7 +194,7 @@ def promote_learnings(dry_run: bool = True) -> str:
     """Draft tactics_to_remember entries as skill.md drop files for the
     operator to approve. dry_run=True prints; False writes to
     suijin/skills/ with a _draft prefix (still dormant until renamed)."""
-    from suijin.modules.platform.lib.workspace import artifact_dir
+    from suijin.server.platform.lib.workspace import artifact_dir
 
     rdir = artifact_dir("reports")
     candidates = []

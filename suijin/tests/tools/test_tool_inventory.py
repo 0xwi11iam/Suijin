@@ -5,7 +5,7 @@ field complaint: "never seen AI using nmap, gobuster, katana").
 
 class TestClassicToolsInCatalog:
     def test_every_classic_is_visible_to_the_agent(self):
-        from suijin.modules.agent.lib.prompts.tool_registry import _ALL_TOOLS, TOOL_REGISTRY
+        from suijin.server.agent.lib.prompts.tool_registry import _ALL_TOOLS, TOOL_REGISTRY
 
         classics = [
             "nmap_scan",
@@ -27,7 +27,7 @@ class TestClassicToolsInCatalog:
         is available on this host. The catalog never advertises a tool whose
         declared check fails (that was the phantom-tool bug class), so the
         pin is both directions against the one source of truth."""
-        from suijin.modules.agent.lib.prompts.tool_registry import (
+        from suijin.server.agent.lib.prompts.tool_registry import (
             available_catalog_context,
             build_tool_catalog_prompt,
         )
@@ -72,7 +72,7 @@ class TestToolInventory:
     def test_never_fails_hard(self, monkeypatch):
         import suijin.modules.tool_inventory.main as ti
 
-        monkeypatch.setattr("suijin.modules.agent.lib.prompts.tool_registry._ALL_TOOLS", None, raising=False)
+        monkeypatch.setattr("suijin.server.agent.lib.prompts.tool_registry._ALL_TOOLS", None, raising=False)
         out = ti.tool_inventory()
         assert "YOUR TOOLKIT" in out  # degraded gracefully
 

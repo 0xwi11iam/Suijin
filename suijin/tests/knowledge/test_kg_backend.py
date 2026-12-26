@@ -9,8 +9,8 @@ from unittest import mock
 
 import pytest
 
-from suijin.modules.redteam.lib.intel import kg_backend as kb
-from suijin.modules.redteam.lib.intel import knowledge_graph as kg
+from suijin.server.redteam.lib.intel import kg_backend as kb
+from suijin.server.redteam.lib.intel import knowledge_graph as kg
 
 
 class TestJsonParity:

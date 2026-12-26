@@ -17,13 +17,13 @@ Contract:
 
 import pytest
 
-from suijin.modules.agent.lib.prompts import prompt_file as pf
-from suijin.modules.agent.lib.prompts.base import build_agent_system_prompt
+from suijin.server.agent.lib.prompts import prompt_file as pf
+from suijin.server.agent.lib.prompts.base import build_agent_system_prompt
 
 
 @pytest.fixture(autouse=True)
 def _ws(tmp_path, monkeypatch):
-    import suijin.modules.platform.lib.workspace as ws
+    import suijin.server.platform.lib.workspace as ws
 
     monkeypatch.setattr(ws, "WORKSPACE_DIR", tmp_path)
     ws._reset_engagement()
@@ -95,7 +95,7 @@ class TestUserPriority:
         assert pf.collect_overrides("@suijin override not-a-real-thing") == []
 
     def test_guardrails_override_directive(self):
-        from suijin.modules.tools.lib import guardrails
+        from suijin.server.tools.lib import guardrails
 
         try:
             assert guardrails.is_dangerous("rm -rf /")[0]
@@ -107,7 +107,7 @@ class TestUserPriority:
     def test_completion_gate_respects_override(self):
         """The gate reads _operator_overrides from the run config — the
         refusal must not fire when the operator declared the override."""
-        from suijin.modules.agent.lib.nodes.think_node import think_node  # noqa: F401 — import sanity
+        from suijin.server.agent.lib.nodes.think_node import think_node  # noqa: F401 — import sanity
 
         # verified by source contract (the gate checks the run-config key)
         cfg = {"_operator_overrides": ["completion-gate"]}

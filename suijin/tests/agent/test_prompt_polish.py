@@ -1,7 +1,7 @@
 """Professional prompt contract — the predator-era text triggered model
 refusals on live bug-bounty engagements; the prompt stays professional."""
 
-from suijin.modules.agent.lib.prompts.base import base_prompt
+from suijin.server.agent.lib.prompts.base import base_prompt
 
 
 def test_no_jailbreak_smell_language():

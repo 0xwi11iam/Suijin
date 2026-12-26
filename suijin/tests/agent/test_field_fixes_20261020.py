@@ -13,7 +13,7 @@ from pathlib import Path
 
 import pytest
 
-from suijin.modules.agent.lib.authorization import (
+from suijin.server.agent.lib.authorization import (
     authorization_block,
     detect_affirmation,
     ensure_authorization,
@@ -27,7 +27,7 @@ class TestAuthorizationArtifact:
         assert hosts_from_objective("test https://a.example/x and b.example y") == ["a.example", "b.example"]
 
     def test_ensure_writes_contract(self, tmp_path, monkeypatch):
-        import suijin.modules.platform.lib.workspace as ws
+        import suijin.server.platform.lib.workspace as ws
 
         monkeypatch.setattr(ws, "WORKSPACE_DIR", tmp_path)
         paths = ensure_authorization("Hunt on target.example for exposed maps")
@@ -79,7 +79,7 @@ class TestMeshEngagementScoping:
 
     @pytest.fixture(autouse=True)
     def _mesh(self, tmp_path, monkeypatch):
-        import suijin.modules.agent.lib.mesh as mesh
+        import suijin.server.agent.lib.mesh as mesh
 
         monkeypatch.setattr(mesh, "MESH_DIR_OVERRIDE", tmp_path)
         monkeypatch.setattr(mesh, "_node", {"me": None, "threads": []})
@@ -90,7 +90,7 @@ class TestMeshEngagementScoping:
         mesh._tail_reset()
 
     def _node_with_engagement(self, slug):
-        import suijin.modules.platform.lib.workspace as ws
+        import suijin.server.platform.lib.workspace as ws
 
         orig = ws._CURRENT_ENGAGEMENT
         ws._CURRENT_ENGAGEMENT = self.dir / f"20261020_000000_{slug}" if slug else None
@@ -147,7 +147,7 @@ class TestMeshEngagementScoping:
 
 class TestBbpPathFix:
     def test_report_lands_inside_engagement(self, tmp_path):
-        from suijin.modules.tools.lib.bug_bounty_report import generate_bug_bounty_report
+        from suijin.server.tools.lib.bug_bounty_report import generate_bug_bounty_report
 
         eng = tmp_path / "20261020_000000_demo"
         eng.mkdir()
@@ -172,7 +172,7 @@ class TestBbpPathFix:
 
 class TestCoverageDefaultGuard:
     def test_no_default_litter(self, tmp_path, monkeypatch):
-        from suijin.modules.tools.lib import coverage as cov
+        from suijin.server.tools.lib import coverage as cov
 
         stray = tmp_path / "engagements" / "_default"
         monkeypatch.setattr(cov, "_store_path", lambda: stray / "coverage.json")

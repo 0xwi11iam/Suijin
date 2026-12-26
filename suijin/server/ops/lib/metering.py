@@ -36,7 +36,7 @@ def _clean_name(raw: str) -> str:
 
 
 def _records() -> list[dict]:
-    from suijin.modules.platform.lib.workspace import artifact_dir
+    from suijin.server.platform.lib.workspace import artifact_dir
 
     out = []
     for p in sorted(artifact_dir("audit_trails").glob("*.json")):

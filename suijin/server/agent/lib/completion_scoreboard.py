@@ -28,7 +28,7 @@ def scoreboard(state: dict) -> dict:
     # F6 (2026-10-20): NO MORE DRIFT — this calls the SAME function the
     # think-level cascade calls (completion_blocked, weight-filtered),
     # instead of re-implementing a raw count the real gate ignores.
-    from suijin.modules.tools.lib.coverage import completion_blocked, untested
+    from suijin.server.tools.lib.coverage import completion_blocked, untested
 
     assets = list({str(s.get("surface", "")) for s in (state.get("_attack_queue") or [])[:20]}) or [
         str(state.get("_objective") or "")[:100]
@@ -47,7 +47,7 @@ def scoreboard(state: dict) -> dict:
 
     # ── chain candidates (B, 2026-10-20) ─────────────────────────────
     with __import__("contextlib").suppress(Exception):
-        from suijin.modules.agent.lib.weaponization import unexplored_candidates as _uc
+        from suijin.server.agent.lib.weaponization import unexplored_candidates as _uc
 
         _unc = _uc(state)
         if _unc:
@@ -61,7 +61,7 @@ def scoreboard(state: dict) -> dict:
     # catches EVERY non-tested status (the old open+no-unlocks check
     # missed armed footholds)
     with __import__("contextlib").suppress(Exception):
-        from suijin.modules.agent.lib.footholds import unexploited as _unex
+        from suijin.server.agent.lib.footholds import unexploited as _unex
 
         _unex_f = _unex(state.get("_footholds") or [])
         if _unex_f:
@@ -77,7 +77,7 @@ def scoreboard(state: dict) -> dict:
 
     # ── anti-gaming red flags (A, 2026-10-20) ─────────────────────────
     with __import__("contextlib").suppress(Exception):
-        from suijin.modules.agent.lib.weaponization import red_flags as _rf
+        from suijin.server.agent.lib.weaponization import red_flags as _rf
 
         _flags = _rf(state)
         for f in _flags:
@@ -135,8 +135,8 @@ def _impact_score(state: dict) -> dict:
 
     total = 0
     with contextlib.suppress(Exception):
-        from suijin.modules.agent.lib.weaponization import class_weight, finding_weight, satiation
-        from suijin.modules.tools.lib.coverage import _load
+        from suijin.server.agent.lib.weaponization import class_weight, finding_weight, satiation
+        from suijin.server.tools.lib.coverage import _load
 
         d = _load()
         for key, c in (d.get("cells") or {}).items():
@@ -151,7 +151,7 @@ def _impact_score(state: dict) -> dict:
 def _tested_count(state: dict) -> int:
     """Count tested coverage cells from the coverage ledger."""
     with __import__("contextlib").suppress(Exception):
-        from suijin.modules.tools.lib.coverage import _load
+        from suijin.server.tools.lib.coverage import _load
 
         d = _load()
         cells = d.get("cells") or {}

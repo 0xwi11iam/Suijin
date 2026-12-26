@@ -21,7 +21,7 @@ DEFAULT_WARN_PCT = 80
 
 
 def _usage() -> dict:
-    from suijin.modules.providers.lib import USAGE
+    from suijin.server.providers.lib import USAGE
 
     return USAGE
 

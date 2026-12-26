@@ -31,7 +31,7 @@ _SEED = Path(__file__).resolve().parent / "chain_templates_seed.json"
 def load_templates() -> list[dict]:
     """Workspace templates win; the in-tree seed is the neutral fallback."""
     with contextlib.suppress(Exception):
-        from suijin.modules.platform.lib.workspace import WORKSPACE_DIR
+        from suijin.server.platform.lib.workspace import WORKSPACE_DIR
 
         p = Path(WORKSPACE_DIR) / "config" / "chain_templates.json"
         if p.is_file():

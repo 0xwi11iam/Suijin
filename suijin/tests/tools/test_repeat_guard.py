@@ -11,7 +11,7 @@ import pytest
 
 @pytest.fixture(autouse=True)
 def _clean_guard(monkeypatch):
-    from suijin.modules.tools.lib import dispatch as d
+    from suijin.server.tools.lib import dispatch as d
 
     d.reset_repeat_guard()
     yield
@@ -19,7 +19,7 @@ def _clean_guard(monkeypatch):
 
 
 def _fail_route(monkeypatch, result="HTTP Error: connection refused"):
-    from suijin.modules.tools.lib import dispatch as d
+    from suijin.server.tools.lib import dispatch as d
 
     monkeypatch.setattr(d, "_build_routes", lambda c: {"http_request": lambda a: result})
     return d
@@ -54,7 +54,7 @@ class TestRepeatGuard:
     def test_success_on_other_key_does_not_clear(self, monkeypatch):
         """A success on a DIFFERENT call must not clear another call's
         failure streak — only the identical call succeeding clears it."""
-        from suijin.modules.tools.lib import dispatch as d
+        from suijin.server.tools.lib import dispatch as d
 
         monkeypatch.setattr(d, "_build_routes", lambda c: {"flip": lambda a: "ok" if a.get("go") else "Error: nope"})
         for _ in range(3):
@@ -81,7 +81,7 @@ class TestRepeatGuard:
     def test_informational_results_never_count(self, monkeypatch):
         """'Job X not found.' and similar non-Error strings must not trip
         the guard (job polling returns informational text)."""
-        from suijin.modules.tools.lib import dispatch as d
+        from suijin.server.tools.lib import dispatch as d
 
         monkeypatch.setattr(d, "_build_routes", lambda c: {"job_status": lambda a: "Job zzz not found."})
         for _ in range(6):
@@ -92,7 +92,7 @@ class TestChainFailureMemory:
     def test_failure_populates_memory(self):
         """The 'Recent Failures' prompt section existed but chain_failures_
         memory was never written — dead block. Now every real failure lands."""
-        from suijin.modules.agent.lib.nodes.execute_tool_node import execute_tool_node
+        from suijin.server.agent.lib.nodes.execute_tool_node import execute_tool_node
 
         out = asyncio.run(
             execute_tool_node(
@@ -112,7 +112,7 @@ class TestChainFailureMemory:
         assert last["iteration"] == 3
 
     def test_success_leaves_memory(self):
-        from suijin.modules.agent.lib.nodes.execute_tool_node import execute_tool_node
+        from suijin.server.agent.lib.nodes.execute_tool_node import execute_tool_node
 
         out = asyncio.run(
             execute_tool_node(
@@ -130,7 +130,7 @@ class TestChainFailureMemory:
         assert "chain_failures_memory" not in out
 
     def test_failures_render_in_chain_context(self):
-        from suijin.modules.agent.lib.state import format_chain_context
+        from suijin.server.agent.lib.state import format_chain_context
 
         ctx = format_chain_context(
             [],

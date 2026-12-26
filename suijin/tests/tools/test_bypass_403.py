@@ -54,8 +54,8 @@ def acl_server():
 @pytest.fixture(autouse=True)
 def _fast_pacing(monkeypatch):
     # pacing/rate-limit live inside http_request — neutralize for tests
-    import suijin.modules.platform.lib.stealth as st
-    import suijin.modules.tools.lib.session_aware as sa
+    import suijin.server.platform.lib.stealth as st
+    import suijin.server.tools.lib.session_aware as sa
 
     monkeypatch.setattr(sa, "is_rate_limited", lambda url: False)
     monkeypatch.setattr(
@@ -77,7 +77,7 @@ def _fast_pacing(monkeypatch):
 
 
 def test_battery_finds_bypasses(acl_server):
-    from suijin.modules.tools.lib.bypass_403 import bypass_403
+    from suijin.server.tools.lib.bypass_403 import bypass_403
 
     out = bypass_403(f"http://127.0.0.1:{acl_server.server_port}/admin")
     assert "bypass_403 battery" in out
@@ -89,10 +89,10 @@ def test_battery_finds_bypasses(acl_server):
 
 
 def test_zero_bypasses_reports_enforced(monkeypatch):
-    import suijin.modules.tools.lib.bypass_403 as b
+    import suijin.server.tools.lib.bypass_403 as b
 
     monkeypatch.setattr(
-        "suijin.modules.tools.lib.http_tools.http_request",
+        "suijin.server.tools.lib.http_tools.http_request",
         lambda m, u, headers=None, body="": "Status: 403\nBody:\nforbidden",
     )
     out = b.bypass_403("https://example.com/secret")
@@ -101,14 +101,14 @@ def test_zero_bypasses_reports_enforced(monkeypatch):
 
 
 def test_bad_url_is_clean_error():
-    from suijin.modules.tools.lib.bypass_403 import bypass_403
+    from suijin.server.tools.lib.bypass_403 import bypass_403
 
     out = bypass_403("")
     assert out.startswith("Error:")
 
 
 def test_dispatch_route_registered():
-    from suijin.modules.tools.lib.dispatch import route_tool
+    from suijin.server.tools.lib.dispatch import route_tool
 
     routes_present = "bypass_403"
     out = route_tool(routes_present, {"url": ""}, {})
@@ -118,7 +118,7 @@ def test_dispatch_route_registered():
 def test_one_variant_exception_never_kills_the_battery(monkeypatch):
     """2026-10-29: a raising http_request on ONE variant used to escape and
     kill the whole battery with 'bypass_403 failed' after 20 good rows."""
-    from suijin.modules.tools.lib import bypass_403 as b
+    from suijin.server.tools.lib import bypass_403 as b
 
     calls = {"n": 0}
 
@@ -128,7 +128,7 @@ def test_one_variant_exception_never_kills_the_battery(monkeypatch):
             raise RuntimeError("transport blowup")
         return "Status: 403\nBody:\nforbidden"
 
-    monkeypatch.setattr("suijin.modules.tools.lib.http_tools.http_request", flaky)
+    monkeypatch.setattr("suijin.server.tools.lib.http_tools.http_request", flaky)
     out = b.bypass_403("https://example.com/secret")
     assert "ERR" in out and "variant error" in out
     assert "bypass_403 failed" not in out
@@ -139,10 +139,10 @@ def test_one_variant_exception_never_kills_the_battery(monkeypatch):
 def test_zero_wins_names_untried_avenues(monkeypatch):
     """Hope management: a held 403 must list what's still concretely
     doable — not 'move on' while doors remain untested."""
-    from suijin.modules.tools.lib import bypass_403 as b
+    from suijin.server.tools.lib import bypass_403 as b
 
     monkeypatch.setattr(
-        "suijin.modules.tools.lib.http_tools.http_request",
+        "suijin.server.tools.lib.http_tools.http_request",
         lambda m, u, headers=None, body="": "Status: 403\nBody:\nforbidden",
     )
     out = b.bypass_403("https://example.com/secret")

@@ -33,7 +33,7 @@ def main() -> int:
         # crash into the workspace so /events and the operator can see WHY
         # the worker died (the old silent-death-behind-DEVNULL)
         try:
-            from suijin.modules.platform.lib.workspace import WORKSPACE_DIR
+            from suijin.server.platform.lib.workspace import WORKSPACE_DIR
 
             d = WORKSPACE_DIR / "logs"
             d.mkdir(parents=True, exist_ok=True)
@@ -42,11 +42,11 @@ def main() -> int:
             pass
         return 2
 
-    from suijin.modules.platform.lib.runtime import init_runtime
+    from suijin.server.platform.lib.runtime import init_runtime
 
     init_runtime()
 
-    from suijin.modules.redteam.lib.redteamer import run_red_team_async
+    from suijin.server.redteam.lib.redteamer import run_red_team_async
 
     async def _run():
         await run_red_team_async(cfg, args.objective)

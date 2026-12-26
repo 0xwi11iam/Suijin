@@ -7,8 +7,8 @@ import sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", ".."))
 
-from suijin.modules.agent.lib.mode_governor import govern, scoreboard, update_foothold  # noqa: E402
-from suijin.modules.agent.lib.weaponizer import propose_for  # noqa: E402
+from suijin.server.agent.lib.mode_governor import govern, scoreboard, update_foothold  # noqa: E402
+from suijin.server.agent.lib.weaponizer import propose_for  # noqa: E402
 
 
 def _st(phase="informational", **kw):
@@ -93,7 +93,7 @@ class TestWeaponizer:
 
 class TestPositiveMemory:
     def test_target_key_extracts_host(self):
-        from suijin.modules.agent.lib.attack_memory import target_key
+        from suijin.server.agent.lib.attack_memory import target_key
 
         assert target_key("hack https://arbonia.com/login deeply") == "arbonia.com"
         assert target_key("test http://10.0.0.5:8000/api") == "10.0.0.5:8000"
@@ -103,7 +103,7 @@ class TestPositiveMemory:
         """The REAL catalog shape: entries keyed EXP-### (a DICT, as
         exploit_catalog writes it) — the old fixture wrote a list and
         masked the dict/list reader bug that killed what_worked in prod."""
-        from suijin.modules.agent.lib import attack_memory as am
+        from suijin.server.agent.lib import attack_memory as am
 
         eng = tmp_path / "exploits" / "run1"
         eng.mkdir(parents=True)
@@ -143,7 +143,7 @@ class TestPositiveMemory:
         assert any("Class transfer" in line and "ssti" in line for line in lines)
 
     def test_what_worked_empty_is_empty(self, tmp_path, monkeypatch):
-        from suijin.modules.agent.lib import attack_memory as am
+        from suijin.server.agent.lib import attack_memory as am
 
         monkeypatch.setattr(am, "_catalog_roots", lambda: [tmp_path])
         assert am.what_worked("nothing") == []
@@ -151,46 +151,46 @@ class TestPositiveMemory:
 
 class TestChainPlanner:
     def test_creds_plus_login_chain(self):
-        from suijin.modules.agent.lib.attack_memory import plan_chains
+        from suijin.server.agent.lib.attack_memory import plan_chains
 
         st = _st(target_info={"credentials": [{"k": "eyjwtok"}], "endpoints": ["/login", "/api"]})
         chains = plan_chains(st)
         assert any("replay" in c for c in chains)
 
     def test_upload_chain(self):
-        from suijin.modules.agent.lib.attack_memory import plan_chains
+        from suijin.server.agent.lib.attack_memory import plan_chains
 
         st = _st(target_info={"credentials": [], "endpoints": ["/uploads", "/files"]})
         assert any("upload" in c.lower() for c in plan_chains(st))
 
     def test_foothold_chain(self):
-        from suijin.modules.agent.lib.attack_memory import plan_chains
+        from suijin.server.agent.lib.attack_memory import plan_chains
 
         assert any("privesc" in c for c in plan_chains(_st(_foothold_at=True)))
 
 
 class TestPayloadMutate:
     def test_sql_variants(self):
-        from suijin.modules.tools.lib.payload_mutate import payload_mutate
+        from suijin.server.tools.lib.payload_mutate import payload_mutate
 
         out = payload_mutate("' OR 1=1--", blocked_response="403 forbidden")
         assert "case-rotation" in out and "inline comments" in out
         assert "family escalation" in out
 
     def test_class_detection(self):
-        from suijin.modules.tools.lib.payload_mutate import detect_class
+        from suijin.server.tools.lib.payload_mutate import detect_class
 
         assert detect_class("' union select 1") == "sql"
         assert detect_class("<img src=x onerror=alert(1)>") == "xss"
         assert detect_class("{{7*7}}") == "ssti"
 
     def test_empty_is_clean_error(self):
-        from suijin.modules.tools.lib.payload_mutate import payload_mutate
+        from suijin.server.tools.lib.payload_mutate import payload_mutate
 
         assert payload_mutate("").startswith("Error:")
 
     def test_dispatch_route(self):
-        from suijin.modules.tools.lib.dispatch import route_tool
+        from suijin.server.tools.lib.dispatch import route_tool
 
         out = route_tool("payload_mutate", {"payload": "' OR 1=1--"}, {})
         assert "variants" in str(out)
@@ -204,7 +204,7 @@ class TestDeadPathsRevived:
     def test_what_worked_tolerates_legacy_list_shape(self, tmp_path, monkeypatch):
         """Older catalogs (and the old fixture) wrote entries as a LIST —
         the reader now tolerates both shapes."""
-        from suijin.modules.agent.lib import attack_memory as am
+        from suijin.server.agent.lib import attack_memory as am
 
         eng = tmp_path / "exploits" / "legacy"
         eng.mkdir(parents=True)
@@ -227,7 +227,7 @@ class TestDeadPathsRevived:
     def test_oracle_llm_hypotheses_now_reach_the_model(self):
         import asyncio
 
-        from suijin.modules.redteam.lib.intel.oracle import generate_hypotheses_async
+        from suijin.server.redteam.lib.intel.oracle import generate_hypotheses_async
 
         async def fake_generate(messages, config=None, on_delta=None, **kw):
             return '[{"id": "H1", "hypothesis": "verbose error oracle", "validation_payload": "?id=1 AND SLEEP(5)"}]'

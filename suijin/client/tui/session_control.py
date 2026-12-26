@@ -18,8 +18,8 @@ console = Console()
 def force_report(agent, thread_id, final_state, objective, config):
     """Generate a full engagement report on demand."""
     from suijin.modules.loader import load_local_module
-    from suijin.modules.tools.lib.audit_trail import get_audit_json
-    from suijin.modules.tools.lib.report_exporter import generate_report
+    from suijin.server.tools.lib.audit_trail import get_audit_json
+    from suijin.server.tools.lib.report_exporter import generate_report
 
     providers = load_local_module("providers")
     state = final_state or agent.get_state(thread_id) or {}
@@ -38,14 +38,14 @@ def force_report(agent, thread_id, final_state, objective, config):
     console.print(f"[green]Report saved: {path}[/green]")
     # Also end audit trail
     from suijin.modules.loader import load_local_module as _llm
-    from suijin.modules.tools.lib.audit_trail import end_audit
+    from suijin.server.tools.lib.audit_trail import end_audit
 
     end_audit(_llm("providers").USAGE.get("est_cost_usd", 0))
 
 
 def print_audit_trail():
     """Print a summary of the current audit trail."""
-    from suijin.modules.tools.lib.audit_trail import get_audit_json
+    from suijin.server.tools.lib.audit_trail import get_audit_json
 
     trail = get_audit_json()
     if not trail or not trail.get("iterations"):
@@ -87,7 +87,7 @@ def build_attack_chains(trace: list) -> list:
 
 def list_sessions():
     """List saved sessions for replay."""
-    from suijin.modules.tools.lib.session_replay import list_sessions as _list
+    from suijin.server.tools.lib.session_replay import list_sessions as _list
 
     sessions = _list()
     if not sessions:
@@ -104,7 +104,7 @@ def list_sessions():
 
 def handle_template(config):
     """Interactive template browser — view, load, or create engagement templates."""
-    from suijin.modules.platform.lib.templates import list_templates, load_template, save_template
+    from suijin.server.platform.lib.templates import list_templates, load_template, save_template
 
     templates = list_templates()
     console.print(f"\n[bold]Available Templates ({len(templates)}):[/bold]")
@@ -278,7 +278,6 @@ class PauseContext:
         self.usage_fn = usage_fn or (lambda: {})
         self.loot = loot or {"flags": [], "creds": []}
         self.force_report_fn = force_report_fn
-        self.guidance_extra: list[str] = []  # /focus /skip /finish accumulate here
         self.stop_requested = False  # /quit: end the engagement (full save + exit)
 
 
@@ -305,7 +304,7 @@ def build_pause_handlers(ctx: PauseContext) -> dict:
         handle_template(ctx.config)
 
     def _health(_args):
-        from suijin.modules.platform.lib.templates import print_health_check
+        from suijin.server.platform.lib.templates import print_health_check
 
         print_health_check(ctx.console)
 
@@ -326,6 +325,20 @@ def build_pause_handlers(ctx: PauseContext) -> dict:
             except Exception as e:  # noqa: BLE001 — pause must never crash
                 ctx.console.print(f"[yellow]  objective change failed: {e}[/yellow]")
                 return
+        # WEB PARITY (operator 2026-12-19): the steer is an operator message
+        # in the engagement journal — the GUI transcript renders
+        # user.message, and EventLog's bus-first path announces it live.
+        try:
+            from suijin.server.agent.lib.event_log import EventLog
+            from suijin.server.platform.lib.workspace import engagement_dir
+
+            EventLog(engagement_dir() / "events.jsonl").append(
+                "user.message",
+                content=f"OPERATOR: objective changed to: {args}",
+                source="tui-steer",
+            )
+        except Exception:  # noqa: BLE001 — the steer must never crash on journaling
+            pass
         ctx.objective = args
         ctx.console.print(f"[green]  objective -> {args[:120]}[/green]")
 
@@ -348,24 +361,9 @@ def build_pause_handlers(ctx: PauseContext) -> dict:
                 return
         ctx.console.print(f"[green]  phase -> {p}[/green]")
 
-    def _focus(args):
-        if not args:
-            ctx.console.print("[yellow]  usage: /focus <what to focus on next>[/yellow]")
-            return
-        ctx.guidance_extra.append(f"Focus on: {args}")
-        ctx.console.print("[dim]  focus noted — it rides the next guidance.[/dim]")
-
-    def _skip(_args):
-        ctx.guidance_extra.append(
-            "Abandon the current approach entirely — it is a dead end. Pivot to a different attack vector now."
-        )
-        ctx.console.print("[dim]  skip noted — pivot instruction queued.[/dim]")
-
-    def _finish(_args):
-        ctx.guidance_extra.append(
-            "Wrap up NOW: run generate_report on what you have, then emit action=complete. No new exploration."
-        )
-        ctx.console.print("[dim]  finish noted — wrap-up instruction queued.[/dim]")
+    # /focus /skip /finish RETIRED (operator 2026-12-20, guidance is gone):
+    # the operator just types the instruction as a message — same effect,
+    # one vocabulary.
 
     def _loot(_args):
         if ctx.loot.get("flags"):
@@ -425,9 +423,6 @@ def build_pause_handlers(ctx: PauseContext) -> dict:
         "/health": _health,
         "/objective": _objective,
         "/phase": _phase,
-        "/focus": _focus,
-        "/skip": _skip,
-        "/finish": _finish,
         "/loot": _loot,
         "/jobs": _jobs,
         "/cost": _cost,
@@ -444,18 +439,19 @@ def build_pause_handlers(ctx: PauseContext) -> dict:
 # checks it and os._exit(1)s WITHOUT saving anything
 _HARD_EXIT_REQUESTED = False
 
-PAUSE_BANNER = "\n[dim]  type guidance, or /help for commands · Enter to resume · /quit saves · /kill hard-exits[/dim]"
+PAUSE_BANNER = "\n[dim]  type a message, or /help for commands · Enter to resume · /quit saves · /kill hard-exits[/dim]"
 
 
 def pause_console(ctx: PauseContext, input_fn) -> str:
     """Run the pause loop: slash commands dispatch (stay in the loop),
-    the first non-slash line is the guidance. Returns the guidance string
-    (queued /focus /skip /finish instructions merged in). /quit sets
-    ctx.stop_requested — the engagement loop saves + exits."""
+    the first typed line is the operator's message (a user.message —
+    the switchboard journals it on resume). /quit sets ctx.stop_requested
+    — the engagement loop saves + exits. An EMPTY Enter resumes with
+    nothing said: a pause just stops, a message speaks."""
     handlers = build_pause_handlers(ctx)
     ctx.console.print(PAUSE_BANNER)
     while True:
-        line = (input_fn("  Guidance  ") or "").strip()
+        line = (input_fn("  message  ") or "").strip()
         cmd, _, cmd_args = line.partition(" ")
         handler = handlers.get(cmd.lower())
         if handler is None:
@@ -464,7 +460,4 @@ def pause_console(ctx: PauseContext, input_fn) -> str:
         handler(cmd_args.strip())
         if ctx.stop_requested:
             return ""  # /quit — the loop handles the full-save exit
-    extras = [g for g in ctx.guidance_extra if g]
-    if extras:
-        guidance = " ".join(extras + ([guidance] if guidance else []))
-    return guidance or "Continue what you were doing."
+    return guidance or ""

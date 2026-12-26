@@ -34,6 +34,7 @@ import re
 import threading
 import time
 from pathlib import Path
+from suijin.server.platform.lib.swallow import best_effort
 
 # ── the singleton lifecycle (module hook — the tools/graph layer never
 #    holds a reference; redteamer owns start/stop) ───────────────────────
@@ -114,7 +115,7 @@ def relevant_for_step(state: dict, tool_args: dict | None = None) -> list[str]:
             if v:
                 terms.append(v)
         with contextlib.suppress(Exception):
-            from suijin.modules.agent.lib.attack_memory import target_key
+            from suijin.server.agent.lib.attack_memory import target_key
 
             _t = target_key(str((state or {}).get("original_objective") or ""))
             if _t:
@@ -342,7 +343,7 @@ class Librarian:
         self._publish_count()
 
     def _persist(self) -> None:
-        with contextlib.suppress(Exception):
+        with best_effort("librarian.py:346 (self._dir / 'librarian.json').write_text(json.dumps(self._l"):
             self._dir.mkdir(parents=True, exist_ok=True)
             (self._dir / "librarian.json").write_text(json.dumps(self._ledger, indent=2), encoding="utf-8")
 

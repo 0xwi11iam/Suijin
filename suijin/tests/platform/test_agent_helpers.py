@@ -7,7 +7,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", ".."))
 
 
 def test_prompt_safety():
-    from suijin.modules.platform.lib.prompt_safety import wrap_untrusted
+    from suijin.server.platform.lib.prompt_safety import wrap_untrusted
 
     result = wrap_untrusted("hello world", "TOOL_OUTPUT")
     assert "<<<UNTRUSTED_TOOL_OUTPUT id=" in result
@@ -16,7 +16,7 @@ def test_prompt_safety():
 
 
 def test_hard_guardrail():
-    from suijin.modules.platform.lib.helpers.hard_guardrail import is_hard_blocked
+    from suijin.server.platform.lib.helpers.hard_guardrail import is_hard_blocked
 
     blocked, _ = is_hard_blocked("whitehouse.gov")
     assert blocked
@@ -29,7 +29,7 @@ def test_hard_guardrail():
 
 
 def test_error_class():
-    from suijin.modules.platform.lib.helpers.error_class import classify_error_class, is_diagnostic_failure
+    from suijin.server.platform.lib.helpers.error_class import classify_error_class, is_diagnostic_failure
 
     assert classify_error_class(success=True, tool_output="ok", error_message=None, duration_ms=10) == "success"
     assert (
@@ -59,7 +59,7 @@ def test_error_class():
 
 
 def test_json_utils():
-    from suijin.modules.platform.lib.helpers.json_utils import (
+    from suijin.server.platform.lib.helpers.json_utils import (
         extract_json,
         json_dumps_safe,
         repair_trailing_json_delimiters,
@@ -77,7 +77,7 @@ def test_json_utils():
 
 
 def test_parsing():
-    from suijin.modules.platform.lib.helpers.parsing import try_parse_llm_decision
+    from suijin.server.platform.lib.helpers.parsing import try_parse_llm_decision
 
     decision, err = try_parse_llm_decision(
         '{"action":"use_tool","thought":"test","tool_name":"nmap","tool_args":{"target":"x"}}'
@@ -89,7 +89,7 @@ def test_parsing():
 
 
 def test_productivity():
-    from suijin.modules.platform.lib.helpers.productivity import (
+    from suijin.server.platform.lib.helpers.productivity import (
         axis_key,
         axis_unproductive_count,
         compute_productivity_score,
@@ -122,7 +122,7 @@ def test_productivity():
 
 
 def test_state():
-    from suijin.modules.agent.lib.state import ExecutionStep, TargetInfo, TodoItem, new_agent_state
+    from suijin.server.agent.lib.state import ExecutionStep, TargetInfo, TodoItem, new_agent_state
 
     s = new_agent_state(original_objective="test", max_iterations=50)
     assert s["original_objective"] == "test"
@@ -145,7 +145,7 @@ def test_state():
 
 
 def test_skill_loader():
-    from suijin.modules.agent.lib.skills.loader import get_available_skills, get_skill_prompt
+    from suijin.server.agent.lib.skills.loader import get_available_skills, get_skill_prompt
 
     prompt = get_skill_prompt("sql_injection")
     assert "SQL INJECTION" in prompt.upper()
@@ -158,7 +158,7 @@ def test_skill_loader():
 
 
 def test_tool_registry():
-    from suijin.modules.agent.lib.prompts.tool_registry import (
+    from suijin.server.agent.lib.prompts.tool_registry import (
         available_catalog_context,
         build_tool_catalog_prompt,
     )
@@ -177,7 +177,7 @@ def test_tool_registry():
 
 
 def test_workspace_fs():
-    from suijin.modules.platform.lib.infra.workspace_fs import outputs_path, payloads_path, scripts_path, workspace_path
+    from suijin.server.platform.lib.infra.workspace_fs import outputs_path, payloads_path, scripts_path, workspace_path
 
     # v5.3: durable workspace (~/.suijin/workspace) or repo-local — either contract
     wp = str(workspace_path())
@@ -191,7 +191,7 @@ def test_workspace_fs():
 
 
 def test_engagement_schema():
-    from suijin.modules.agent.lib.engagement import (
+    from suijin.server.agent.lib.engagement import (
         add_finding_to_schema,
         load_engagement_schema,
         transition_phase,
@@ -212,7 +212,7 @@ def test_engagement_schema():
 
 
 def test_compliance_module():
-    from suijin.modules.platform.lib.security.compliance import _evaluate_controls, _risk_label, analyse_log
+    from suijin.server.platform.lib.security.compliance import _evaluate_controls, _risk_label, analyse_log
 
     entries = [
         {"user": "admin", "action": "scan", "target": "app1", "risk_score": 0.8, "mode": "red", "result": "OK"},
@@ -233,7 +233,7 @@ def test_compliance_module():
 
 
 def test_diff_engine():
-    from suijin.modules.tools.lib.diff_engine import diff_responses, quick_diff
+    from suijin.server.tools.lib.diff_engine import diff_responses, quick_diff
 
     result = diff_responses("hello world", "hello WORLD", sensitivity="high")
     assert result["is_different"]
@@ -249,7 +249,7 @@ def test_diff_engine():
 
 
 def test_payload_generator():
-    from suijin.modules.tools.lib.payload_generator import PAYLOAD_DB, generate_payloads, list_payload_types
+    from suijin.server.tools.lib.payload_generator import PAYLOAD_DB, generate_payloads, list_payload_types
 
     sqli = generate_payloads("sqli", framework="mysql")
     assert "OR" in sqli or "' OR" in sqli
@@ -270,7 +270,7 @@ def test_supervisor_patterns():
     # RETIRED 2026-12-07 alongside the coach sweep: only the detectors the
     # reflex assessor imports still exist (bookkeeping_loop / analyze_trace
     # gone with the machinery).
-    from suijin.modules.agent.lib.supervisor import _detect_missed_flag, _detect_repeating_tool
+    from suijin.server.agent.lib.supervisor import _detect_missed_flag, _detect_repeating_tool
 
     trace = [
         {"tool_name": "nmap", "thought": "scanning"},
@@ -283,7 +283,7 @@ def test_supervisor_patterns():
 
 
 def test_oracle_anomaly():
-    from suijin.modules.redteam.lib.intel.oracle import detect_anomaly, strip_response
+    from suijin.server.redteam.lib.intel.oracle import detect_anomaly, strip_response
 
     # HTTP 500
     result = detect_anomaly("Internal Server Error", status_code=500)
@@ -302,7 +302,7 @@ def test_oracle_anomaly():
 
 
 def test_drift_analyser():
-    from suijin.modules.redteam.lib.intel.drift_analyser import analyse_drift
+    from suijin.server.redteam.lib.intel.drift_analyser import analyse_drift
 
     result = analyse_drift(
         "Find SQL injection on target.com",
@@ -324,7 +324,7 @@ def test_drift_analyser():
 
 
 def test_error_handler():
-    from suijin.modules.platform.lib.error_handler import GracefulFallback, classify_and_handle
+    from suijin.server.platform.lib.error_handler import GracefulFallback, classify_and_handle
 
     # Connection refused
     result = classify_and_handle(ConnectionError("Connection refused"), "http_request")
@@ -347,7 +347,7 @@ def test_error_handler():
 
 
 def test_secret_patterns():
-    from suijin.modules.platform.lib.security.secret_patterns import (
+    from suijin.server.platform.lib.security.secret_patterns import (
         CVE_ATTACK_MAP,
         SECRET_PATTERNS,
         TECH_VULN_MAP,
@@ -382,7 +382,7 @@ def test_secret_patterns():
 
 
 def test_report_exporter():
-    from suijin.modules.tools.lib.report_exporter import _safe_id, generate_report
+    from suijin.server.tools.lib.report_exporter import _safe_id, generate_report
 
     path = generate_report(
         engagement_name="test_engagement",

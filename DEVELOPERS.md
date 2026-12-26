@@ -27,7 +27,7 @@ suijin/
 │   ├── journal.py      ring-buffer journal, atomic flush
 │   ├── vfs.py          workspace path containment
 │   └── ...             events, jobs, health, security, errors
-├── modules/         ALL application code — 12 first-party + 84 packs
+├── modules/         138 tool packs + one-line shims to suijin.server.*
 │   ├── platform/    workspace, runtime, config, helpers, security, infra
 │   ├── tools/       dispatch router + recon/intel/http/reporting lib
 │   ├── agent/       nodes, prompts, compiled skills, the graph brain
@@ -44,8 +44,7 @@ suijin/
 ├── lab/             vulnerable target apps (battle mode spars here)
 ├── tests/           per-module suites + architecture/ + kernel/
 └── main.py          TUI entrypoint (Docker ENTRYPOINT)
-suijin_agent/        THE workspace: outputs/ (all artifacts), caches/,
-                     configs, scripts/ — the one volume that matters
+~/.suijin/          THE workspace: config/ + engagements/ + logs/ + cache/
 ```
 
 ## Module anatomy
@@ -109,7 +108,7 @@ Write plugin.json + the Module class. Respect the boundary rule.
 - **A new tool for the agent**: pack or addon (above). Tools must appear
   in the catalog — `tests/tools/test_dispatch.py::TestCatalogParity`
   fails the build if the model can't see a routed tool.
-- **A new LLM provider**: `modules/providers/lib/__init__.py`.
+- **A new LLM provider**: `suijin/server/providers/lib/__init__.py`.
 - **A new KB source**: `modules/knowledge/lib/kb.py` (SOURCES).
 - **Workspace paths**: NEVER hardcode — use `platform.lib.workspace`
   (`artifact_dir(name)` for artifacts; artifacts live under `outputs/`).
@@ -121,21 +120,12 @@ Every tool invocation on every surface is recorded, append-only:
 values are never stored (key names + sha256 digest). Extend surfaces by
 calling `ToolAudit.record(...)` — never raise from audit code.
 
-## Desktop app (`desktop/`)
-
-A Tauri+React client of the gateway (`suijin gateway`): approvals/
-ask-operator inbox (interactive-first), live engagement stream,
-dashboard. Types generated from the gateway's OpenAPI (`npm run gen`
-inside desktop/) — core and UI share one schema by construction. See
-desktop/README.md.
-
 ## Deploy paths (four, all tested)
 
 | Platform | Script | Notes |
 |---|---|---|
 | macOS / Linux native | `install.sh` | interactive start (OS + pip), full dependency auto-resolution |
-| Any Docker host | `docker.sh` + `.env.example` | one command; colima or Desktop |
-| Windows | `install.ps1` | Docker-only by policy (native refused with a pointer) |
+| Windows | NOT SUPPORTED | run Suijin inside the Box (`suijin box build`) |
 | Existing Kali container | `kali-setup.sh` | curl-pipe; hard-stops on non-Kali |
 
 The Docker image is minimal-footprint by design (kali-linux-core +
@@ -143,9 +133,9 @@ curated tools; metasploit behind `--build-arg WITH_METASPLOIT=1`).
 
 ## Notable subsystems
 
-- **Self-critique** (`modules/agent/lib/critique.py`): post-run LLM
+- **Self-critique** (`suijin/server/agent/lib/critique.py`): post-run LLM
   review; report to `outputs/reports/critique_*.md`, tactics to the KG.
-- **Sparring** (`modules/ops/lib/sparring.py`): detector practice with
+- **Sparring**: retired with the detector-practice era (no module ships it).
   baselines under `outputs/spar_baselines/`; `--fail-on-regression`
   gives CI semantics.
 - **Audit trail** (`kernel/audit.py`): every tool call on every

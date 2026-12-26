@@ -23,10 +23,10 @@ from __future__ import annotations
 
 import contextlib
 
-from suijin.modules.agent.lib.reflex.core.client import decision_config
-from suijin.modules.agent.lib.reflex.core.features import build_features
-from suijin.modules.agent.lib.reflex.core.questions import ABSTAIN, get_question
-from suijin.modules.agent.lib.reflex.core.shadow import shadow_log
+from suijin.server.agent.lib.reflex.core.client import decision_config
+from suijin.server.agent.lib.reflex.core.features import build_features
+from suijin.server.agent.lib.reflex.core.questions import ABSTAIN, get_question
+from suijin.server.agent.lib.reflex.core.shadow import shadow_log
 
 
 def reflex_enabled(config: dict | None) -> bool:
@@ -39,7 +39,7 @@ def verdict(state: dict, trace: list, config: dict | None) -> dict:
     act=False means silence — the DOMINANT outcome on healthy traces."""
     q = get_question("supervisor.verdict")
     feats = build_features(state, trace)
-    from suijin.modules.agent.lib.reflex.core.client import decide
+    from suijin.server.agent.lib.reflex.core.client import decide
 
     ans = decide("supervisor.verdict", feats, config)
     if ans is None or ans["choice"] == ABSTAIN:

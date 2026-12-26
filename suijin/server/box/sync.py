@@ -40,7 +40,7 @@ def _env_source() -> Path | None:
 
 
 def _ws_dir() -> Path:
-    from suijin.modules.platform.lib.workspace import WORKSPACE_DIR
+    from suijin.server.platform.lib.workspace import WORKSPACE_DIR
 
     return Path(WORKSPACE_DIR)
 
@@ -150,13 +150,13 @@ def tool_list() -> list[str]:
     heavyweight suites): minimal disk, no radio-hardware tools that
     would hang or bloat a container."""
     with contextlib.suppress(Exception):
-        from suijin.modules.platform.lib.config_loader import load_config
+        from suijin.server.platform.lib.config_loader import load_config
 
         t = (load_config() or {}).get("container", {}).get("tools")
         if isinstance(t, list) and t:
             return sorted({str(x).strip() for x in t if str(x).strip()})
     with contextlib.suppress(Exception):
-        from suijin.modules.tools.lib.availability import _INSTALL
+        from suijin.server.tools.lib.availability import _INSTALL
 
         return sorted(k for k in _INSTALL if k not in _BOX_EXCLUDE)
     return []

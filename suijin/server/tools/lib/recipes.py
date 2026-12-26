@@ -35,7 +35,7 @@ BUILT_IN_RECIPES: dict[str, list[dict]] = {
 
 
 def _user_store() -> Path:
-    from suijin.modules.platform.lib.workspace import WORKSPACE_DIR
+    from suijin.server.platform.lib.workspace import WORKSPACE_DIR
 
     p = WORKSPACE_DIR / "recipes.json"
     if not p.exists():
@@ -88,7 +88,7 @@ def recipe_run(name: str = "", target: str = "", route_fn=None) -> str:
     if not steps:
         return f"Error: no recipe '{name}' (recipe_list shows what exists)"
     if route_fn is None:
-        from suijin.modules.tools.lib.dispatch import route_tool
+        from suijin.server.tools.lib.dispatch import route_tool
 
         route_fn = route_tool
     domain = target.split("//")[-1].split("/")[0].split(":")[0]
@@ -121,7 +121,7 @@ def mine_recipes(min_support: int = 2, min_len: int = 3, max_recipes: int = 5) -
     history and propose them as recipes."""
     from collections import Counter
 
-    from suijin.modules.platform.lib.workspace import artifact_dir
+    from suijin.server.platform.lib.workspace import artifact_dir
 
     seqs: list[tuple[str, ...]] = []
     trails = artifact_dir("audit_trails")

@@ -25,7 +25,7 @@ import contextlib
 import json
 from pathlib import Path
 
-from suijin.modules.redteam.lib.intel.kg_backend import get_backend
+from suijin.server.redteam.lib.intel.kg_backend import get_backend
 
 BASE_DIR = Path(__file__).resolve().parent
 #: the READ-ONLY shipped seed: neutral, engagement-free lessons only.
@@ -41,7 +41,7 @@ def _default_graph_path() -> Path:
     """Workspace-first resolution ( GRAPH_PATH stays the monkeypatch seam:
     tests reassign it and _kg() re-resolves on every call)."""
     with contextlib.suppress(Exception):
-        from suijin.modules.platform.lib.workspace import WORKSPACE_DIR
+        from suijin.server.platform.lib.workspace import WORKSPACE_DIR
 
         base = WORKSPACE_DIR.parent if WORKSPACE_DIR.name == "config" else WORKSPACE_DIR
         return base / "intel" / "knowledge_graph.json"

@@ -40,10 +40,10 @@ with _warnings.catch_warnings():
     from langgraph.checkpoint.memory import MemorySaver
     from langgraph.graph import END, START, StateGraph
 
-from suijin.modules.agent.lib.nodes.execute_tool_node import execute_tool_node
-from suijin.modules.agent.lib.nodes.generate_response_node import generate_response_node
-from suijin.modules.agent.lib.nodes.initialize_node import initialize_node
-from suijin.modules.agent.lib.nodes.think_node import think_node
+from suijin.server.agent.lib.nodes.execute_tool_node import execute_tool_node
+from suijin.server.agent.lib.nodes.generate_response_node import generate_response_node
+from suijin.server.agent.lib.nodes.initialize_node import initialize_node
+from suijin.server.agent.lib.nodes.think_node import think_node
 
 logger = logging.getLogger(__name__)
 
@@ -194,7 +194,7 @@ class SuijinAgentGraph:
         # Cost governor (D27): warn near budget, hard-stop past it — before
         # the next LLM call spends more.
         try:
-            from suijin.modules.platform.lib.governor import budget_guard
+            from suijin.server.platform.lib.governor import budget_guard
 
             _cfg = state.get("_run_config") or self.run_config
             # HARD ITERATION BUDGET (2026-10-16, the 27/25 field overrun):
@@ -255,7 +255,7 @@ class SuijinAgentGraph:
             _tool_args = _step.get("tool_args") or {}
             if _tool:
                 with contextlib.suppress(Exception):
-                    from suijin.modules.agent.lib.loop_detection import RepeatDetector
+                    from suijin.server.agent.lib.loop_detection import RepeatDetector
 
                     if not hasattr(self, "_repeat_det"):
                         self._repeat_det = RepeatDetector(limit=3)
@@ -273,7 +273,7 @@ class SuijinAgentGraph:
             # refusals are dialogue, not stagnation.
             _did_work = False
             try:
-                from suijin.modules.agent.lib.loop_detection import extract_signals, is_progress
+                from suijin.server.agent.lib.loop_detection import extract_signals, is_progress
 
                 _signals = extract_signals(_step)
                 _signals.completion_refused = result.get("_completion_refused") is True
@@ -314,7 +314,7 @@ class SuijinAgentGraph:
             _health_iter = int(state.get("current_iteration") or 0)
             if _health_iv > 0 and _health_iter > 0 and _health_iter % _health_iv == 0:
                 try:
-                    from suijin.modules.tools.lib.dispatch import route_tool as _rt
+                    from suijin.server.tools.lib.dispatch import route_tool as _rt
 
                     _canary = str(_rt("job_list", {}, {}) or "")
                     if (_canary.startswith("Error:") or "unknown tool" in _canary.lower()) and (
@@ -343,7 +343,7 @@ class SuijinAgentGraph:
 
             # ── Mode governor: surface queue + recon→exploit switch ──
             try:
-                from suijin.modules.agent.lib import mode_governor as _mg
+                from suijin.server.agent.lib import mode_governor as _mg
 
                 queue = _mg.update_queue(state, result)
                 if queue != (state.get("_attack_queue") or []):
@@ -355,15 +355,15 @@ class SuijinAgentGraph:
                 _mg.coverage_pressure(state, result, queue)
                 if int(result.get("current_iteration") or 0) <= 1 and "_prior_confirmed" not in state:
                     with contextlib.suppress(Exception):
-                        from suijin.modules.agent.lib.attack_memory import what_worked
+                        from suijin.server.agent.lib.attack_memory import what_worked
 
                         prior = what_worked(state.get("_objective") or self.run_config.get("_objective") or "")
                         if prior:
                             result["_prior_confirmed"] = prior
                         # cross-engagement operational memory: prior runs against
                         # this target (computed at boot, discarded for 361 sessions)
-                        from suijin.modules.agent.lib import memory as _mem
-                        from suijin.modules.agent.lib.attack_memory import target_key as _tk
+                        from suijin.server.agent.lib import memory as _mem
+                        from suijin.server.agent.lib.attack_memory import target_key as _tk
 
                         _rec = _mem.recall(
                             _tk(state.get("_objective") or self.run_config.get("_objective") or ""), limit=3
@@ -371,7 +371,7 @@ class SuijinAgentGraph:
                         if _rec and "no memory of" not in _rec:
                             result["_target_recall"] = _rec
                         with contextlib.suppress(Exception):
-                            from suijin.modules.platform.lib.workspace import WORKSPACE_DIR as _WS
+                            from suijin.server.platform.lib.workspace import WORKSPACE_DIR as _WS
 
                             _lg = _WS / "outputs" / "bench" / "learnings.md"
                             if _lg.is_file():
@@ -388,7 +388,7 @@ class SuijinAgentGraph:
                 # a ready-to-fire escalation task in context — the model
                 # decides, one turn cost, no auto-spawn.
                 with contextlib.suppress(Exception):
-                    from suijin.modules.agent.lib.weaponizer import propose_for
+                    from suijin.server.agent.lib.weaponizer import propose_for
 
                     already = set(state.get("_escalations_proposed") or [])
                     prop = propose_for(result, already)
@@ -405,10 +405,10 @@ class SuijinAgentGraph:
             # the supervisor's digest. Never raises, never speaks.
             with contextlib.suppress(Exception):
                 _rcfg = state.get("_run_config") or self.run_config or {}
-                from suijin.modules.agent.lib.reflex.core.client import decision_config as _dc
+                from suijin.server.agent.lib.reflex.core.client import decision_config as _dc
 
                 if _dc(_rcfg).get("enabled"):
-                    from suijin.modules.agent.lib.reflex.drifter import align as _align
+                    from suijin.server.agent.lib.reflex.drifter import align as _align
 
                     _align(result, result.get("execution_trace") or [], _rcfg)
 
@@ -433,9 +433,9 @@ class SuijinAgentGraph:
                 # The critical finder (hypothesis queue + chain composer + app
                 # model) rides the same interval, injecting its own directives.
                 try:
-                    from suijin.modules.agent.lib.reflex import hypotheses as _hyp
-                    from suijin.modules.agent.lib.reflex.chain_composer import check_chain_compliance
-                    from suijin.modules.agent.lib.reflex.supervisor.assessor import (
+                    from suijin.server.agent.lib.reflex import hypotheses as _hyp
+                    from suijin.server.agent.lib.reflex.chain_composer import check_chain_compliance
+                    from suijin.server.agent.lib.reflex.supervisor.assessor import (
                         ASSESS_INTERVAL,
                         assess,
                         format_intervention,
@@ -452,7 +452,7 @@ class SuijinAgentGraph:
 
                     # ── HYPOTHESIS GENERATION (when the app model is ready) ──
                     with contextlib.suppress(Exception):
-                        from suijin.modules.agent.lib.reflex.app_model import model_ready
+                        from suijin.server.agent.lib.reflex.app_model import model_ready
 
                         if model_ready(state) and _hyp.should_generate(state):
                             new_hyps = _hyp.generate_from_model(
@@ -493,7 +493,7 @@ class SuijinAgentGraph:
             _oracle_iv = int((state.get("_run_config") or self.run_config or {}).get("oracle_interval", 4) or 0)
             if _oracle_iv > 0 and iteration > 0 and iteration % _oracle_iv == 0:
                 try:
-                    from suijin.modules.redteam.lib.intel.oracle import detect_anomaly, generate_hypotheses_async
+                    from suijin.server.redteam.lib.intel.oracle import detect_anomaly, generate_hypotheses_async
 
                     trace = result.get("execution_trace", state.get("execution_trace", []))
                     if trace:
@@ -511,10 +511,10 @@ class SuijinAgentGraph:
                         _fire_oracle = last_step.get("tool_name") == "http_request" and detect_anomaly(tool_output)
                         _orc_cfg = state.get("_run_config") or self.run_config or {}
                         with contextlib.suppress(Exception):
-                            from suijin.modules.agent.lib.reflex.core.client import decision_config as _odc
+                            from suijin.server.agent.lib.reflex.core.client import decision_config as _odc
 
                             if _odc(_orc_cfg).get("enabled"):
-                                from suijin.modules.agent.lib.reflex.oracle import triage as _otriage
+                                from suijin.server.agent.lib.reflex.oracle import triage as _otriage
 
                                 _tr = _otriage(
                                     tool_output,
@@ -576,7 +576,7 @@ class SuijinAgentGraph:
                                 if _fired:
                                     with contextlib.suppress(Exception):
                                         from suijin.modules.loader import load_local_module
-                                        from suijin.modules.redteam.lib.intel.oracle import (
+                                        from suijin.server.redteam.lib.intel.oracle import (
                                             _map_hypothesis_to_constraint,
                                         )
 
@@ -609,7 +609,7 @@ class SuijinAgentGraph:
             _drift_iv = int((state.get("_run_config") or self.run_config or {}).get("drift_interval", 7) or 0)
             if _drift_iv > 0 and iteration > 0 and iteration % _drift_iv == 0:
                 try:
-                    from suijin.modules.agent.lib.reflex.drifter.alignment import align as _drift_align
+                    from suijin.server.agent.lib.reflex.drifter.alignment import align as _drift_align
 
                     trace = result.get("execution_trace", state.get("execution_trace", []))
                     _dr = _drift_align(state, trace, state.get("_run_config") or self.run_config or {})
@@ -728,7 +728,7 @@ class SuijinAgentGraph:
 
         # Initialize the engagement schema (crash durability is the .sje
         # bundle's job — the recovery.json machinery was removed)
-        from suijin.modules.agent.lib.engagement import load_engagement_schema, save_engagement_schema
+        from suijin.server.agent.lib.engagement import load_engagement_schema, save_engagement_schema
 
         initial_state = {
             "_run_config": self.run_config,

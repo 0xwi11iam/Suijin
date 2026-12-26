@@ -572,7 +572,7 @@ def _run_tui_curses() -> int:
                 if choice in ("f", "j"):
                     with contextlib.suppress(Exception):
                         curses.endwin()
-                    from suijin.modules.platform.lib.config_loader import load_config
+                    from suijin.server.platform.lib.config_loader import load_config
 
                     action = str((load_config() or {}).get("container", {}).get("enter_action") or "suijin")
                     bx.box_enter_interactive(action=action)

@@ -1,6 +1,6 @@
 """F44 — the pack test harness."""
 
-from suijin.modules.tools.lib import module_sdk
+from suijin.server.tools.lib import module_sdk
 
 
 class TestHarness:

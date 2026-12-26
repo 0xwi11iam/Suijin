@@ -93,7 +93,7 @@ def test_run_bench_restores_the_lab_port_base(monkeypatch, tmp_path):
     the tests' import-time EDGE constant still targets the default port - the
     order-dependent ConnectionRefused (test_bench before test_northbridge)."""
     from suijin.lab.northbridge import supervisor as sup
-    from suijin.modules.platform.lib import workspace as ws
+    from suijin.server.platform.lib import workspace as ws
 
     monkeypatch.setattr(ws, "WORKSPACE_DIR", tmp_path)
     monkeypatch.delenv("NB_PORT_BASE", raising=False)

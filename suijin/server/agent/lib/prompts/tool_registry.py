@@ -29,7 +29,7 @@ TOOL_REGISTRY = {
             "**execute_terminal** — runs commands on the attack host (one-shot).\n"
             "**shell_start/shell_send** — a PERSISTENT shell on the local device: cwd, env and shell state survive between sends (shell_start → shell_send → shell_stop). Use it for local recon/privesc walks and multi-step toolchain work; no tty, so non-interactive flags only (sudo -n) — an interactive prompt would hang the agent.\n"
             "**local_* toolkit** — same-computer + ssh-reached-target operations: local_sys_info (identity/OS), local_lpe_scan (one-call privesc sweep), local_suid_audit, local_path_hijack, local_service_hijack, local_docker_sock, local_hist_search, local_env_secrets, local_file_find, local_mounts, local_proc, local_services, local_users, local_sched, local_cred_hunt, local_net; remote side: ssh_exec (BatchMode command on a credentialed box), ssh_pull/ssh_push (scp), ssh_inventory (config+known_hosts map). Read-only enumeration — it changes nothing on the target; pair with shell_send for anything interactive.\n"
-            "- Commands run in the suijin_agent/ workspace directory.\n"
+            "- Commands run in the workspace (~/.suijin) directory.\n"
             "- Timeout: 30s default. Long scans (nmap -p-, gobuster with big wordlists) will be truncated.\n"
             "- Dangerous commands (pip install, sudo, rm -rf /) trigger user confirmation.\n"
             "- DO NOT chain with && excessively — keep commands focused.\n"
@@ -60,13 +60,13 @@ TOOL_REGISTRY = {
         "purpose": "Read any file from disk",
         "when_to_use": "Read wordlists, previous tool output, config files, scripts you wrote earlier, /etc/passwd, source code.",
         "args_format": '"file_path": "path/to/file.txt"',
-        "description": "**read_file** — reads file content. Relative paths resolve from suijin_agent/. Absolute paths also work.",
+        "description": "**read_file** — reads file content. Relative paths resolve from the workspace. Absolute paths also work.",
     },
     "write_file": {
         "purpose": "Write content to a file",
         "when_to_use": "Save scripts, payloads, wordlists, notes, HTML responses for analysis, exploit code.",
         "args_format": '"file_path": "scripts/exploit.py", "content": "#!/usr/bin/env python3\\n..."',
-        "description": "**write_file** — creates/writes file. Relative paths go to suijin_agent/. Creates parent dirs automatically.",
+        "description": "**write_file** — creates/writes file. Relative paths go to the workspace. Creates parent dirs automatically.",
     },
     # ===== Knowledge & Intelligence =====
     "search_kb": {
@@ -83,15 +83,15 @@ TOOL_REGISTRY = {
     },
     "find_wordlist": {
         "purpose": "Locate SecLists wordlists by keyword and materialize them on disk",
-        "when_to_use": "Before any brute-force or directory fuzzing — pick a purpose-built wordlist instead of guessing or generating one. Files land in suijin_agent/wordlists/, ready for ffuf/gobuster/hydra -w.",
+        "when_to_use": "Before any brute-force or directory fuzzing — pick a purpose-built wordlist instead of guessing or generating one. Files land in the workspace wordlists/, ready for ffuf/gobuster/hydra -w.",
         "args_format": '"keyword": "directory", "extract": true',
-        "description": "**find_wordlist** — SecLists wordlist finder + extractor into suijin_agent/wordlists/. Requires the seclists KB source.",
+        "description": "**find_wordlist** — SecLists wordlist finder + extractor into the workspace wordlists/. Requires the seclists KB source.",
     },
     "extract_payloads": {
         "purpose": "Extract runnable code blocks from KB docs into payload files",
-        "when_to_use": "When you need the actual payload code (reverse shells, bypasses) rather than a description. Files land in suijin_agent/payloads/ — review before executing.",
+        "when_to_use": "When you need the actual payload code (reverse shells, bypasses) rather than a description. Files land in the workspace payloads/ — review before executing.",
         "args_format": '"keyword": "reverse shell bash", "max_payloads": 10',
-        "description": "**extract_payloads** — KB code-block extractor into suijin_agent/payloads/.",
+        "description": "**extract_payloads** — KB code-block extractor into the workspace payloads/.",
     },
     "kb_stats": {
         "purpose": "Knowledge base inventory: per-source counts, age, failures",
@@ -103,19 +103,19 @@ TOOL_REGISTRY = {
         "purpose": "Merge / dedupe / length-filter wordlists",
         "when_to_use": "After collecting wordlists or credentials — combine, deduplicate, or trim to a length window before feeding a cracker/fuzzer.",
         "args_format": '"action": "merge", "files": ["wordlists/a.txt"], "out": "wordlists/merged.txt"',
-        "description": "**wordlist_tool** — wordlist merge/dedupe/filter into suijin_agent/wordlists/.",
+        "description": "**wordlist_tool** — wordlist merge/dedupe/filter into the workspace wordlists/.",
     },
     "mine_failures": {
         "purpose": "Cluster past failures so blocked technique/target combos are never repeated",
         "when_to_use": "When an attack keeps failing, or at engagement start to review what already failed on this target.",
         "args_format": '"max_clusters": 5',
-        "description": "**mine_failures** — clusters suijin_agent/failure_db.json into technique/reason patterns to avoid.",
+        "description": "**mine_failures** — clusters the workspace failure_db.json into technique/reason patterns to avoid.",
     },
     "anonymize_report": {
         "purpose": "Scrub identifiers (IPs, emails, tokens, keys) from a report before sharing",
         "when_to_use": "Before exporting or sharing ANY report outside the engagement — red-team outputs are full of secrets.",
         "args_format": '"file_path": "reports/eng_report.md"',
-        "description": "**anonymize_report** — writes a redacted copy to suijin_agent/reports/anonymized/. Localhost and FLAG{} values are preserved.",
+        "description": "**anonymize_report** — writes a redacted copy to the workspace reports/anonymized/. Localhost and FLAG{} values are preserved.",
     },
     "search_cve": {
         "purpose": "Query NVD for CVEs by software name and version",
@@ -318,7 +318,7 @@ TOOL_REGISTRY = {
     },
     "generate_report": {
         "purpose": "Generate a comprehensive Markdown engagement report",
-        "when_to_use": "At the END of every engagement. ALWAYS call this before completing — the report is the only thing that survives the engagement. Saves to suijin_agent/reports/.",
+        "when_to_use": "At the END of every engagement. ALWAYS call this before completing — the report is the only thing that survives the engagement. Saves to the engagement folder's reports/.",
         "args_format": '"engagement": "target name", "trace_json": "[...]", "findings_json": "[...]"',
         "description": "**generate_report** — creates detailed Markdown report with finding tables, attack chains, Mermaid diagrams, and execution trace. ALWAYS use before calling complete — it is the evidence that the surface was actually worked.",
     },
@@ -781,7 +781,7 @@ def build_tool_catalog_prompt(phase: str = "informational", ctx=None, runner=Non
     # THAT a tool exists. The CyberStrike lesson: tools that teach their
     # own usage get used right the first time.
     try:
-        from suijin.modules.tools.lib.tool_contracts import usage_docs
+        from suijin.server.tools.lib.tool_contracts import usage_docs
 
         _docs = usage_docs(limit=15)
         if _docs:

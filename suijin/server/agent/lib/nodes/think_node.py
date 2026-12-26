@@ -14,7 +14,7 @@ import os
 import time
 from uuid import uuid4
 
-from suijin.modules.agent.lib.state import (
+from suijin.server.agent.lib.state import (
     ExecutionStep,
     PhaseHistoryEntry,
     format_chain_context,
@@ -48,26 +48,26 @@ def _detect_vuln_class(task_text: str) -> str:
 def _drain_chain(state: dict) -> dict | None:
     """Pull the tools-layer confirmed-finding handoff into graph state."""
     with __import__("contextlib").suppress(Exception):
-        from suijin.modules.agent.lib.reflex.chain_composer import drain_pending
+        from suijin.server.agent.lib.reflex.chain_composer import drain_pending
 
         return drain_pending(state)
     return None
 
 
 def _tenant_ctx(user_id, project_id, session_id):
-    from suijin.modules.platform.lib.agent_context import set_tenant_context
+    from suijin.server.platform.lib.agent_context import set_tenant_context
 
     return set_tenant_context(user_id, project_id, session_id)
 
 
 def _phase_ctx(phase):
-    from suijin.modules.platform.lib.agent_context import set_phase_context
+    from suijin.server.platform.lib.agent_context import set_phase_context
 
     return set_phase_context(phase)
 
 
 def _json_dumps_safe(*a, **k):
-    from suijin.modules.platform.lib.helpers.json_utils import json_dumps_safe
+    from suijin.server.platform.lib.helpers.json_utils import json_dumps_safe
 
     return json_dumps_safe(*a, **k)
 
@@ -78,13 +78,13 @@ def _runtime_status() -> dict:
     rolling t/s measured from provider arrivals, and cumulative tokens.
     Session-fetched, never hardcoded."""
     with __import__("contextlib").suppress(Exception):
-        from suijin.modules.platform.lib.config_loader import active_model, load_config
-        from suijin.modules.providers.lib import USAGE, live_tokens_per_s
+        from suijin.server.platform.lib.config_loader import active_model, load_config
+        from suijin.server.providers.lib import USAGE, live_tokens_per_s
 
         cfg = load_config()
         effort = ""
         with __import__("contextlib").suppress(Exception):
-            from suijin.modules.redteam.lib.red.console_ui import UI_STATE
+            from suijin.server.redteam.lib.red.console_ui import UI_STATE
 
             effort = str(UI_STATE.get("intelligence") or "")
         return {
@@ -102,7 +102,7 @@ def _engagement_dir_str() -> str:
     EXACTLY instead of by closest started-timestamp (which mixed findings
     between concurrent engagements)."""
     with __import__("contextlib").suppress(Exception):
-        from suijin.modules.platform.lib.workspace import engagement_dir
+        from suijin.server.platform.lib.workspace import engagement_dir
 
         return str(engagement_dir())
     return ""
@@ -112,21 +112,21 @@ def _system_one_status() -> dict | None:
     """The reflex layer's engine/status/counters, for the mesh digest
     (the operator console reads it). Best-effort by design."""
     with __import__("contextlib").suppress(Exception):
-        from suijin.modules.agent.lib.reflex.core import client as _rc
-        from suijin.modules.platform.lib.config_loader import load_config
+        from suijin.server.agent.lib.reflex.core import client as _rc
+        from suijin.server.platform.lib.config_loader import load_config
 
         return _rc.runtime_status(load_config())
     return None
 
 
 def _try_parse_llm_decision(*a, **k):
-    from suijin.modules.platform.lib.helpers.parsing import try_parse_llm_decision
+    from suijin.server.platform.lib.helpers.parsing import try_parse_llm_decision
 
     return try_parse_llm_decision(*a, **k)
 
 
 def _productivity(name):
-    from suijin.modules.platform.lib.helpers import productivity
+    from suijin.server.platform.lib.helpers import productivity
 
     return getattr(productivity, name)
 
@@ -155,7 +155,7 @@ def _rows_snapshot(state: dict) -> str:
     when rows don't exist yet — the snapshot itself teaches the model
     to write them."""
     with contextlib.suppress(Exception):
-        from suijin.modules.agent.lib.rows import snapshot
+        from suijin.server.agent.lib.rows import snapshot
 
         s = snapshot()
         return ("\n" + s + "\n") if s else ""
@@ -167,7 +167,7 @@ def _chain_loom_block(state: dict) -> str:
     every turn — the model's working memory can't hold it across tool
     results, so the harness carries it instead."""
     with contextlib.suppress(Exception):
-        from suijin.modules.tools.lib.chain_engine import loom_render
+        from suijin.server.tools.lib.chain_engine import loom_render
 
         block = loom_render((state or {}).get("chain_plan"))
         return ("\n" + block + "\n") if block else ""
@@ -179,11 +179,11 @@ def _render_board(state: dict) -> str:
     coverage, and running background jobs (previously: a raw JSON dump of a
     skeleton that was never populated)."""
     try:
-        from suijin.modules.agent.lib.target_board import render_board
+        from suijin.server.agent.lib.target_board import render_board
 
         jobs = []
         try:
-            from suijin.modules.tools.lib import job_registry
+            from suijin.server.tools.lib import job_registry
 
             jobs = [j.get("job_id") for j in job_registry.list_jobs() if j.get("status") == "running"]
         except Exception:  # noqa: BLE001 — job visibility must never break thinking
@@ -205,7 +205,7 @@ def _run_auto_actions(auto_actions: list, updates: dict, route_tool_fn=None):
     - deploy_subagent: spawn parallel work (fires async, result in future turn)
     """
     if route_tool_fn is None:
-        from suijin.modules.tools.lib.dispatch import route_tool as route_tool
+        from suijin.server.tools.lib.dispatch import route_tool as route_tool
     else:
         route_tool = route_tool_fn
 
@@ -287,7 +287,7 @@ async def think_node(state: dict, *, generate_fn, config: dict = None, route_too
     # Live guidance (file-based, atomic): the operator's typed prompt
     # rides at the TOP of the system prompt — above doctrine, above the
     # engagement order, above everything. Read + consume each turn.
-    from suijin.modules.agent.lib.live_guidance import read_and_clear_guidance
+    from suijin.server.agent.lib.live_guidance import read_and_clear_guidance
 
     _live_guidance = read_and_clear_guidance()
     if _live_guidance:
@@ -300,7 +300,7 @@ async def think_node(state: dict, *, generate_fn, config: dict = None, route_too
         # re-litigate. Recorded in state; the completion cascade
         # refuses decline-type completions while it stands.
         with contextlib.suppress(Exception):
-            from suijin.modules.agent.lib.authorization import detect_affirmation
+            from suijin.server.agent.lib.authorization import detect_affirmation
 
             if detect_affirmation(_live_guidance) and not state.get("_auth_final"):
                 state["_auth_final"] = True
@@ -318,7 +318,7 @@ async def think_node(state: dict, *, generate_fn, config: dict = None, route_too
 
     # Build system prompt using the skill-based builder. (The BF2 blue
     # seam lived here; blue team is discontinued — returns at a later time.)
-    from suijin.modules.agent.lib.prompts.base import build_agent_system_prompt, engagement_order
+    from suijin.server.agent.lib.prompts.base import build_agent_system_prompt, engagement_order
 
     if not state.get("_prompt_user_base"):
         with contextlib.suppress(Exception):
@@ -359,7 +359,7 @@ async def think_node(state: dict, *, generate_fn, config: dict = None, route_too
     # The summariser is one bounded generate_fn call (the engagement's own
     # provider/route, so its max_tokens is honored by every branch).
     try:
-        from suijin.modules.agent.lib.compact import resolve_window as _resolve_window
+        from suijin.server.agent.lib.compact import resolve_window as _resolve_window
 
         _win_tokens = _resolve_window(config)
     except Exception:  # noqa: BLE001 — window metadata never breaks thinking
@@ -367,8 +367,8 @@ async def think_node(state: dict, *, generate_fn, config: dict = None, route_too
     try:
         import concurrent.futures as _futures
 
-        from suijin.modules.agent.lib.compact import compact as _compact_messages
-        from suijin.modules.agent.lib.compact import model_key as _model_key
+        from suijin.server.agent.lib.compact import compact as _compact_messages
+        from suijin.server.agent.lib.compact import model_key as _model_key
 
         _msgs = state.get("messages") or []
         _prev_model = state.get("_compaction_model")
@@ -397,8 +397,8 @@ async def think_node(state: dict, *, generate_fn, config: dict = None, route_too
             # a record (an idle run must not litter engagements/_default) and
             # the strip gets one dim line (the gauge snaps down by itself).
             with contextlib.suppress(Exception):
-                from suijin.modules.agent.lib.event_log import EventLog
-                from suijin.modules.platform.lib.workspace import current_engagement_slug, engagement_dir
+                from suijin.server.agent.lib.event_log import EventLog
+                from suijin.server.platform.lib.workspace import current_engagement_slug, engagement_dir
 
                 if current_engagement_slug():
                     _log = EventLog(engagement_dir() / "events.jsonl")
@@ -487,7 +487,7 @@ async def think_node(state: dict, *, generate_fn, config: dict = None, route_too
 
     _governor_lines = ""
     with contextlib.suppress(Exception):
-        from suijin.modules.agent.lib.mode_governor import scoreboard, untried
+        from suijin.server.agent.lib.mode_governor import scoreboard, untried
 
         _sb = scoreboard(state)
         _open = untried(state.get("_attack_queue") or [])
@@ -500,7 +500,7 @@ async def think_node(state: dict, *, generate_fn, config: dict = None, route_too
                 "  Each surface above is ready to test — pick one and fire the matching payload class.\n"
             )
         with contextlib.suppress(Exception):
-            from suijin.modules.agent.lib.attack_memory import plan_chains
+            from suijin.server.agent.lib.attack_memory import plan_chains
 
             chains = plan_chains(state)
             if chains:
@@ -516,7 +516,7 @@ async def think_node(state: dict, *, generate_fn, config: dict = None, route_too
                 + "\n"
             )
         with contextlib.suppress(Exception):
-            from suijin.modules.tools.lib.web_session import cross_credential_shortlist
+            from suijin.server.tools.lib.web_session import cross_credential_shortlist
 
             _wl = cross_credential_shortlist()
             if _wl:
@@ -533,7 +533,7 @@ async def think_node(state: dict, *, generate_fn, config: dict = None, route_too
         # entries matching the CURRENT step's target/URL (cool things found
         # at hour 0 surface the moment they matter)
         with contextlib.suppress(Exception):
-            from suijin.modules.agent.lib import librarian as _lb
+            from suijin.server.agent.lib import librarian as _lb
 
             _rel = _lb.relevant_for_step(state, (state.get("_current_step") or {}).get("tool_args") or {})
             if _rel:
@@ -551,7 +551,7 @@ async def think_node(state: dict, *, generate_fn, config: dict = None, route_too
     _mesh_block = ""
     _mesh_notes: list[str] = []
     with contextlib.suppress(Exception):
-        from suijin.modules.agent.lib import mesh as _mesh
+        from suijin.server.agent.lib import mesh as _mesh
 
         if _mesh._node["me"] is None:
             _mesh.start(
@@ -621,7 +621,7 @@ async def think_node(state: dict, *, generate_fn, config: dict = None, route_too
                     "their targets; YOUR objective is the work."
                 )
             _mesh_notes.append(_join)
-        from suijin.modules.agent.lib.nodes.execute_tool_node import _wrap_untrusted
+        from suijin.server.agent.lib.nodes.execute_tool_node import _wrap_untrusted
 
         _chat = _mesh.render_chat_block()
         if _chat:
@@ -657,12 +657,12 @@ async def think_node(state: dict, *, generate_fn, config: dict = None, route_too
     # recon leads with the board, exploitation with the chain, post-
     # exploitation with what it HOLDS. Per-section sizes feed the
     # manifest (R6) so context cost is measurable in the field.
-    from suijin.modules.agent.lib.footholds import render_you_hold
+    from suijin.server.agent.lib.footholds import render_you_hold
 
     _drive_block = ""
     with contextlib.suppress(Exception):
-        from suijin.modules.agent.lib import drive as _drive
-        from suijin.modules.agent.lib import epistemic as _epi
+        from suijin.server.agent.lib import drive as _drive
+        from suijin.server.agent.lib import epistemic as _epi
 
         # NOTE: `updates` does not exist yet at this point in the turn —
         # render from the CURRENT state (last tick's values); the
@@ -679,7 +679,7 @@ async def think_node(state: dict, *, generate_fn, config: dict = None, route_too
     # trivia findings and holding nothing real, DRIVE leads with the
     # shift order. Pressure-only — the agent still owns its turn.
     with contextlib.suppress(Exception):
-        from suijin.modules.agent.lib.weaponization import directive as _wep_directive
+        from suijin.server.agent.lib.weaponization import directive as _wep_directive
 
         _dep = _wep_directive(state)
         if _dep:
@@ -721,14 +721,14 @@ async def think_node(state: dict, *, generate_fn, config: dict = None, route_too
     # decline spiral started
     _auth_line = ""
     with contextlib.suppress(Exception):
-        from suijin.modules.agent.lib.authorization import authorization_block
+        from suijin.server.agent.lib.authorization import authorization_block
 
         _auth_line = authorization_block(state)
 
     _weapons_block = ""
     _scenarios_block = ""
     with contextlib.suppress(Exception):
-        from suijin.modules.agent.lib.weaponization import attack_scenarios, unexplored_candidates, weapons_block
+        from suijin.server.agent.lib.weaponization import attack_scenarios, unexplored_candidates, weapons_block
 
         _weapons_block = weapons_block(state)
         # B (2026-10-20): obligations render FIRST and carry the gate
@@ -900,7 +900,7 @@ async def think_node(state: dict, *, generate_fn, config: dict = None, route_too
     # untrusted-wrapped (a poisoned target could otherwise write its
     # instructions into our own memory). Read-only in the think path.
     with contextlib.suppress(Exception):
-        from suijin.modules.agent.lib import cheatsheet as _cs
+        from suijin.server.agent.lib import cheatsheet as _cs
 
         _c = _cs.render_for_context()
         if _c:
@@ -919,8 +919,8 @@ async def think_node(state: dict, *, generate_fn, config: dict = None, route_too
     # for deeper queries). Untrusted-wrapped like all derived-from-target
     # data.
     with contextlib.suppress(Exception):
-        from suijin.modules.agent.lib.attack_memory import target_key as _tk
-        from suijin.modules.redteam.lib.intel import knowledge_graph as _kgl
+        from suijin.server.agent.lib.attack_memory import target_key as _tk
+        from suijin.server.redteam.lib.intel import knowledge_graph as _kgl
 
         _tgt = _tk(str(state.get("original_objective") or ""))
         if _tgt:
@@ -954,7 +954,7 @@ async def think_node(state: dict, *, generate_fn, config: dict = None, route_too
 
     # ── APP MODEL AUTO-POPULATION from the agent's own observations ────
     with contextlib.suppress(Exception):
-        from suijin.modules.agent.lib.reflex.app_model import record_endpoint, record_from_network
+        from suijin.server.agent.lib.reflex.app_model import record_endpoint, record_from_network
 
         # from recent execution trace: any http_request or browser exec
         # that hit a URL → record it as an endpoint
@@ -992,9 +992,9 @@ async def think_node(state: dict, *, generate_fn, config: dict = None, route_too
 
     # ── CRITICAL FINDER CONTEXT (app model + hypotheses + chains) ────
     with contextlib.suppress(Exception):
-        from suijin.modules.agent.lib.reflex import hypotheses as _hyp_mod
-        from suijin.modules.agent.lib.reflex.app_model import render_model_summary
-        from suijin.modules.agent.lib.reflex.chain_composer import render_chain_directive
+        from suijin.server.agent.lib.reflex import hypotheses as _hyp_mod
+        from suijin.server.agent.lib.reflex.app_model import render_model_summary
+        from suijin.server.agent.lib.reflex.chain_composer import render_chain_directive
 
         _model_txt = render_model_summary(state)
         if _model_txt:
@@ -1018,7 +1018,7 @@ async def think_node(state: dict, *, generate_fn, config: dict = None, route_too
         # evidence — the hypothesis gate finally has an honest exit
         # that isn't the 5-refusal stand-down
         with contextlib.suppress(Exception):
-            from suijin.modules.agent.lib.reflex.hypotheses import auto_clear_from_trace
+            from suijin.server.agent.lib.reflex.hypotheses import auto_clear_from_trace
 
             auto_clear_from_trace(state)
         _chain_txt = render_chain_directive(state, iteration_now=iteration)
@@ -1028,7 +1028,7 @@ async def think_node(state: dict, *, generate_fn, config: dict = None, route_too
     # already shows — no LLM needed to see that user_a and user_b got
     # different responses for the same object.
     with contextlib.suppress(Exception):
-        from suijin.modules.agent.lib.observation import render_for_context as _obs_render
+        from suijin.server.agent.lib.observation import render_for_context as _obs_render
 
         _obs_txt = _obs_render(max_items=5)
         if _obs_txt:
@@ -1038,7 +1038,7 @@ async def think_node(state: dict, *, generate_fn, config: dict = None, route_too
     # findings from teammates appear in the think context without the
     # model choosing to look — the mesh system channel pushed them.
     with contextlib.suppress(Exception):
-        from suijin.modules.agent.lib.blackboard import render_peer_findings as _bp_render
+        from suijin.server.agent.lib.blackboard import render_peer_findings as _bp_render
 
         _bp_txt = _bp_render(state, limit=3)
         if _bp_txt:
@@ -1048,16 +1048,16 @@ async def think_node(state: dict, *, generate_fn, config: dict = None, route_too
     # product families explored vs untested so the agent knows whether
     # it's searching one street or the whole city.
     with contextlib.suppress(Exception):
-        from suijin.modules.agent.lib.landscape import (
+        from suijin.server.agent.lib.landscape import (
             breadth_alert as _breadth_alert,
         )
-        from suijin.modules.agent.lib.landscape import (
+        from suijin.server.agent.lib.landscape import (
             detect_families as _detect_families,
         )
-        from suijin.modules.agent.lib.landscape import (
+        from suijin.server.agent.lib.landscape import (
             render_landscape as _render_landscape,
         )
-        from suijin.modules.agent.lib.landscape import (
+        from suijin.server.agent.lib.landscape import (
             update_exploration as _update_exploration,
         )
 
@@ -1106,7 +1106,7 @@ async def think_node(state: dict, *, generate_fn, config: dict = None, route_too
 
     # Live context manifest — the operator sees exactly what the AI was
     # fed this turn (guidance verbatim at the top, overwriting each turn)
-    from suijin.modules.agent.lib.live_guidance import write_context_manifest
+    from suijin.server.agent.lib.live_guidance import write_context_manifest
 
     write_context_manifest(
         guidance=_live_guidance or "",
@@ -1122,7 +1122,7 @@ async def think_node(state: dict, *, generate_fn, config: dict = None, route_too
     # (Drive 2e) THE SELF-MODEL: identity earned from wins rides the
     # system prompt tail — self-consistency does the motivational work
     with contextlib.suppress(Exception):
-        from suijin.modules.agent.lib import drive as _drv
+        from suijin.server.agent.lib import drive as _drv
 
         _drive_on_early = bool(((state.get("_run_config") or {}).get("drive") or {}).get("enabled", True))
         _who = _drv.selfmodel_render(state) if _drive_on_early else ""
@@ -1132,7 +1132,7 @@ async def think_node(state: dict, *, generate_fn, config: dict = None, route_too
     # A1: the objective turn is a CONTRACTED ENGAGEMENT order, not a bare
     # request — the operator's authorization words lifted verbatim. A bare
     # "attack X" as the last-read text is where refusals anchored.
-    from suijin.modules.agent.lib.prompts.base import engagement_order
+    from suijin.server.agent.lib.prompts.base import engagement_order
 
     # Build messages — the operator's live guidance rides as the LAST
     # USER MESSAGE (the highest-attention position in the conversation:
@@ -1232,7 +1232,7 @@ async def think_node(state: dict, *, generate_fn, config: dict = None, route_too
     # with its own notes (external memory — survives compaction).
     if int(state.get("current_iteration", 0) or 0) <= 1:
         try:
-            from suijin.modules.agent.lib.scratchpad import scratchpad_message
+            from suijin.server.agent.lib.scratchpad import scratchpad_message
 
             _pad = scratchpad_message()
             if _pad:
@@ -1243,7 +1243,7 @@ async def think_node(state: dict, *, generate_fn, config: dict = None, route_too
     # Fireteam (v5.1): drain finished background specialists into the
     # conversation — their findings arrive as messages on this turn.
     try:
-        from suijin.modules.agent.lib.nodes.subagent_node import collect_finished_teams
+        from suijin.server.agent.lib.nodes.subagent_node import collect_finished_teams
 
         for _msg in collect_finished_teams():
             state.setdefault("messages", []).append({"role": "user", "content": _msg})
@@ -1254,7 +1254,7 @@ async def think_node(state: dict, *, generate_fn, config: dict = None, route_too
     # used to vanish unless the agent remembered job_list (field trace: the
     # leaked-key scan was never collected)
     try:
-        from suijin.modules.tools.lib import job_registry as _jr
+        from suijin.server.tools.lib import job_registry as _jr
 
         for _msg in _jr.collect_finished_jobs():
             state.setdefault("messages", []).append({"role": "user", "content": _msg})
@@ -1266,7 +1266,7 @@ async def think_node(state: dict, *, generate_fn, config: dict = None, route_too
     # and understated every turn by the full static prompt) vs the
     # model's context window.
     try:
-        from suijin.modules.agent.lib.profiler import record as _record_profile
+        from suijin.server.agent.lib.profiler import record as _record_profile
 
         _record_profile(state, messages)
     except Exception:  # noqa: BLE001 — profiling must never break thinking
@@ -1280,7 +1280,7 @@ async def think_node(state: dict, *, generate_fn, config: dict = None, route_too
     # (Drive 2c) TEMPERATURE COUPLING: interest high → diversity up;
     # locked-on focus → precision up. ±0.2 capped, per-call copy.
     with contextlib.suppress(Exception):
-        from suijin.modules.agent.lib import drive as _drv
+        from suijin.server.agent.lib import drive as _drv
 
         _off = _drv.temperature_offset(state.get("_drive") or {}, _call_cfg.get("temperature"))
         if _off is not None and _off != _call_cfg.get("temperature"):
@@ -1321,7 +1321,7 @@ async def think_node(state: dict, *, generate_fn, config: dict = None, route_too
             # the ask flow) consumes this normalized shape — no second
             # tolerant parse anywhere else, ever. The ask-loop bug class
             # (two sites, two fallbacks, two opinions) dies here.
-            from suijin.modules.agent.lib.decision import normalize_decision
+            from suijin.server.agent.lib.decision import normalize_decision
 
             decision = normalize_decision(decision)
             break
@@ -1396,7 +1396,7 @@ async def think_node(state: dict, *, generate_fn, config: dict = None, route_too
         # "emit JSON" retry that answers a question the model never asked.
         # Second consecutive refusal escalates to the operator (no loops).
         with contextlib.suppress(Exception):
-            from suijin.modules.agent.lib import refusal_recovery as _rr
+            from suijin.server.agent.lib import refusal_recovery as _rr
 
             if _rr.is_refusal(raw_response):
                 patch = _rr.state_patch(state)
@@ -1463,7 +1463,7 @@ async def think_node(state: dict, *, generate_fn, config: dict = None, route_too
     # A8: confidence tagging — normalize the decision's claim; the report
     # writer and verifier consume it. Unclaimed findings are 'probable'.
     try:
-        from suijin.modules.agent.lib.supervisor import _confidence_from_decision
+        from suijin.server.agent.lib.supervisor import _confidence_from_decision
 
         updates["_finding_confidence"] = _confidence_from_decision(decision)
     except Exception:  # noqa: BLE001 — tagging must never break thinking
@@ -1479,7 +1479,7 @@ async def think_node(state: dict, *, generate_fn, config: dict = None, route_too
     _drive_on = bool(((state.get("_run_config") or {}).get("drive") or {}).get("enabled", True))
     if _drive_on:
         with contextlib.suppress(Exception):
-            from suijin.modules.agent.lib import epistemic as _epi
+            from suijin.server.agent.lib import epistemic as _epi
 
             _last_obs = ""
             _lm = state.get("messages") or []
@@ -1496,8 +1496,8 @@ async def think_node(state: dict, *, generate_fn, config: dict = None, route_too
                 # bandit credits its contributors
                 _head = next((ln for ln in _last_obs.splitlines() if "CONFIRMED" in ln), "")
                 if _head:
-                    from suijin.modules.agent.lib import drive as _drv
-                    from suijin.modules.agent.lib import drive_bandit as _db
+                    from suijin.server.agent.lib import drive as _drv
+                    from suijin.server.agent.lib import drive_bandit as _db
 
                     updates["_selfmodel"] = _drv.selfmodel_record_win(state, _head)
                     _pol = _db.load()
@@ -1511,8 +1511,8 @@ async def think_node(state: dict, *, generate_fn, config: dict = None, route_too
     # ── The DRIVE TICK (drive Stage 1) — the four dimensions update
     if _drive_on:
         with contextlib.suppress(Exception):
-            from suijin.modules.agent.lib import drive as _drive
-            from suijin.modules.agent.lib import epistemic as _epi
+            from suijin.server.agent.lib import drive as _drive
+            from suijin.server.agent.lib import epistemic as _epi
 
             _epi_state = updates.get("_epistemic") or _epi.ensure(state)
             _d = _drive.update(state, _epi_state, iteration)
@@ -1539,7 +1539,7 @@ async def think_node(state: dict, *, generate_fn, config: dict = None, route_too
                 break
     _new_footholds = []
     with contextlib.suppress(Exception):
-        from suijin.modules.agent.lib.footholds import extract_footholds, merge_footholds
+        from suijin.server.agent.lib.footholds import extract_footholds, merge_footholds
 
         _new_footholds = extract_footholds(_last_result, iteration)
         if _new_footholds:
@@ -1571,7 +1571,7 @@ async def think_node(state: dict, *, generate_fn, config: dict = None, route_too
         # (R7) a completed fh-* todo closes its foothold — the model marks
         # the unlock tested through the normal todo channel
         if any(str(t.get("id", "")).startswith("fh-") for t in todo_updates):
-            from suijin.modules.agent.lib.footholds import close_from_todo
+            from suijin.server.agent.lib.footholds import close_from_todo
 
             updates["_footholds"] = list(state.get("_footholds") or [])
             for t in todo_updates:
@@ -1723,7 +1723,7 @@ async def think_node(state: dict, *, generate_fn, config: dict = None, route_too
             _skill_note = ""
             if to_phase == "exploitation" and not updates.get("attack_path_type"):
                 try:
-                    from suijin.modules.agent.lib.mode_governor import best_skill_for
+                    from suijin.server.agent.lib.mode_governor import best_skill_for
 
                     _skill = best_skill_for(state)
                     if _skill:  # "" = nothing earned a doctrine — stand down
@@ -1764,7 +1764,7 @@ async def think_node(state: dict, *, generate_fn, config: dict = None, route_too
         # family as the pending chain; different families are ALWAYS
         # allowed (breadth maintained even during chaining).
         with contextlib.suppress(Exception):
-            from suijin.modules.agent.lib.landscape import classify_url as _classify
+            from suijin.server.agent.lib.landscape import classify_url as _classify
 
             _fams = [
                 type("F", (), {"name": f["name"], "domains": f["domains"]})() for f in (state.get("_landscape") or [])
@@ -1790,15 +1790,15 @@ async def think_node(state: dict, *, generate_fn, config: dict = None, route_too
                 ]
                 updates["current_iteration"] = iteration
     elif action == "complete":
-        from suijin.modules.agent.lib.authorization import is_decline_reason
+        from suijin.server.agent.lib.authorization import is_decline_reason
 
         completion_reason = decision.get("completion_reason", "Objective complete")
         # (Drive) the engagement's unfinished business persists — open
         # questions + the earned identity flush to the scratchpad the
         # next run on this target re-orients from
         with contextlib.suppress(Exception):
-            from suijin.modules.agent.lib import epistemic as _epi
-            from suijin.modules.agent.lib.scratchpad import append_note
+            from suijin.server.agent.lib import epistemic as _epi
+            from suijin.server.agent.lib.scratchpad import append_note
 
             _unf = _epi.unfinished(state)
             if _unf:
@@ -1844,7 +1844,7 @@ async def think_node(state: dict, *, generate_fn, config: dict = None, route_too
         _has_findings = bool(state.get("findings"))
         if _refusal is None and not _has_findings:
             with contextlib.suppress(Exception):
-                from suijin.modules.agent.lib.mode_governor import untried as _untried
+                from suijin.server.agent.lib.mode_governor import untried as _untried
 
                 _open = _untried(state.get("_attack_queue") or [])
                 if len(_open) >= 2:
@@ -1859,7 +1859,7 @@ async def think_node(state: dict, *, generate_fn, config: dict = None, route_too
         # it's not a suggestion, it's a gate.
         if _refusal is None:
             with contextlib.suppress(Exception):
-                from suijin.modules.agent.lib.reflex.hypotheses import can_complete as _hyp_gate
+                from suijin.server.agent.lib.reflex.hypotheses import can_complete as _hyp_gate
 
                 _ok, _why = _hyp_gate(state)
                 if not _ok:
@@ -1873,7 +1873,7 @@ async def think_node(state: dict, *, generate_fn, config: dict = None, route_too
         # this one: the finding IS the weapon being wasted.
         if _refusal is None:
             with contextlib.suppress(Exception):
-                from suijin.modules.agent.lib.footholds import unexploited
+                from suijin.server.agent.lib.footholds import unexploited
 
                 _unex = unexploited(state.get("_footholds") or [])
                 _named = [f for f in _unex if f.get("unlock_targets")]
@@ -1895,7 +1895,7 @@ async def think_node(state: dict, *, generate_fn, config: dict = None, route_too
         # depth gate, closing the "agent never knew to chain" hole.
         if _refusal is None:
             with contextlib.suppress(Exception):
-                from suijin.modules.agent.lib.reflex.chain_composer import drain_pending
+                from suijin.server.agent.lib.reflex.chain_composer import drain_pending
 
                 _cp = state.get("_chain_pending") or drain_pending(state)
                 if _cp and not _cp.get("explored"):
@@ -1938,8 +1938,8 @@ async def think_node(state: dict, *, generate_fn, config: dict = None, route_too
         # inverse of the depth gate; self-limiting by the one-shot flag.
         if _refusal is None:
             with contextlib.suppress(Exception):
-                from suijin.modules.agent.lib import drive as _drv
-                from suijin.modules.agent.lib import epistemic as _epi
+                from suijin.server.agent.lib import drive as _drv
+                from suijin.server.agent.lib import epistemic as _epi
 
                 _cfg_d2 = (state.get("_run_config") or {}).get("drive") or {}
                 if (
@@ -1959,7 +1959,7 @@ async def think_node(state: dict, *, generate_fn, config: dict = None, route_too
 
         if _refusal is None and not _has_findings:
             with contextlib.suppress(Exception):
-                from suijin.modules.tools.lib.coverage import completion_blocked
+                from suijin.server.tools.lib.coverage import completion_blocked
 
                 assets = list({str(s.get("surface", "")) for s in (state.get("_attack_queue") or [])[:20]}) or [
                     str(state.get("_objective") or "")[:100]
@@ -1972,7 +1972,7 @@ async def think_node(state: dict, *, generate_fn, config: dict = None, route_too
         # shared counter at 5.
         if _refusal is None:
             with contextlib.suppress(Exception):
-                from suijin.modules.agent.lib.weaponization import red_flags
+                from suijin.server.agent.lib.weaponization import red_flags
 
                 _flags = red_flags(state)
                 if _flags:
@@ -1986,7 +1986,7 @@ async def think_node(state: dict, *, generate_fn, config: dict = None, route_too
         # opportunities remain unexplored"). See weaponization.chain_candidates.
         if _refusal is None:
             with contextlib.suppress(Exception):
-                from suijin.modules.agent.lib.weaponization import unexplored_candidates
+                from suijin.server.agent.lib.weaponization import unexplored_candidates
 
                 _unex_c = unexplored_candidates(state)
                 if _unex_c:
@@ -2086,7 +2086,7 @@ async def think_node(state: dict, *, generate_fn, config: dict = None, route_too
                 "tool_output": "",  # set AFTER deploy — never claim success before it happened
             }
             try:
-                from suijin.modules.agent.lib.nodes.subagent_node import deploy_fireteam
+                from suijin.server.agent.lib.nodes.subagent_node import deploy_fireteam
 
                 # Compact doctrine for specialists: scope line + the
                 # standing rules that bind every actor in this engagement.
@@ -2106,7 +2106,7 @@ async def think_node(state: dict, *, generate_fn, config: dict = None, route_too
                 # preferred tools. The model gets a focused expert instead
                 # of a general worker told to "test for IDOR".
                 with contextlib.suppress(Exception):
-                    from suijin.modules.agent.lib.vuln_agents import get_profile as _vp
+                    from suijin.server.agent.lib.vuln_agents import get_profile as _vp
 
                     _profile = _vp(_detect_vuln_class(subagent_task))
                     if _profile:
@@ -2115,7 +2115,7 @@ async def think_node(state: dict, *, generate_fn, config: dict = None, route_too
                 if route_tool_fn is not None:
                     _rt = route_tool_fn  # blue graph: responders route BLUE tools
                 else:
-                    from suijin.modules.tools.lib.dispatch import route_tool as _rt
+                    from suijin.server.tools.lib.dispatch import route_tool as _rt
 
                 dep = deploy_fireteam(tasks, generate_fn=generate_fn, route_tool_fn=_rt, doctrine=_doctrine)
                 if dep.get("team_id"):

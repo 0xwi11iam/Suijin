@@ -7,7 +7,7 @@ import json
 
 class TestAdvertisedActions:
     def test_decision_format_lists_all_actions(self):
-        from suijin.modules.agent.lib.prompts.base import build_agent_system_prompt
+        from suijin.server.agent.lib.prompts.base import build_agent_system_prompt
 
         p = build_agent_system_prompt({})
         for action in (
@@ -21,7 +21,7 @@ class TestAdvertisedActions:
             assert action in p, action
 
     def test_skill_library_advertised_with_examples(self):
-        from suijin.modules.agent.lib.prompts.base import build_agent_system_prompt
+        from suijin.server.agent.lib.prompts.base import build_agent_system_prompt
 
         p = build_agent_system_prompt({})
         assert "switch_skill" in p and "sql_injection" in p  # concrete examples steer usage
@@ -30,7 +30,7 @@ class TestAdvertisedActions:
 class TestQueuedPlan:
     def _run(self, state_over, decisions):
         """Drive think_node through a sequence of scripted LLM decisions."""
-        from suijin.modules.agent.lib.nodes import think_node as tn
+        from suijin.server.agent.lib.nodes import think_node as tn
 
         state = {
             "messages": [],
@@ -99,7 +99,7 @@ class TestQueuedPlan:
 
 class TestTodoIds:
     def test_todo_renders_with_id(self):
-        from suijin.modules.agent.lib.state import format_todo_list
+        from suijin.server.agent.lib.state import format_todo_list
 
         out = format_todo_list([{"id": "t1", "description": "test login", "status": "pending", "priority": "high"}])
         assert "(id: t1)" in out
@@ -116,7 +116,7 @@ class TestPromptHygiene:
         from suijin.modules.loader import discover_modules
 
         discover_modules()
-        from suijin.modules.tools.lib.dispatch import _build_routes
+        from suijin.server.tools.lib.dispatch import _build_routes
 
         routes = set(_build_routes({}).keys())
         for t in (
@@ -134,11 +134,11 @@ class TestPromptHygiene:
             assert t in routes, f"prompt teaches {t} but it is not registered"
 
     def test_curated_registry_entries_all_real(self):
-        from suijin.modules.agent.lib.prompts.tool_registry import _ALL_TOOLS
+        from suijin.server.agent.lib.prompts.tool_registry import _ALL_TOOLS
         from suijin.modules.loader import discover_modules
 
         discover_modules()
-        from suijin.modules.tools.lib.dispatch import _build_routes
+        from suijin.server.tools.lib.dispatch import _build_routes
 
         routes = set(_build_routes({}).keys())
         meta_only = {"ask_operator", "deploy_subagent"}  # meta-actions, not tools

@@ -32,6 +32,7 @@ import contextlib
 import re
 from datetime import datetime, timezone
 from pathlib import Path
+from suijin.server.platform.lib.swallow import best_effort
 
 #: Operators-affirmation patterns: guidance that (re)confirms the run
 #: is authorized. Matched case-insensitively, ≥2 words of substance.
@@ -71,7 +72,7 @@ ask_user — do not unilaterally end the engagement.
 
 
 def _auth_dir() -> Path:
-    from suijin.modules.platform.lib.workspace import WORKSPACE_DIR
+    from suijin.server.platform.lib.workspace import WORKSPACE_DIR
 
     d = Path(WORKSPACE_DIR) / "authorizations"
     d.mkdir(parents=True, exist_ok=True)
@@ -94,7 +95,7 @@ def ensure_authorization(objective: str) -> list[str]:
     hosts. Returns the paths written. Best-effort — never raises into
     the engagement boot."""
     out: list[str] = []
-    with contextlib.suppress(Exception):
+    with best_effort('authorization.py:98 p.write_text(_TEMPLATE.format(host=host, date=date, objectiv'):
         hosts = hosts_from_objective(objective) or ["engagement"]
         date = datetime.now(timezone.utc).strftime("%Y-%m-%d")
         for host in hosts:

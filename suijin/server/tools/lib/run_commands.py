@@ -87,6 +87,13 @@ class RunBox:
             out, self._guidance = self._guidance, []
         return out
 
+    def inject_line(self, line: str) -> None:
+        """A line from OUTSIDE the keyboard (the switchboard's wire door:
+        a GUI say/answer for this run) — the same queue the reader feeds,
+        the same lock, one discipline."""
+        with self._lock:
+            self._guidance.append(str(line or ""))
+
     # ── dispatch ────────────────────────────────────────────────────
 
     def dispatch(self, line: str) -> None:
@@ -148,7 +155,7 @@ class RunBox:
 
         def _join(key: str):
             try:
-                from suijin.modules.agent.lib import mesh
+                from suijin.server.agent.lib import mesh
 
                 out = mesh.connect_remote(spec, key, remote_workspace=_rws)
                 color = "red" if str(out).startswith("Error") else "green"
@@ -159,7 +166,7 @@ class RunBox:
         if len(parts) > 1:  # inline key (visible in scrollback — operator's choice)
             _th.Thread(target=_join, args=(parts[1],), daemon=True).start()
             return
-        from suijin.modules.agent.lib import mesh
+        from suijin.server.agent.lib import mesh
 
         stored = mesh.host_key(spec)
         if stored:
@@ -182,7 +189,7 @@ class RunBox:
 
         def _join():
             try:
-                from suijin.modules.agent.lib import mesh
+                from suijin.server.agent.lib import mesh
 
                 out = mesh.connect_remote(spec.strip(), key.strip(), remote_workspace=_rws)
                 color = "red" if str(out).startswith("Error") else "green"
@@ -195,7 +202,7 @@ class RunBox:
     @staticmethod
     def _known_mesh_hosts() -> list[str]:
         with contextlib.suppress(Exception):
-            from suijin.modules.agent.lib import mesh
+            from suijin.server.agent.lib import mesh
 
             return list({p.get("peer_id") for p in mesh.peers(refresh_now=True) if p.get("remote")})
         return []
@@ -249,12 +256,12 @@ def _default_handlers(box: RunBox) -> dict:
         )
 
     def audit(_args):
-        from suijin.modules.tools.lib.services import get as _service
+        from suijin.server.tools.lib.services import get as _service
 
         _service("red_audit_printer")()
 
     def note(args):
-        from suijin.modules.tools.lib.intel import write_note
+        from suijin.server.tools.lib.intel import write_note
 
         if not args:
             box._out.print("[yellow]  ▸ /note <text> — text required[/yellow]")
@@ -265,7 +272,7 @@ def _default_handlers(box: RunBox) -> dict:
     def kb(args):
         from rich.markup import escape
 
-        from suijin.modules.tools.lib.intel import search_kb
+        from suijin.server.tools.lib.intel import search_kb
 
         if not args:
             box._out.print("[yellow]  ▸ /kb <query> — query required[/yellow]")
@@ -286,7 +293,7 @@ def _default_handlers(box: RunBox) -> dict:
 
         path = _P(args.strip()).expanduser()
         if not path.is_absolute():
-            from suijin.modules.platform.lib.workspace import home_dir
+            from suijin.server.platform.lib.workspace import home_dir
 
             path = home_dir() / path
         if not path.is_file():
@@ -321,8 +328,8 @@ def _default_handlers(box: RunBox) -> dict:
         following request). Same engine as the automatic budget trigger:
         an AI summary (one bounded call), the digest as the honest fallback
         — the line below says which path ran."""
-        from suijin.modules.agent.lib.compact import compact as _compact
-        from suijin.modules.agent.lib.compact import history_chars as _hc
+        from suijin.server.agent.lib.compact import compact as _compact
+        from suijin.server.agent.lib.compact import history_chars as _hc
 
         st = (box._get_state or (lambda: {}))() or {}
         msgs = st.get("messages") or []
@@ -333,7 +340,7 @@ def _default_handlers(box: RunBox) -> dict:
         cfg = dict(box._config or {})
 
         def _summarise(prompt: str, max_tokens: int) -> str:
-            from suijin.modules.providers.lib import generate
+            from suijin.server.providers.lib import generate
 
             return str(
                 generate([{"role": "user", "content": prompt}], {**cfg, "max_tokens_per_request": max_tokens}) or ""
@@ -365,19 +372,19 @@ def _default_handlers(box: RunBox) -> dict:
             box._out.print("[yellow]  \u25b8 no state setter wired — compact not applied[/yellow]")
 
     def report(_args):
-        from suijin.modules.tools.lib.services import get as _service
+        from suijin.server.tools.lib.services import get as _service
 
         st = (box._get_state or (lambda: {}))() or {}
         _service("red_force_report")(None, box._thread_id, st, "live /report", box._config)
         box._out.print("[dim]  ▸ report saved (run continues)[/dim]")
 
     def sessions(_args):
-        from suijin.modules.tools.lib.services import get as _service
+        from suijin.server.tools.lib.services import get as _service
 
         _service("red_list_sessions")()
 
     def cost(_args):
-        from suijin.modules.providers.lib import get_usage
+        from suijin.server.providers.lib import get_usage
 
         u = get_usage()
         plan = (
@@ -391,12 +398,12 @@ def _default_handlers(box: RunBox) -> dict:
         )
 
     def approvals(_args):
-        from suijin.modules.ops.lib.approvals import render_list
+        from suijin.server.ops.lib.approvals import render_list
 
         box._out.print(render_list())
 
     def approve(args):
-        from suijin.modules.ops.lib.approvals import decide
+        from suijin.server.ops.lib.approvals import decide
 
         box._out.print(
             decide(int(args or 0), approve=True)
@@ -405,7 +412,7 @@ def _default_handlers(box: RunBox) -> dict:
         )
 
     def deny(args):
-        from suijin.modules.ops.lib.approvals import decide
+        from suijin.server.ops.lib.approvals import decide
 
         box._out.print(
             decide(int(args or 0), approve=False)
@@ -414,7 +421,7 @@ def _default_handlers(box: RunBox) -> dict:
         )
 
     def scope(_args):
-        from suijin.modules.ops.lib.governance import load_policy
+        from suijin.server.ops.lib.governance import load_policy
 
         pol = load_policy()
         scopes = pol.get("allowed_target_scopes") or []
@@ -430,14 +437,14 @@ def _default_handlers(box: RunBox) -> dict:
         box._out.print("[yellow]  ▸ pausing after the current step — guidance prompt next[/yellow]")
 
     def panic(_args):
-        from suijin.modules.ops.lib.panic import panic
+        from suijin.server.ops.lib.panic import panic
 
         box._out.print(panic())
 
     def findings(_args):
         """Triage-grouped, severity-colored — the CyberStrike-parity panel."""
-        from suijin.modules.platform.lib.workspace import exploits_dir as _expits_dir
-        from suijin.modules.tools.lib.exploit_catalog import _load_index
+        from suijin.server.platform.lib.workspace import exploits_dir as _expits_dir
+        from suijin.server.tools.lib.exploit_catalog import _load_index
 
         root = _expits_dir()
         if not root.is_dir():
@@ -472,8 +479,8 @@ def _default_handlers(box: RunBox) -> dict:
     def h1(args):
         """`/h1 EXP-001` — copy a HackerOne-formatted report for the finding
         to the clipboard (or print it when no clipboard exists)."""
-        from suijin.modules.platform.lib.workspace import exploits_dir as _expits_dir
-        from suijin.modules.tools.lib.exploit_catalog import _load_index
+        from suijin.server.platform.lib.workspace import exploits_dir as _expits_dir
+        from suijin.server.tools.lib.exploit_catalog import _load_index
 
         eid = args.strip().upper()
         if not eid:
@@ -528,7 +535,7 @@ def _default_handlers(box: RunBox) -> dict:
 
     def out(args):
         """`/out` — list offloaded tool outputs; `/out <name-part>` — print one."""
-        from suijin.modules.platform.lib.workspace import toollogs_dir
+        from suijin.server.platform.lib.workspace import toollogs_dir
 
         od = toollogs_dir()
         files = sorted(od.glob("*.txt"), key=lambda p: p.stat().st_mtime, reverse=True) if od.is_dir() else []

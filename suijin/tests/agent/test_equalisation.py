@@ -10,13 +10,13 @@ Five systems built in one round:
 
 from __future__ import annotations
 
-from suijin.modules.agent.lib.completion_scoreboard import render_scoreboard, scoreboard
-from suijin.modules.agent.lib.loop_detection import (
+from suijin.server.agent.lib.completion_scoreboard import render_scoreboard, scoreboard
+from suijin.server.agent.lib.loop_detection import (
     ProgressSignals,
     RepeatDetector,
     is_progress,
 )
-from suijin.modules.agent.lib.observation import (
+from suijin.server.agent.lib.observation import (
     detect_all,
     detect_bfla,
     detect_idor,
@@ -24,7 +24,7 @@ from suijin.modules.agent.lib.observation import (
     reset,
     status,
 )
-from suijin.modules.agent.lib.vuln_agents import get_profile, list_classes
+from suijin.server.agent.lib.vuln_agents import get_profile, list_classes
 
 
 class TestObservationEngine:

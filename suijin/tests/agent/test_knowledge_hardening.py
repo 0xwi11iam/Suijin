@@ -9,7 +9,7 @@ import os
 
 import pytest
 
-from suijin.modules.agent.lib.attack_memory import is_lab_target
+from suijin.server.agent.lib.attack_memory import is_lab_target
 
 # ── lab target classification (the contamination fence) ──────────────
 
@@ -33,8 +33,8 @@ def test_is_lab_target(text, expected):
 def test_what_worked_class_transfer_excludes_lab(tmp_path, monkeypatch):
     """Real catalogs feed class-transfer advice; lab catalogs never do —
     a lab decoy flag must not whisper into a real engagement."""
-    import suijin.modules.agent.lib.attack_memory as am
-    import suijin.modules.platform.lib.workspace as ws
+    import suijin.server.agent.lib.attack_memory as am
+    import suijin.server.platform.lib.workspace as ws
 
     monkeypatch.setattr(ws, "WORKSPACE_DIR", tmp_path / "config")  # v7.2: engagements root = tmp_path
     monkeypatch.setattr(ws, "_EXPLICIT_WS", False)  # prod-style base = parent
@@ -69,13 +69,13 @@ def test_record_finding_rejects_lab_markers_on_real_targets(tmp_path, monkeypatc
     """FLAG{...} on a real target is contamination, not a finding."""
 
     monkeypatch.setenv("SUIJIN_KG_BACKEND", "json")
-    from suijin.modules.redteam.lib.intel import knowledge_graph as kg
-    from suijin.modules.redteam.lib.intel.kg_backend import _invalidate_backend_cache
+    from suijin.server.redteam.lib.intel import knowledge_graph as kg
+    from suijin.server.redteam.lib.intel.kg_backend import _invalidate_backend_cache
 
     _invalidate_backend_cache()
     monkeypatch.setattr(kg, "GRAPH_PATH", tmp_path / "kg.json")
 
-    from suijin.modules.tools.lib.intel import record_finding
+    from suijin.server.tools.lib.intel import record_finding
 
     out = record_finding("example.com", "behavior", "FLAG{northbridge_decoy_admin_bypass}", "saw it")
     assert out.startswith("REJECTED")
@@ -86,8 +86,8 @@ def test_record_finding_rejects_lab_markers_on_real_targets(tmp_path, monkeypatc
 
 
 def test_cheatsheet_add_stamps_origin(tmp_path, monkeypatch):
-    from suijin.modules.agent.lib import cheatsheet as cs
-    from suijin.modules.platform.lib import workspace as ws
+    from suijin.server.agent.lib import cheatsheet as cs
+    from suijin.server.platform.lib import workspace as ws
 
     monkeypatch.setattr(ws, "_CURRENT_ENGAGEMENT", tmp_path / "eng_20261007_example")
     cs._cache.update(mtime=0.0, data=None)
@@ -100,7 +100,7 @@ def test_cheatsheet_add_stamps_origin(tmp_path, monkeypatch):
         raising=False,
     )
     # origin comes from the live workspace seam — patch at the source
-    import suijin.modules.agent.lib.cheatsheet as csm
+    import suijin.server.agent.lib.cheatsheet as csm
 
     csm._cache.update(mtime=0.0, data=None)
     rows = []
@@ -108,7 +108,7 @@ def test_cheatsheet_add_stamps_origin(tmp_path, monkeypatch):
     monkeypatch.setattr(csm, "_save", lambda r: rows.extend(r[-1:]) or None)
     with pytest.MonkeyPatch.context() as mp:
         mp.setattr(
-            "suijin.modules.platform.lib.workspace.engagement_dir",
+            "suijin.server.platform.lib.workspace.engagement_dir",
             lambda: tmp_path / "eng_20261007_example",
         )
         out = csm.add("test snippet", tag="x")
@@ -121,7 +121,7 @@ def test_set_phase_broadcasts_system_line(tmp_path, monkeypatch):
     every peer sees it without model choice."""
     import os
 
-    import suijin.modules.agent.lib.mesh as mesh
+    import suijin.server.agent.lib.mesh as mesh
 
     monkeypatch.setattr(mesh, "mesh_dir", lambda: tmp_path)
     mesh._node["me"] = {"pid": os.getpid(), "summary": "t", "phase": "recon", "started": 0.0}
@@ -139,13 +139,13 @@ def test_set_phase_broadcasts_system_line(tmp_path, monkeypatch):
 def test_on_confirmed_writes_kg(tmp_path, monkeypatch):
     """A CONFIRMED exploit lands in the knowledge graph automatically."""
     monkeypatch.setenv("SUIJIN_KG_BACKEND", "json")
-    from suijin.modules.redteam.lib.intel import knowledge_graph as kg
-    from suijin.modules.redteam.lib.intel.kg_backend import _invalidate_backend_cache
+    from suijin.server.redteam.lib.intel import knowledge_graph as kg
+    from suijin.server.redteam.lib.intel.kg_backend import _invalidate_backend_cache
 
     _invalidate_backend_cache()
     monkeypatch.setattr(kg, "GRAPH_PATH", tmp_path / "kg.json")
 
-    from suijin.modules.tools.lib.exploit_catalog import _on_confirmed
+    from suijin.server.tools.lib.exploit_catalog import _on_confirmed
 
     _on_confirmed(
         {
@@ -166,10 +166,10 @@ def test_audit_cost_updates_live_per_iteration(tmp_path, monkeypatch):
     (models.dev-priced), not only at end_audit — unclean exits died at $0.000."""
 
     monkeypatch.setenv("SUIJIN_ENV", str(tmp_path / ".env"))
-    import suijin.modules.tools.lib.audit_trail as at
+    import suijin.server.tools.lib.audit_trail as at
 
     at.start_audit("costtest.example") if hasattr(at, "start_audit") else None
-    import suijin.modules.providers.lib as providers
+    import suijin.server.providers.lib as providers
 
     monkeypatch.setitem(providers.USAGE, "est_cost_usd", 0.1234)
     at.log_iteration(1, "t", "r", "http_request", {}, "ok", True, "recon")
@@ -190,8 +190,8 @@ class TestCrossTargetCredentialGuard:
     def _kg(self, tmp_path, monkeypatch):
 
         monkeypatch.setenv("SUIJIN_KG_BACKEND", "json")
-        from suijin.modules.redteam.lib.intel import knowledge_graph as kg
-        from suijin.modules.redteam.lib.intel.kg_backend import _invalidate_backend_cache
+        from suijin.server.redteam.lib.intel import knowledge_graph as kg
+        from suijin.server.redteam.lib.intel.kg_backend import _invalidate_backend_cache
 
         _invalidate_backend_cache()
         monkeypatch.setattr(kg, "GRAPH_PATH", tmp_path / "kg.json")
@@ -200,7 +200,7 @@ class TestCrossTargetCredentialGuard:
     def test_credential_already_on_other_target_rejected(self, tmp_path, monkeypatch):
         kg = self._kg(tmp_path, monkeypatch)
         kg.add_constraint("maps.example", "verified", f"key {self.KEY} leaked", confidence=1.0)
-        from suijin.modules.tools.lib.intel import record_finding
+        from suijin.server.tools.lib.intel import record_finding
 
         out = record_finding("shop.example", "behavior", f"Google key {self.KEY}", "saw it")
         assert out.startswith("REJECTED")
@@ -210,14 +210,14 @@ class TestCrossTargetCredentialGuard:
     def test_same_host_www_variant_not_rejected(self, tmp_path, monkeypatch):
         kg = self._kg(tmp_path, monkeypatch)
         kg.add_constraint("example.com", "verified", f"key {self.KEY}", confidence=1.0)
-        from suijin.modules.tools.lib.intel import record_finding
+        from suijin.server.tools.lib.intel import record_finding
 
         out = record_finding("www.example.com", "behavior", f"key {self.KEY}", "same site")
         assert not str(out).startswith("REJECTED")
 
     def test_fresh_credential_records_normally(self, tmp_path, monkeypatch):
         self._kg(tmp_path, monkeypatch)
-        from suijin.modules.tools.lib.intel import record_finding
+        from suijin.server.tools.lib.intel import record_finding
 
         out = record_finding("example.com", "behavior", f"sk-{'a' * 30}", "fresh")
         assert not str(out).startswith("REJECTED")
@@ -227,7 +227,7 @@ def test_terminal_redirects_literal_tmp():
     """Hardcoded /tmp escapes TMPDIR confinement — the command is rewritten
     into the engagement home's tmp/ before the shell sees it (the old
     SHARED-/tmp advisory retired with the no-stick-ons ruling 2026-12-03)."""
-    from suijin.modules.tools.lib.terminal import execute_terminal
+    from suijin.server.tools.lib.terminal import execute_terminal
 
     out = execute_terminal("echo /tmp/suijin-probe", timeout=10)
     command_line = next(ln for ln in out.splitlines() if ln.startswith("[COMMAND]"))
@@ -245,7 +245,7 @@ class TestPostmortemFixes:
 
     def test_write_file_returns_absolute_path(self, tmp_path, monkeypatch):
         monkeypatch.setenv("SUIJIN_ENV", str(tmp_path / ".env"))
-        from suijin.modules.tools.lib.http_tools import write_file
+        from suijin.server.tools.lib.http_tools import write_file
 
         r = write_file("sweep.py", "print(1)")
         assert r.startswith("File written: /")
@@ -254,7 +254,7 @@ class TestPostmortemFixes:
     def test_job_output_names_running_state(self):
         import time
 
-        from suijin.modules.tools.lib import job_registry as jr
+        from suijin.server.tools.lib import job_registry as jr
 
         jid = jr.spawn("execute_terminal", {}, lambda *a, **k: time.sleep(30), label="sleeper")
         try:
@@ -264,7 +264,7 @@ class TestPostmortemFixes:
             jr.cancel(jid)
 
     def test_librarian_hides_cross_target_entries(self, tmp_path):
-        from suijin.modules.agent.lib.librarian import Librarian
+        from suijin.server.agent.lib.librarian import Librarian
 
         lib = Librarian(None, tmp_path, interval=10, target="shop.example")
         lib._ledger["entries"] = [
@@ -287,7 +287,7 @@ class TestCommsIncentives:
         """These tests rewire mesh module state (dir, node, peer cache) —
         snapshot and restore so the suite's mesh tests see a pristine
         module (order isolation)."""
-        import suijin.modules.agent.lib.mesh as mesh
+        import suijin.server.agent.lib.mesh as mesh
 
         saved_node, saved_peers, saved_tail = dict(mesh._node), dict(mesh._peers), dict(mesh._tail_state)
         saved_dir = mesh.mesh_dir
@@ -304,7 +304,7 @@ class TestCommsIncentives:
         import json as _json
         import time as _t
 
-        import suijin.modules.agent.lib.mesh as mesh
+        import suijin.server.agent.lib.mesh as mesh
 
         mesh.mesh_dir = lambda: tmp_path
         mesh._node["me"] = {"pid": 111, "summary": "http://t.example", "phase": "recon", "started": 0.0}

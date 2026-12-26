@@ -34,6 +34,7 @@ import threading
 import zipfile
 from datetime import datetime, timezone
 from pathlib import Path
+from suijin.server.platform.lib.swallow import best_effort
 
 SJE_VERSION = 1
 
@@ -71,7 +72,7 @@ def _exports_dir() -> Path:
     place, so the bundle survives with it). Falls back to the legacy
     workspace exports/ for pre-v3 workspaces when no engagement is
     active (the picker reads both)."""
-    from suijin.modules.platform.lib.workspace import WORKSPACE_DIR, engagement_dir  # function-local (boundary law)
+    from suijin.server.platform.lib.workspace import WORKSPACE_DIR, engagement_dir  # function-local (boundary law)
 
     eng = engagement_dir()
     d = eng / "state" if eng.parent.name != "_default" else WORKSPACE_DIR / "exports"
@@ -102,7 +103,7 @@ def _exploits_root() -> Path:
     """The 2026-09-16 layout keeps catalogs inside engagements — harvest
     the CURRENT engagement's exploits (plus the legacy flat root when an
     old workspace is resumed)."""
-    from suijin.modules.platform.lib.workspace import exploits_dir
+    from suijin.server.platform.lib.workspace import exploits_dir
 
     return exploits_dir()
 
@@ -130,7 +131,7 @@ def save_engagement(
     graph_state = {}
     if events_path:
         with contextlib.suppress(Exception):
-            from suijin.modules.ops.lib.sje_export import derive_graph_state as _derive
+            from suijin.server.ops.lib.sje_export import derive_graph_state as _derive
 
             graph_state = _derive(events_path, overlay=state)
     if not graph_state:
@@ -154,7 +155,7 @@ def save_engagement(
     # librarian ledger + the scratchpad — without these, a resume forgot
     # every observation and re-paid the recon tokens
     with contextlib.suppress(Exception):
-        from suijin.modules.platform.lib.workspace import state_dir as _sdir
+        from suijin.server.platform.lib.workspace import state_dir as _sdir
 
         # 2026-09-16 layout: state files live in engagements/<slug>/state/
         # (the restructure moved them out of the engagement root — the old
@@ -198,7 +199,7 @@ def save_engagement(
     # corrupt). Build beside the target, then os.replace — readers never
     # see a half-written .sje. Stale tmps from crashes get swept here.
     tmp_path = path.with_suffix(".sje.tmp")
-    with contextlib.suppress(Exception):
+    with best_effort('engagement_bundle.py:202 _os2.unlink(stale)'):
         import os as _os2
         import time as _time2
 
@@ -279,7 +280,7 @@ def resume_engagement(path: str | Path) -> int:
     # resuming with it silently ignored provider switches made AFTER the
     # bundle was saved (field incident: zai set, deepseek ran, 402 death).
     # Engagement STATE rides the bundle; operator SETTINGS ride config.json.
-    from suijin.modules.platform.lib.config_loader import load_config
+    from suijin.server.platform.lib.config_loader import load_config
 
     # stripped placeholders ("***stripped***") are not settings — a stale
     # marker could override a good default for any key the operator's file
@@ -289,7 +290,7 @@ def resume_engagement(path: str | Path) -> int:
     graph_state = dict(bundle["graph_state"] or {})
     graph_state["completion_reason"] = None  # resumed = keep working
 
-    from suijin.modules.redteam.lib.redteamer import run_red_team
+    from suijin.server.redteam.lib.redteamer import run_red_team
 
     return int(run_red_team(config, objective, resume_state=graph_state) or 0)
 
@@ -301,7 +302,7 @@ def resume_engagement(path: str | Path) -> int:
 def _bundle_files() -> list[Path]:
     """All .sje on disk: v3 engagement state dirs first (the current one's
     bundles excluded), then the legacy workspace exports inbox."""
-    from suijin.modules.platform.lib.workspace import WORKSPACE_DIR, engagements_root
+    from suijin.server.platform.lib.workspace import WORKSPACE_DIR, engagements_root
 
     out: dict[str, Path] = {}
     engs = engagements_root()
@@ -443,7 +444,7 @@ class CrashSaver:
             self._events_path = Path(events_path) if events_path else None
         # process-level backstops: interpreter exit, uncaught exception,
         # termination signals. Registered per-arm; disarm restores.
-        with contextlib.suppress(Exception):
+        with best_effort("engagement_bundle.py:447 atexit.register(self.save, 'atexit')"):
             atexit.register(self.save, "atexit")
         for sig, name in ((signal.SIGTERM, "SIGTERM"), (getattr(signal, "SIGHUP", None), "SIGHUP")):
             if sig is None:
@@ -513,7 +514,7 @@ class CrashSaver:
         if callable(prev):
             prev(sig, frame)  # FULL-AUTO SIGTERM raises KI → pause/quit path
             return
-        with contextlib.suppress(Exception):
+        with best_effort('engagement_bundle.py:517 os.kill(os.getpid(), sig)'):
             signal.signal(sig, signal.SIG_DFL)
             os.kill(os.getpid(), sig)
 

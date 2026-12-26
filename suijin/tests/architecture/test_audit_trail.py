@@ -72,7 +72,7 @@ class TestKernelSurface:
 class TestCliSurface:
     def test_verb_audited(self, tmp_path, monkeypatch):
         import suijin.modules.console.lib.cli as cli
-        from suijin.modules.platform.lib import workspace as ws
+        from suijin.server.platform.lib import workspace as ws
 
         monkeypatch.setattr(ws, "WORKSPACE_DIR", tmp_path)
         ws._reset_engagement()  # hermetic: no engagement pinned from another test
@@ -92,8 +92,8 @@ class TestCliSurface:
 
 class TestAgentSurface:
     def test_execute_step_audited(self, tmp_path, monkeypatch):
-        from suijin.modules.agent.lib.nodes.execute_tool_node import execute_tool_node
-        from suijin.modules.platform.lib import workspace as ws
+        from suijin.server.agent.lib.nodes.execute_tool_node import execute_tool_node
+        from suijin.server.platform.lib import workspace as ws
 
         monkeypatch.setattr(ws, "WORKSPACE_DIR", tmp_path)
         ws._reset_engagement()  # hermetic: no engagement pinned from another test

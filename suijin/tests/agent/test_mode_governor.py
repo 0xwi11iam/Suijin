@@ -6,7 +6,7 @@ import sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", ".."))
 
-from suijin.modules.agent.lib.mode_governor import (  # noqa: E402
+from suijin.server.agent.lib.mode_governor import (  # noqa: E402
     best_skill_for,
     govern,
     harvest_surfaces,
@@ -153,7 +153,7 @@ class TestModelOwnedPhaseTransitions:
     current_phase patching."""
 
     def test_foothold_recommends_but_does_not_force(self):
-        from suijin.modules.agent.lib.mode_governor import govern
+        from suijin.server.agent.lib.mode_governor import govern
 
         state = {"current_phase": "exploitation", "_foothold_at": 123, "current_iteration": 10}
         patch = govern(state, {})
@@ -163,7 +163,7 @@ class TestModelOwnedPhaseTransitions:
         assert "transition_phase" in patch["messages"][0]["content"]
 
     def test_recommendation_fires_once(self):
-        from suijin.modules.agent.lib.mode_governor import govern
+        from suijin.server.agent.lib.mode_governor import govern
 
         state = {"current_phase": "exploitation", "_foothold_at": 1, "_post_exploit_done": True}
         assert govern(state, {}) is None or "current_phase" not in (govern(state, {}) or {})

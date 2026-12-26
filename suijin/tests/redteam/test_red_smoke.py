@@ -13,7 +13,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 
-import suijin.modules.redteam.lib.redteamer as rt
+import suijin.server.redteam.lib.redteamer as rt
 
 
 class FakeGraph:
@@ -103,7 +103,7 @@ def red_mocks(monkeypatch, tmp_path):
     used to pollute the operator's real outputs/logs/engage_crash.log)."""
     fake_agent = FakeAgent(_happy_events())
     monkeypatch.setattr(rt, "SuijinAgentGraph", lambda **kwargs: fake_agent)
-    from suijin.modules.platform.lib import workspace as _ws
+    from suijin.server.platform.lib import workspace as _ws
 
     monkeypatch.setattr(_ws, "WORKSPACE_DIR", tmp_path / "config")  # v7.2: base (engagements root) = tmp_path
     monkeypatch.setattr(_ws, "_EXPLICIT_WS", False)  # prod-style base = parent
@@ -163,8 +163,8 @@ class TestRedTeamSmoke:
         _run_smoke()
         logs = list((Path(red_mocks["tmpdir"]) / "engagements").glob("*/events.jsonl"))
         assert logs, "runner wrote no events.jsonl"
-        from suijin.modules.agent.lib.event_log import read_events, replay
-        from suijin.modules.ops.lib.journal_resume import _is_resumable
+        from suijin.server.agent.lib.event_log import read_events, replay
+        from suijin.server.ops.lib.journal_resume import _is_resumable
 
         evs = read_events(logs[0])
         kinds = {e["kind"] for e in evs}
@@ -186,8 +186,8 @@ class TestRedTeamSmoke:
         import zipfile
 
         _run_smoke()
-        from suijin.modules.ops.lib import sje_export
-        from suijin.modules.tools.lib.engagement_bundle import CRASH_SAVER
+        from suijin.server.ops.lib import sje_export
+        from suijin.server.tools.lib.engagement_bundle import CRASH_SAVER
 
         logs = list((Path(red_mocks["tmpdir"]) / "engagements").glob("*/events.jsonl"))
         assert logs and CRASH_SAVER.last_path is not None

@@ -5,7 +5,7 @@ from pathlib import Path
 
 
 def _store():
-    from suijin.modules.platform.lib.workspace import WORKSPACE_DIR
+    from suijin.server.platform.lib.workspace import WORKSPACE_DIR
 
     p = WORKSPACE_DIR / "custom_commands.json"
     if not p.exists():
@@ -67,7 +67,7 @@ def custom_cmd_run(name: str = "", args: str = "") -> str:
     except KeyError as e:
         return f"Error: missing arg {e} (provide as {str(e)[1:-1]}=value)"
     # guardrails: same dangerous-command gate as execute_terminal
-    from suijin.modules.tools.lib.guardrails import is_dangerous
+    from suijin.server.tools.lib.guardrails import is_dangerous
 
     dangerous, pattern = is_dangerous(rendered)
     if dangerous:
@@ -80,7 +80,7 @@ def custom_cmd_run(name: str = "", args: str = "") -> str:
         return "Error: rendered command is empty"
     try:
         try:  # Stealth (v5.1): loud tools rate-capped, benign untouched
-            from suijin.modules.platform.lib.stealth import sanitize_command
+            from suijin.server.platform.lib.stealth import sanitize_command
 
             argv = sanitize_command(argv)
         except Exception:  # noqa: BLE001 — never block a custom command

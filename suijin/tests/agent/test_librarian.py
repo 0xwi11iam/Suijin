@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pytest
 
-import suijin.modules.agent.lib.librarian as lb
+import suijin.server.agent.lib.librarian as lb
 
 
 @pytest.fixture(autouse=True)
@@ -183,7 +183,7 @@ class TestIntegration:
         target."""
         import time as _t
 
-        from suijin.modules.agent.lib.nodes.think_node import think_node
+        from suijin.server.agent.lib.nodes.think_node import think_node
 
         _start(tmp_path)
         _observe_wait(output="AKIAIOSFODNN7EXAMPLE leaked", args={"url": "https://vault.t.local/"})
@@ -210,7 +210,7 @@ class TestIntegration:
     def test_memory_recall_routes_through_dispatch(self, tmp_path):
         import time as _t
 
-        from suijin.modules.tools.lib.dispatch import route_tool
+        from suijin.server.tools.lib.dispatch import route_tool
 
         _start(tmp_path)
         _observe_wait(output="EXP-002 CONFIRMED — CRITICAL : ssrf to metadata", args={"url": "http://t.local/proxy"})
@@ -221,17 +221,17 @@ class TestIntegration:
 
     def test_catalog_lists_memory_recall(self):
         from suijin.modules.loader import discover_modules
-        from suijin.modules.tools.lib.dispatch import get_tool_catalog
+        from suijin.server.tools.lib.dispatch import get_tool_catalog
 
         discover_modules()
         assert "memory_recall" in get_tool_catalog()
 
     def test_ledger_rides_the_sje_bundle(self, tmp_path, monkeypatch):
-        import suijin.modules.platform.lib.workspace as ws
+        import suijin.server.platform.lib.workspace as ws
 
         monkeypatch.setattr(ws, "WORKSPACE_DIR", tmp_path)
         ws._reset_engagement()  # hermetic: no engagement pinned from another test
-        from suijin.modules.tools.lib import engagement_bundle as eb
+        from suijin.server.tools.lib import engagement_bundle as eb
 
         (ws.WORKSPACE_DIR / "outputs" / "exports").mkdir(parents=True, exist_ok=True)
         ws.set_engagement("obj http://t.local")  # the bundle reads the LIVE engagement dir

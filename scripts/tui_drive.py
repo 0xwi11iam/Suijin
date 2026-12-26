@@ -99,7 +99,7 @@ def boot_lab(name: str) -> tuple[subprocess.Popen | None, int | None]:
 
 def install_fake_provider() -> None:
     """Scripted generate(): streams via on_delta, returns real decisions."""
-    import suijin.modules.providers.lib as pl
+    import suijin.server.providers.lib as pl
 
     script = [
         # turn 1: recon request against the target (streams think + say)
@@ -178,8 +178,8 @@ def child_main(args, target_url: str) -> int:
         install_fake_provider()
     with open("/tmp/rig_child_debug.log", "w") as _dbg:
         _dbg.write(f"isatty={sys.stdin.isatty()}\n")  # checked BEFORE the engagement too
-    from suijin.modules.redteam.lib.red.config_loader import load_config
-    from suijin.modules.redteam.lib.redteamer import run_red_team
+    from suijin.server.redteam.lib.red.config_loader import load_config
+    from suijin.server.redteam.lib.redteamer import run_red_team
 
     config = load_config()
     config["max_iterations"] = args.max_iters

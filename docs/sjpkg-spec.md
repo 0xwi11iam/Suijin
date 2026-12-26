@@ -69,6 +69,6 @@ Format version: 1. Zero dependencies beyond the Python stdlib.
 
 ## Rent ledger (the deletion criterion)
 
-Builds and installs are counted in `outputs/pack_stats.json`. If two
+Builds and installs are counted in `<workspace>/packs/pack_stats.json`. If two
 releases pass with zero ecosystem usage, this feature is removed — the
 ecosystem code pays rent or it goes.

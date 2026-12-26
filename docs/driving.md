@@ -7,12 +7,12 @@ reproduced here BEFORE the fix lands.
 ## Launch
 
 ```
-.venv/bin/python scripts/tui_drive.py --target lab:blue_target \
+.venv/bin/python scripts/tui_drive.py --target lab:northbridge \
     [--provider real|fake] [--max-iters N] [--objective "..."] \
     [--ws DIR] [--slow SECS]
 ```
 
-- `--target`: `lab:blue_target` | `lab:hill_ctf` (auto-booted on a free
+- `--target`: `lab:northbridge` (the one built-in target; `suijin lab up`) (auto-booted on a free
   port) or any `http://host:port`. Labs by default; external targets
   only when the operator explicitly provides one.
 - `--provider fake`: scripted LLM (free, deterministic — streams
@@ -46,8 +46,8 @@ sees (`/tmp/rig_keys.log`) — for delivery-path debugging.
 
 ## Ground truth beyond the screen
 
-`outputs/logs/ui_crash.log` (render guard), `outputs/logs/engagement.log`
-(provider warnings), `outputs/sessions/*.json`, the `.sje` bundle, and
+the workspace logs/ (`~/.suijin/logs/`) (render guard), the engagement's log/ (`engagement.log`)
+(provider warnings), the engagement's sessions/, the `.sje` bundle, and
 `/tmp/rig_keys.log` under debug.
 
 ## The loop

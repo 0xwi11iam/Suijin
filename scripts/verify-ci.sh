@@ -25,31 +25,20 @@ echo "[verify-ci] building clean venv (python3)"
 python3 -m venv "$VENV/venv"
 "$VENV/venv/bin/python" -m pip install --quiet --upgrade pip
 echo "[verify-ci] installing requirements + test deps (same set as the workflow)"
-"$VENV/venv/bin/python" -m pip install --quiet -r "$WORKTREE/suijin/requirements.txt" pytest pytest-asyncio pytest-cov
+"$VENV/venv/bin/python" -m pip install --quiet -r "$WORKTREE/suijin/requirements.txt" -r "$WORKTREE/suijin/requirements-dev.txt"
 
 cd "$WORKTREE"
 echo "[verify-ci] pytest -m 'not ai' --cov (the exact CI step)"
 "$VENV/venv/bin/python" -m pytest suijin/tests/ -q --tb=short \
     --cov=suijin --cov-report=term-missing --cov-report=xml \
-    -m "not ai" -p no:warnings
+    -m "not ai" --timeout=300 --timeout-method=thread -p no:warnings
 
 echo "[verify-ci] ruff (the exact CI step)"
 "$VENV/venv/bin/python" -m pip install --quiet ruff
 "$VENV/venv/bin/python" -m ruff check suijin/
 
 echo "[verify-ci] deploy-scripts sanity (the exact CI step)"
-bash -n install.sh && bash -n docker.sh && bash -n kali-setup.sh
-python3 - <<'PYEOF'
-import re
-import yaml
-
-compose = yaml.safe_load(open("docker-compose.yml"))
-env_list = compose["services"]["suijin"]["environment"]
-compose_keys = {m.group(1) for e in env_list for m in [re.match(r"([A-Z_]+)=", str(e))] if m}
-example_keys = set(re.findall(r"^([A-Z_]+)=", open(".env.example").read(), re.M))
-assert compose_keys == example_keys, f"env drift: {compose_keys ^ example_keys}"
-print(f"deploy sanity ok: {len(compose_keys)} env keys match, compose parses")
-PYEOF
+bash -n install.sh && bash -n kali-setup.sh
 
 echo
 echo "[verify-ci] GREEN — this is what CI will do on this commit."

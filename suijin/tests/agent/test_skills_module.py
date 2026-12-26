@@ -44,7 +44,7 @@ class TestBootGate:
         (tmp_path / "fresh-skill.md").write_text("## Fresh skill\nUse cors_check before any CORS claim.")
         monkeypatch.setattr(entry, "_drop_roots", lambda: [tmp_path])
 
-        from suijin.modules.agent.lib.prompts.base import build_agent_system_prompt
+        from suijin.server.agent.lib.prompts.base import build_agent_system_prompt
 
         prompt = build_agent_system_prompt({"objective": "gate test", "target_info": {}})
         assert "## SKILLS (drop-in)" in prompt

@@ -356,7 +356,7 @@ class TestTranscript:
         import time
 
         from suijin.client.tui.console_ui import ask_operator_answer
-        from suijin.modules.tools.lib.run_commands import RunBox
+        from suijin.server.tools.lib.run_commands import RunBox
 
         box = RunBox().start()
         box.take_guidance()  # drain
@@ -377,7 +377,7 @@ class TestTranscript:
 
     def test_ask_operator_answer_timeout_returns_empty(self):
         from suijin.client.tui.console_ui import ask_operator_answer
-        from suijin.modules.tools.lib.run_commands import RunBox
+        from suijin.server.tools.lib.run_commands import RunBox
 
         box = RunBox().start()
         box.take_guidance()
@@ -394,7 +394,7 @@ class TestTranscript:
         import time
 
         from suijin.client.tui.console_ui import ask_operator_answer
-        from suijin.modules.tools.lib.run_commands import RunBox
+        from suijin.server.tools.lib.run_commands import RunBox
 
         box = RunBox().start()
         box.take_guidance()
@@ -417,7 +417,7 @@ class TestTranscript:
         import sys as _sys
 
         from suijin.client.tui.console_ui import ask_operator_answer
-        from suijin.modules.tools.lib.run_commands import RunBox
+        from suijin.server.tools.lib.run_commands import RunBox
 
         class _TtyStdin:
             def isatty(self):
@@ -452,7 +452,7 @@ class TestTranscript:
         """The pydantic wall of text is silenced; a custom category exists."""
         import warnings
 
-        from suijin.modules.platform.lib.config_models import CostCapWarning, RedConfig
+        from suijin.server.platform.lib.config_models import CostCapWarning, RedConfig
 
         with warnings.catch_warnings(record=True) as w:
             warnings.simplefilter("always")
@@ -464,15 +464,15 @@ class TestTranscript:
 
 class TestPricing:
     def test_missing_models_now_priced(self):
-        from suijin.modules.providers.lib import _price_for
+        from suijin.server.providers.lib import _price_for
 
         assert _price_for("glm-4.6") is not None
         assert _price_for("Qwen/Qwen3-Coder-480B-A35B-Instruct") is not None
         assert _price_for("zai-org/GLM-5.1") is not None
 
     def test_case_insensitive_match(self, monkeypatch):
-        from suijin.modules.providers.lib import _price_for
-        from suijin.modules.providers.lib import model_meta as _mm
+        from suijin.server.providers.lib import _price_for
+        from suijin.server.providers.lib import model_meta as _mm
 
         monkeypatch.setattr(_mm, "_catalog", lambda: None)  # offline table path
 
@@ -481,7 +481,7 @@ class TestPricing:
         assert _price_for("deepseek-ai/DeepSeek-V4-Pro") == _price_for("deepseek-v4-pro")
 
     def test_unknown_model_returns_none(self):
-        from suijin.modules.providers.lib import _price_for
+        from suijin.server.providers.lib import _price_for
 
         assert _price_for("totally-unknown-model-xyz") is None
 
@@ -492,17 +492,17 @@ class TestPricing:
         the offline table there, which is approximate by design, so the
         exact path is simulated (a config-resolved pair)."""
 
-        from suijin.modules.providers.lib import USAGE, _record_usage, reset_usage
+        from suijin.server.providers.lib import USAGE, _record_usage, reset_usage
 
         monkeypatch.setattr(
-            "suijin.modules.providers.lib.model_meta.resolve_pricing",
+            "suijin.server.providers.lib.model_meta.resolve_pricing",
             lambda provider, model, cfg=None: (1.4, 4.4),  # exact: config-resolved
         )
         reset_usage()
         _record_usage("t", "glm-5.3", 1000, 1000)
         assert USAGE["priced"] is True
         monkeypatch.setattr(
-            "suijin.modules.providers.lib.model_meta.resolve_pricing",
+            "suijin.server.providers.lib.model_meta.resolve_pricing",
             lambda provider, model, cfg=None: None,  # no live rate for this one
         )
         _record_usage("t", "totally-unknown-model-xyz", 1000, 1000)
@@ -511,7 +511,7 @@ class TestPricing:
     def test_estimate_fallback_on_missing_usage_zai(self, monkeypatch):
         """Regression: the estimate path referenced an unbound `text` —
         UnboundLocalError swallowed -> ZERO tokens recorded."""
-        from suijin.modules.providers import lib as pl
+        from suijin.server.providers import lib as pl
 
         monkeypatch.setenv("ZAI_API_KEY", "k")
         # stream answered, gateway omitted usage -> estimate path
@@ -524,7 +524,7 @@ class TestPricing:
         assert pl.USAGE["input_tokens"] > 0
 
     def test_subagent_llm_timeout_env(self, monkeypatch):
-        from suijin.modules.agent.lib.nodes import subagent_node as sn
+        from suijin.server.agent.lib.nodes import subagent_node as sn
 
         monkeypatch.setenv("SUIJIN_SUBAGENT_LLM_TIMEOUT", "90")
         assert sn._llm_timeout() == 90
@@ -537,7 +537,7 @@ class TestPricing:
         """One timeout triggers a patient retry; decision still lands."""
         import asyncio
 
-        from suijin.modules.agent.lib.nodes.subagent_node import run_subagent
+        from suijin.server.agent.lib.nodes.subagent_node import run_subagent
 
         state = {"n": 0}
 
@@ -556,7 +556,7 @@ class TestPricing:
     def test_subagent_double_timeout_counts_failure(self):
         import asyncio
 
-        from suijin.modules.agent.lib.nodes.subagent_node import run_subagent
+        from suijin.server.agent.lib.nodes.subagent_node import run_subagent
 
         state = {"n": 0}
 
@@ -576,7 +576,7 @@ class TestPricing:
 
 class TestEventPlumbing:
     def test_merge_replaces_trace_step_by_iteration(self):
-        from suijin.modules.agent.lib.agent_graph import _merge_state
+        from suijin.server.agent.lib.agent_graph import _merge_state
 
         left = {"execution_trace": [{"iteration": 1, "success": True, "thought": "a"}]}
         right = {"execution_trace": [{"iteration": 1, "success": False, "error_class": "tool_internal_error"}]}
@@ -585,7 +585,7 @@ class TestEventPlumbing:
         assert merged["execution_trace"][0]["success"] is False
 
     def test_merge_appends_new_iterations(self):
-        from suijin.modules.agent.lib.agent_graph import _merge_state
+        from suijin.server.agent.lib.agent_graph import _merge_state
 
         left = {"execution_trace": [{"iteration": 1}]}
         right = {"execution_trace": [{"iteration": 2}]}
@@ -593,7 +593,7 @@ class TestEventPlumbing:
 
     @pytest.mark.asyncio
     async def test_think_clears_stale_step_on_phase_transition(self):
-        from suijin.modules.agent.lib.nodes import think_node as tn
+        from suijin.server.agent.lib.nodes import think_node as tn
 
         decision = {
             "action": "transition_phase",
@@ -622,7 +622,7 @@ class TestEventPlumbing:
 
     @pytest.mark.asyncio
     async def test_execute_backfills_trace(self):
-        from suijin.modules.agent.lib.nodes.execute_tool_node import execute_tool_node
+        from suijin.server.agent.lib.nodes.execute_tool_node import execute_tool_node
 
         step = {
             "tool_name": "http_request",
@@ -641,7 +641,7 @@ class TestEventPlumbing:
         assert trace[0]["tool_output"].startswith("Error:")
 
     def test_prompt_requests_reasoning(self):
-        from suijin.modules.agent.lib.prompts.base import build_agent_system_prompt
+        from suijin.server.agent.lib.prompts.base import build_agent_system_prompt
 
         blob = build_agent_system_prompt({})
         assert '"reasoning"' in blob and ":: why ::" not in blob  # requested, not leaked
@@ -667,18 +667,21 @@ class TestPauseConsole:
     """The 15 pause commands, driven through the extracted pause_console."""
 
     def _ctx(self, console=None, **kw):
-        from suijin.modules.redteam.lib.red.session_control import PauseContext
+        from suijin.server.redteam.lib.red.session_control import PauseContext
 
         c = console or Console(record=True, width=100, force_terminal=True)
         ctx = PauseContext(console=c, loot={"flags": ["FLAG{A}"], "creds": [("AWS key", "AKIA" + "X" * 16)]}, **kw)
         return ctx, c
 
-    def test_all_fifteen_commands_registered(self):
-        from suijin.modules.redteam.lib.red.session_control import build_pause_handlers
+    def test_all_commands_registered(self):
+        """Fourteen commands after the guidance retirement (operator
+        2026-12-20): /focus /skip /finish are gone — the operator types
+        the instruction as a message."""
+        from suijin.server.redteam.lib.red.session_control import build_pause_handlers
 
         ctx, _ = self._ctx()
         h = build_pause_handlers(ctx)
-        assert len(h) == 17
+        assert len(h) == 14
         assert set(h) == {
             "/report",
             "/audit",
@@ -688,9 +691,6 @@ class TestPauseConsole:
             "/health",
             "/objective",
             "/phase",
-            "/focus",
-            "/skip",
-            "/finish",
             "/loot",
             "/jobs",
             "/kill",
@@ -700,20 +700,23 @@ class TestPauseConsole:
         }
 
     def test_plain_line_is_guidance(self):
-        from suijin.modules.redteam.lib.red.session_control import pause_console
+        from suijin.server.redteam.lib.red.session_control import pause_console
 
         ctx, _ = self._ctx()
         g = pause_console(ctx, lambda prompt="": "try harder on the login form")
         assert g == "try harder on the login form"
 
-    def test_empty_input_becomes_continue(self):
-        from suijin.modules.redteam.lib.red.session_control import pause_console
+    def test_empty_input_is_a_silent_resume(self):
+        """A pause just stops: empty Enter resumes with NOTHING said to
+        the AI (the hidden 'Continue what you were doing.' note is
+        retired)."""
+        from suijin.server.redteam.lib.red.session_control import pause_console
 
         ctx, _ = self._ctx()
-        assert pause_console(ctx, lambda prompt="": "") == "Continue what you were doing."
+        assert pause_console(ctx, lambda prompt="": "") == ""
 
     def test_commands_dispatch_then_guidance(self):
-        from suijin.modules.redteam.lib.red.session_control import pause_console
+        from suijin.server.redteam.lib.red.session_control import pause_console
 
         ctx, c = self._ctx()
         inputs = iter(["/loot", "/cost", "pivot to smtp"])
@@ -723,18 +726,17 @@ class TestPauseConsole:
         assert "tok" in out  # /cost
         assert g == "pivot to smtp"  # non-slash line ends the loop
 
-    def test_focus_skip_finish_merge_into_guidance(self):
-        from suijin.modules.redteam.lib.red.session_control import pause_console
+    def test_focus_skip_finish_are_retired(self):
+        """Guidance is gone (operator 2026-12-20): those commands no longer
+        exist — the operator types the instruction as a message."""
+        from suijin.server.redteam.lib.red.session_control import build_pause_handlers
 
         ctx, _ = self._ctx()
-        inputs = iter(["/skip", "/focus the upload endpoint", "/finish", ""])
-        g = pause_console(ctx, lambda prompt="": next(inputs))
-        assert "Abandon the current approach" in g
-        assert "Focus on: the upload endpoint" in g
-        assert "Wrap up NOW" in g
+        h = build_pause_handlers(ctx)
+        assert "/focus" not in h and "/skip" not in h and "/finish" not in h
 
     def test_objective_changes_course(self):
-        from suijin.modules.redteam.lib.red.session_control import pause_console
+        from suijin.server.redteam.lib.red.session_control import pause_console
 
         updated = {}
 
@@ -753,7 +755,7 @@ class TestPauseConsole:
         assert g == "go"
 
     def test_objective_requires_arg(self):
-        from suijin.modules.redteam.lib.red.session_control import pause_console
+        from suijin.server.redteam.lib.red.session_control import pause_console
 
         ctx, c = self._ctx()
         inputs = iter(["/objective", ""])
@@ -761,7 +763,7 @@ class TestPauseConsole:
         assert "usage: /objective" in c.export_text()
 
     def test_phase_validates(self):
-        from suijin.modules.redteam.lib.red.session_control import pause_console
+        from suijin.server.redteam.lib.red.session_control import pause_console
 
         class FakeGraph:
             def update_state(self, cfg, payload):
@@ -778,7 +780,7 @@ class TestPauseConsole:
         assert "usage: /phase" in out
 
     def test_kill_and_jobs_route(self):
-        from suijin.modules.redteam.lib.red.session_control import pause_console
+        from suijin.server.redteam.lib.red.session_control import pause_console
 
         routed = []
 
@@ -793,7 +795,7 @@ class TestPauseConsole:
         assert ("job_cancel", {"job_id": "abc123"}) in routed
 
     def test_kill_requires_arg(self):
-        from suijin.modules.redteam.lib.red.session_control import pause_console
+        from suijin.server.redteam.lib.red.session_control import pause_console
 
         ctx, c = self._ctx()
         inputs = iter(["/kill", ""])
@@ -801,7 +803,7 @@ class TestPauseConsole:
         assert "usage: /kill" in c.export_text()
 
     def test_cost_formats_usage(self):
-        from suijin.modules.redteam.lib.red.session_control import pause_console
+        from suijin.server.redteam.lib.red.session_control import pause_console
 
         ctx, c = self._ctx(
             usage_fn=lambda: {
@@ -819,7 +821,7 @@ class TestPauseConsole:
         assert "calls 3" in out and "1.5k tok" in out and "$0.0500" in out
 
     def test_state_without_agent_is_safe(self):
-        from suijin.modules.redteam.lib.red.session_control import build_pause_handlers
+        from suijin.server.redteam.lib.red.session_control import build_pause_handlers
 
         ctx, _ = self._ctx(agent=None)
         h = build_pause_handlers(ctx)
@@ -835,7 +837,7 @@ class TestFieldCrashRegressions:
         region — concurrently with the engagement strip's Live."""
         import inspect
 
-        from suijin.modules.redteam.lib.red import llm_client
+        from suijin.server.redteam.lib.red import llm_client
 
         src = inspect.getsource(llm_client)
         assert "console.status" not in src
@@ -885,7 +887,7 @@ class TestFieldCrashRegressions:
         never bills forever."""
         import asyncio
 
-        from suijin.modules.agent.lib.agent_graph import SuijinAgentGraph
+        from suijin.server.agent.lib.agent_graph import SuijinAgentGraph
 
         async def garbage(messages, config=None, **kw):
             return "I am definitely not JSON <thinking>blah</thinking>"
@@ -904,7 +906,7 @@ class TestAskFlowAndDoctrine:
     question, raw parse noise, langgraph warning, cost-cap spam."""
 
     def test_engagement_order_lifts_authorization(self):
-        from suijin.modules.agent.lib.prompts.base import engagement_order
+        from suijin.server.agent.lib.prompts.base import engagement_order
 
         order = engagement_order("field-target.example I have written permission, h1 authorisation id REDACTED-AUTH-ID")
         assert "[ENGAGEMENT ORDER]" in order
@@ -921,7 +923,7 @@ class TestAskFlowAndDoctrine:
         bare 'attack X' (the refusal anchor)."""
         import asyncio
 
-        from suijin.modules.agent.lib.nodes import think_node as tn
+        from suijin.server.agent.lib.nodes import think_node as tn
 
         captured = {}
 
@@ -972,7 +974,7 @@ class TestAskFlowAndDoctrine:
         assert "[ENGAGEMENT ORDER]" not in captured2["user"]
 
     def test_doctrine_is_final_section_before_decision_format(self):
-        from suijin.modules.agent.lib.prompts.base import build_agent_system_prompt
+        from suijin.server.agent.lib.prompts.base import build_agent_system_prompt
 
         p = build_agent_system_prompt({})
         assert p.index("## WORKFLOW") < p.index("## DECISION FORMAT")
@@ -1005,7 +1007,7 @@ class TestAskFlowAndDoctrine:
         assert not w  # filtered despite the unknown category
 
     def test_scope_confirmation_detection(self):
-        from suijin.modules.redteam.lib.redteamer import _looks_like_scope_confirmation
+        from suijin.server.redteam.lib.redteamer import _looks_like_scope_confirmation
 
         assert _looks_like_scope_confirmation("yes, I have written permission for field-target.example")
         assert _looks_like_scope_confirmation("confirmed in scope, proceed")
@@ -1018,7 +1020,7 @@ class TestAskFlowAndDoctrine:
         import asyncio
         import logging
 
-        from suijin.modules.agent.lib.nodes import think_node as tn
+        from suijin.server.agent.lib.nodes import think_node as tn
 
         records = []
 
@@ -1072,7 +1074,7 @@ class TestLabelFreeTranscript:
         """Field run (spa-target.example): we advertised Accept-Encoding: br
         without a brotli decoder — Vercel served br and the console filled
         with binary garbage."""
-        from suijin.modules.platform.lib.stealth import browser_identity
+        from suijin.server.platform.lib.stealth import browser_identity
 
         ae = browser_identity().get("Accept-Encoding", "")
         assert "br" not in ae
@@ -1100,7 +1102,7 @@ class TestUncrashableUI:
     the engagement and returned to the menu with zero output."""
 
     def test_render_crash_never_propagates(self, monkeypatch):
-        from suijin.modules.platform.lib import workspace as _ws
+        from suijin.server.platform.lib import workspace as _ws
 
         monkeypatch.setattr(_ws, "WORKSPACE_DIR", __import__("pathlib").Path(__import__("tempfile").mkdtemp()))
         from rich.console import Console
@@ -1123,7 +1125,7 @@ class TestUncrashableUI:
         from rich.console import Console
 
         import suijin.client.tui.console_ui as m
-        from suijin.modules.platform.lib import workspace as ws
+        from suijin.server.platform.lib import workspace as ws
 
         monkeypatch.setattr(ws, "WORKSPACE_DIR", tmp_path)
         ws._reset_engagement()  # hermetic: no engagement pinned from another test
@@ -1145,7 +1147,7 @@ class TestUncrashableUI:
         code = (
             "import warnings\n"
             "warnings.simplefilter('default')\n"  # simulate a library resetting
-            "import suijin.modules.agent.lib.agent_graph as ag\n"
+            "import suijin.server.agent.lib.agent_graph as ag\n"
             "print('caged-clean')\n"
         )
         r = subprocess.run([sys.executable, "-W", "default", "-c", code], capture_output=True, text=True)
@@ -1158,7 +1160,7 @@ class TestJsSurfaceTools:
     that replace the 3-iteration hand-rolled curl+grep chain."""
 
     def test_bundle_mining(self, monkeypatch):
-        from suijin.modules.tools.lib import js_tools
+        from suijin.server.tools.lib import js_tools
 
         fake_bundle = (
             'fetch("/api/v1/login",{method:"POST"});'
@@ -1184,18 +1186,18 @@ class TestJsSurfaceTools:
         assert "lib-CLGniJ1T.js" in out
 
     def test_routes_regex_handles_minified_quotes(self):
-        from suijin.modules.tools.lib.js_tools import PATH_RE
+        from suijin.server.tools.lib.js_tools import PATH_RE
 
         for lit in ['"/api/users"', "'/admin'", "`/v2/search?q=${x}`", '"/api/v1/files/${t}/export"']:
             assert PATH_RE.search(lit), lit  # the field-run hand regex failed exactly here
 
     def test_google_key_probe_requires_aiza(self):
-        from suijin.modules.tools.lib.js_tools import google_key_probe
+        from suijin.server.tools.lib.js_tools import google_key_probe
 
         assert google_key_probe("not-a-key").startswith("Error")
 
     def test_google_key_probe_reports_verdicts(self, monkeypatch):
-        from suijin.modules.tools.lib import js_tools
+        from suijin.server.tools.lib import js_tools
 
         class R:
             status_code = 200
@@ -1210,7 +1212,7 @@ class TestJsSurfaceTools:
         assert "[ACTIVE]" in out
 
     def test_source_map_probe_detects_map(self, monkeypatch):
-        from suijin.modules.tools.lib import js_tools
+        from suijin.server.tools.lib import js_tools
 
         asset = type("R", (), {"status_code": 200, "text": "console.log(1)\n//# sourceMappingURL=index.js.map"})()
         import json as _json
@@ -1233,7 +1235,7 @@ class TestJsSurfaceTools:
         assert "webpack://" not in out.split("sources")[1]
 
     def test_source_map_probe_negative(self, monkeypatch):
-        from suijin.modules.tools.lib import js_tools
+        from suijin.server.tools.lib import js_tools
 
         asset = type("R", (), {"status_code": 200, "text": "console.log(1)"})()
         nomap = type("R", (), {"status_code": 404, "text": ""})()
@@ -1245,8 +1247,8 @@ class TestJsSurfaceTools:
         assert "No source map exposed" in js_tools.source_map_probe("https://t/a.js")
 
     def test_tools_registered_and_documented(self):
-        from suijin.modules.agent.lib.prompts.tool_registry import _ALL_TOOLS, TOOL_REGISTRY
-        from suijin.modules.tools.lib.js_tools import google_key_probe, js_bundle_analyze, source_map_probe
+        from suijin.server.agent.lib.prompts.tool_registry import _ALL_TOOLS, TOOL_REGISTRY
+        from suijin.server.tools.lib.js_tools import google_key_probe, js_bundle_analyze, source_map_probe
 
         for t in (js_bundle_analyze, google_key_probe, source_map_probe):
             route_name = t.__name__
@@ -1334,7 +1336,7 @@ class TestAnswerFlowFieldBugs:
         from rich.console import Console
 
         from suijin.client.tui.console_ui import ask_operator_answer
-        from suijin.modules.tools.lib.run_commands import RunBox
+        from suijin.server.tools.lib.run_commands import RunBox
 
         box = RunBox(console=Console(record=True, width=90, force_terminal=True)).start()
         import threading
@@ -1353,7 +1355,7 @@ class TestAnswerFlowFieldBugs:
     def test_normal_guidance_echo_still_works(self):
         from rich.console import Console
 
-        from suijin.modules.tools.lib.run_commands import RunBox
+        from suijin.server.tools.lib.run_commands import RunBox
 
         c = Console(record=True, width=90, force_terminal=True)
         box = RunBox(console=c).start()
@@ -1366,7 +1368,7 @@ class TestAnswerFlowFieldBugs:
         """The engagement order renders from original_objective EVERY turn —
         once the operator confirms, the confirmation must ride the order
         forever (the model can never unsee it)."""
-        from suijin.modules.agent.lib.prompts.base import engagement_order
+        from suijin.server.agent.lib.prompts.base import engagement_order
 
         confirmed = "corp.example [OPERATOR-CONFIRMED in engagement: yes, bug bounty, proceed]"
         order = engagement_order(confirmed)
@@ -1393,7 +1395,7 @@ class TestNoSilentEndings:
     def test_decline_renders_stopped_panel(self, monkeypatch):
         from rich.console import Console
 
-        import suijin.modules.redteam.lib.redteamer as rt
+        import suijin.server.redteam.lib.redteamer as rt
 
         out = Console(record=True, width=100, force_terminal=True)
         monkeypatch.setattr(rt, "console", out)
@@ -1426,13 +1428,13 @@ class TestNoSilentEndings:
         async def boom(cfg, obj, api_key=None):
             raise RuntimeError("provider exploded mid-run")
 
-        from suijin.modules.platform.lib import workspace as _ws
+        from suijin.server.platform.lib import workspace as _ws
 
         monkeypatch.setattr(_ws, "WORKSPACE_DIR", tmp_path)  # crash log stays in tmp
-        monkeypatch.setattr("suijin.modules.redteam.lib.redteamer.run_red_team_async", boom)
+        monkeypatch.setattr("suijin.server.redteam.lib.redteamer.run_red_team_async", boom)
         from rich.console import Console
 
-        import suijin.modules.redteam.lib.redteamer as rt
+        import suijin.server.redteam.lib.redteamer as rt
 
         out = Console(record=True, width=100, force_terminal=True)
         monkeypatch.setattr(rt, "console", out)
@@ -1442,7 +1444,7 @@ class TestNoSilentEndings:
         assert "provider exploded" in text
 
     def test_guard_fallback_is_visible(self, monkeypatch):
-        from suijin.modules.platform.lib import workspace as _ws
+        from suijin.server.platform.lib import workspace as _ws
 
         monkeypatch.setattr(_ws, "WORKSPACE_DIR", __import__("pathlib").Path(__import__("tempfile").mkdtemp()))
         from rich.console import Console
@@ -2241,7 +2243,7 @@ class TestPauseQuitSavesState:
     """/quit in the pause console ends the engagement with a full save."""
 
     def test_quit_handler_sets_stop_flag(self):
-        from suijin.modules.redteam.lib.red import session_control as sc
+        from suijin.server.redteam.lib.red import session_control as sc
 
         ctx = sc.PauseContext(console=type("C", (), {"print": lambda self, *a, **k: None})())
         handlers = sc.build_pause_handlers(ctx)
@@ -2250,7 +2252,7 @@ class TestPauseQuitSavesState:
         assert ctx.stop_requested is True
 
     def test_pause_console_returns_on_quit(self):
-        from suijin.modules.redteam.lib.red import session_control as sc
+        from suijin.server.redteam.lib.red import session_control as sc
 
         ctx = sc.PauseContext(console=type("C", (), {"print": lambda self, *a, **k: None})())
         inputs = iter(["/quit"])
@@ -2259,7 +2261,7 @@ class TestPauseQuitSavesState:
         assert ctx.stop_requested is True
 
     def test_pause_console_guidance_still_works(self):
-        from suijin.modules.redteam.lib.red import session_control as sc
+        from suijin.server.redteam.lib.red import session_control as sc
 
         ctx = sc.PauseContext(console=type("C", (), {"print": lambda self, *a, **k: None})())
         inputs = iter(["focus on the vault"])
@@ -2420,7 +2422,7 @@ class TestIntelligenceAndAsk:
         # routes it to _cycle_intelligence directly
 
     def test_sequence_detects_alt_i(self, monkeypatch):
-        from suijin.modules.redteam.lib.red import console_input as ci
+        from suijin.server.redteam.lib.red import console_input as ci
 
         # feed ESC then 'i' through the mock fd (Alt+I = ESC-prefixed on macOS)
         feed = [b"i"]  # _sequence reads the byte AFTER the pump's ESC
@@ -2593,7 +2595,7 @@ class TestPhaseBadgeFollowsAgent:
     def test_badge_follows_transitions(self):
         from rich.console import Console
 
-        from suijin.modules.redteam.lib.red import console_ui as cu
+        from suijin.server.redteam.lib.red import console_ui as cu
 
         cu.UI_STATE["input_mode"] = "recon"
         import io
@@ -2609,7 +2611,7 @@ class TestPhaseBadgeFollowsAgent:
         assert cu.UI_STATE["input_mode"] == "recon"
 
     def test_reset_gauges_clears_every_run_key(self):
-        from suijin.modules.redteam.lib.red import console_ui as cu
+        from suijin.server.redteam.lib.red import console_ui as cu
 
         # dirty every per-run key like a finished engagement leaves them
         cu.UI_STATE.update(

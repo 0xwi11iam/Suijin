@@ -1,6 +1,6 @@
 """Environment awareness — the agent KNOWS where it runs (2026-10-31)."""
 
-import suijin.modules.agent.lib.environment as env
+import suijin.server.agent.lib.environment as env
 
 
 class TestDetection:
@@ -60,7 +60,7 @@ class TestContracts:
 
     def test_prompt_renders_the_truth(self, monkeypatch):
         monkeypatch.setattr(env, "in_box", lambda: True)
-        from suijin.modules.agent.lib.prompts.base import build_agent_system_prompt
+        from suijin.server.agent.lib.prompts.base import build_agent_system_prompt
 
         p = build_agent_system_prompt({"objective": "x"})
         assert "INSIDE A BOX" in p and "macOS Terminal Proficiency" in p

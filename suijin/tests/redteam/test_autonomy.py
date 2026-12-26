@@ -16,7 +16,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 
-import suijin.modules.redteam.lib.redteamer as rt
+import suijin.server.redteam.lib.redteamer as rt
 
 
 class FakeGraph:
@@ -66,7 +66,7 @@ def _ok_events(reason="objective_complete"):
 
 @pytest.fixture
 def isolated(monkeypatch, tmp_path):
-    from suijin.modules.platform.lib import workspace as _ws
+    from suijin.server.platform.lib import workspace as _ws
 
     monkeypatch.setattr(_ws, "WORKSPACE_DIR", tmp_path)
     monkeypatch.setattr(rt.sc, "pause_console", lambda ctx, input_fn: "")
@@ -129,7 +129,7 @@ class TestAutonomyAskPolicy:
     def test_interactive_mode_untouched(self):
         """autonomy absent: the config validates to '' — interactive runs
         keep every behavior (the flag is purely additive)."""
-        from suijin.modules.platform.lib.config_models import RedConfig
+        from suijin.server.platform.lib.config_models import RedConfig
 
         c = RedConfig(provider="zai")
         assert c.autonomy == ""
@@ -141,7 +141,7 @@ class TestAutonomyAskPolicy:
 
 class TestUnattendedDoctrine:
     def test_order_carries_unattended_directive(self):
-        from suijin.modules.agent.lib.nodes.think_node import think_node
+        from suijin.server.agent.lib.nodes.think_node import think_node
 
         seen = []
 
@@ -162,7 +162,7 @@ class TestUnattendedDoctrine:
         assert "UNATTENDED MODE" in user_turn and "Do NOT ask_operator" in user_turn
 
     def test_interactive_order_has_no_directive(self):
-        from suijin.modules.agent.lib.nodes.think_node import think_node
+        from suijin.server.agent.lib.nodes.think_node import think_node
 
         seen = []
 
@@ -203,6 +203,6 @@ class TestSigtermSave:
 
 class TestAdjustConfigGuard:
     def test_autonomy_is_operator_only(self):
-        from suijin.modules.tools.lib.self_config import FORBIDDEN
+        from suijin.server.tools.lib.self_config import FORBIDDEN
 
         assert "autonomy" in FORBIDDEN

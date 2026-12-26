@@ -194,7 +194,7 @@ def _extract_leak_questions(epi: dict, out: str, iteration: int) -> None:
 def capability_questions(state: dict, epi: dict, iteration: int) -> None:
     """Held-but-unused footholds become unlock questions (called from the
     think wiring where footholds are fresh)."""
-    from suijin.modules.agent.lib.footholds import unexploited
+    from suijin.server.agent.lib.footholds import unexploited
 
     for f in unexploited(state.get("_footholds") or []):
         for t in (f.get("unlock_targets") or [])[:2]:

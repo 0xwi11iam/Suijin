@@ -60,7 +60,7 @@ class _Latin1ChunkResp:
 
 def test_stream_decodes_utf8_lines_cleanly(monkeypatch):
     """Multi-byte characters in the stream arrive intact, not as â soup."""
-    from suijin.modules.providers import lib as prov
+    from suijin.server.providers import lib as prov
 
     payload = "NVIDIA’s automation — restrictions 中文字符"
     sse = ("data: " + json.dumps({"choices": [{"delta": {"content": payload}, "finish_reason": None}]})).encode("utf-8")
@@ -76,7 +76,7 @@ def test_stream_survives_a_byte_line_split_mid_codepoint(monkeypatch):
     """A line that arrives as multiple raw byte fragments (transport
     chunking) still decodes per fragment without crashing; complete SSE
     lines are the unit, so no valid line ever splits a character."""
-    from suijin.modules.providers import lib as prov
+    from suijin.server.providers import lib as prov
 
     part1 = 'data: {"choices":[{"delta":{"content":"don'.encode("utf-8")
     part2 = '’t stop"}}]}'.encode("utf-8")
@@ -91,7 +91,7 @@ def test_stream_encoding_is_forced_before_iteration():
     the source forces UTF-8 and iterates raw bytes."""
     import inspect
 
-    from suijin.modules.providers import lib as prov
+    from suijin.server.providers import lib as prov
 
     src = inspect.getsource(prov._stream_chat)
     assert 'resp.encoding = "utf-8"' in src
@@ -112,7 +112,7 @@ def test_duplicate_cookie_names_do_not_discard_the_response(monkeypatch):
     dict(jar) and threw away a successful robots.txt fetch."""
     import requests
 
-    from suijin.modules.tools.lib import http_tools
+    from suijin.server.tools.lib import http_tools
 
     jar = requests.cookies.RequestsCookieJar()
     jar.set("ak_bmsc", "AAA", domain=".nvidia.com", path="/")
@@ -128,8 +128,8 @@ def test_duplicate_cookie_names_do_not_discard_the_response(monkeypatch):
             return _FakeResp()
 
     monkeypatch.setattr(http_tools, "global_session", _Sess())
-    monkeypatch.setattr("suijin.modules.tools.lib.session_aware.is_rate_limited", lambda url: False)
-    monkeypatch.setattr("suijin.modules.tools.lib.session_aware.record_response", lambda *a, **k: None)
+    monkeypatch.setattr("suijin.server.tools.lib.session_aware.is_rate_limited", lambda url: False)
+    monkeypatch.setattr("suijin.server.tools.lib.session_aware.record_response", lambda *a, **k: None)
 
     out = http_tools.http_request("GET", "https://nvidia.com/robots.txt")
     assert out.startswith("Status: 200"), out[:200]
@@ -143,7 +143,7 @@ def test_duplicate_cookie_names_do_not_discard_the_response(monkeypatch):
 def test_repeat_nag_ignores_errored_calls():
     """Two FAILED calls + one retry is the agent working around a bug, not
     a rut — no 'STOP and try a DIFFERENT approach' nag."""
-    from suijin.modules.agent.lib.supervisor import _detect_repeating_tool
+    from suijin.server.agent.lib.supervisor import _detect_repeating_tool
 
     trace = [
         {"tool_name": "http_request", "success": False, "error_class": "http_error"},
@@ -154,7 +154,7 @@ def test_repeat_nag_ignores_errored_calls():
 
 
 def test_repeat_nag_still_fires_on_real_repetition():
-    from suijin.modules.agent.lib.supervisor import _detect_repeating_tool
+    from suijin.server.agent.lib.supervisor import _detect_repeating_tool
 
     trace = [
         {"tool_name": "http_request", "success": True},
@@ -166,7 +166,7 @@ def test_repeat_nag_still_fires_on_real_repetition():
 
 
 def test_repeat_nag_counts_only_the_recent_window():
-    from suijin.modules.agent.lib.supervisor import _detect_repeating_tool
+    from suijin.server.agent.lib.supervisor import _detect_repeating_tool
 
     trace = [
         {"tool_name": "nmap_scan", "success": True},
@@ -187,7 +187,7 @@ class TestAskAnswerNamesTheTarget:
     FINAL and about any host in it being the approved target."""
 
     def test_target_regex_matches_hosts_and_ips(self):
-        from suijin.modules.redteam.lib.redteamer import _ANSWER_TARGET_RE
+        from suijin.server.redteam.lib.redteamer import _ANSWER_TARGET_RE
 
         assert _ANSWER_TARGET_RE.search("test nvidia.com and stay low volume")
         assert _ANSWER_TARGET_RE.search("go for www.nvidia.com")
@@ -200,7 +200,7 @@ class TestAskAnswerNamesTheTarget:
         objective — a suffix at the end of a 13k-character order is never
         seen, which is exactly what read as 'the order was repeated'."""
 
-        from suijin.modules.redteam.lib import redteamer
+        from suijin.server.redteam.lib import redteamer
 
         src = inspect_source(redteamer)
         # the built objective must start with the marker, not end with it
@@ -211,7 +211,7 @@ class TestAskAnswerNamesTheTarget:
     def test_designation_and_confirmation_both_persist(self):
         import inspect
 
-        from suijin.modules.redteam.lib import redteamer
+        from suijin.server.redteam.lib import redteamer
 
         src = inspect.getsource(redteamer)
         assert "_names_target or _looks_like_scope_confirmation(answer)" in src

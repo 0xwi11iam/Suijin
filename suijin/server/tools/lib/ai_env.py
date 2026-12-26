@@ -18,7 +18,7 @@ from pathlib import Path
 
 
 def _state_path() -> Path:
-    from suijin.modules.platform.lib.workspace import state_dir
+    from suijin.server.platform.lib.workspace import state_dir
 
     return state_dir() / "vars.json"
 
@@ -202,7 +202,7 @@ _TOOL_CATEGORIES = {
 def tools(category: str = "") -> str:
     """Quick categorized tool reference. tools() shows all categories.
     tools('attack') shows only attack tools."""
-    from suijin.modules.tools.lib.dispatch import _build_routes
+    from suijin.server.tools.lib.dispatch import _build_routes
 
     routes = _build_routes({})
     cat = (category or "").lower().strip()
@@ -241,7 +241,7 @@ def help_tool(name: str = "") -> str:
     """Runtime tool lookup — usage, args, description, related tools.
     help('auth_forge') shows how to use auth_forge.
     help('graphql') shows all graphql-related tools."""
-    from suijin.modules.tools.lib.dispatch import _build_routes
+    from suijin.server.tools.lib.dispatch import _build_routes
 
     routes = _build_routes({})
     name = (name or "").lower().strip()

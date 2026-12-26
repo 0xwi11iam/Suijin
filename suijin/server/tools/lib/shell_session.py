@@ -17,6 +17,7 @@ import subprocess
 import threading
 import time
 import uuid
+from suijin.server.platform.lib.swallow import best_effort
 
 _MAX_SESSIONS = 4
 _IDLE_TTL = 1800  # reap after 30 min untouched
@@ -48,7 +49,7 @@ def _stop_locked(sid: str) -> None:
         s["proc"].terminate()
         s["proc"].wait(timeout=2)
     except Exception:  # noqa: BLE001
-        with contextlib.suppress(Exception):
+        with best_effort("shell_session.py:52 s['proc'].kill()"):
             s["proc"].kill()
 
 

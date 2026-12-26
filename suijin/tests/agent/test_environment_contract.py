@@ -12,7 +12,7 @@ from pathlib import Path
 
 class TestEnvironmentContract:
     def test_prompt_carries_the_machine_contract(self):
-        from suijin.modules.agent.lib.prompts.base import build_agent_system_prompt
+        from suijin.server.agent.lib.prompts.base import build_agent_system_prompt
 
         p = build_agent_system_prompt(
             {"current_phase": "informational", "original_objective": "test https://t.example"}
@@ -27,8 +27,8 @@ class TestEnvironmentContract:
 
     def test_tmp_rewrite_never_touches_var_tmp(self):
         # find the module file via import instead of guessing paths
-        import suijin.modules.tools.lib.terminal as term_mod
-        from suijin.modules.tools.lib.terminal import execute_terminal  # noqa: F401 — module import for source check
+        import suijin.server.tools.lib.terminal as term_mod
+        from suijin.server.tools.lib.terminal import execute_terminal  # noqa: F401 — module import for source check
 
         body = Path(term_mod.__file__).read_text()
         # the contradictory substring check must be gone
@@ -56,7 +56,7 @@ class TestPackRootsV72:
 
         user_root = tmp_path / "user_modules"
         monkeypatch.setattr(loader, "PACK_ROOTS", [Path("/nonexistent-vendored"), user_root])
-        from suijin.modules.tools.lib.self_improve import write_tool
+        from suijin.server.tools.lib.self_improve import write_tool
 
         code = "def env_probe_tool(**kwargs):\n    return 'ok'\n"
         out = write_tool("env_probe_tool", code)

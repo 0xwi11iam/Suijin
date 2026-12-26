@@ -152,13 +152,13 @@ class TestEffortFlows:
 
 class TestPromptCompliance:
     def test_authorization_frame_is_first(self):
-        from suijin.modules.agent.lib.prompts.base import build_agent_system_prompt
+        from suijin.server.agent.lib.prompts.base import build_agent_system_prompt
 
         p = build_agent_system_prompt({"objective": "x"})
         assert p.index("authorized bug bounty engagement") < 600  # the opening
 
     def test_decision_contract_is_a_gate(self):
-        from suijin.modules.agent.lib.prompts.base import build_agent_system_prompt
+        from suijin.server.agent.lib.prompts.base import build_agent_system_prompt
 
         p = build_agent_system_prompt({"objective": "x"})
         assert "protocol violation" in p and "ONE JSON object" in p

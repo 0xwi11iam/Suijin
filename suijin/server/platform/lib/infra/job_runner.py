@@ -1,7 +1,7 @@
 """Background job runner for long-running tool calls.
 
 Manages asyncio Tasks for tools that take >30s (sqlmap, hydra, nmap deep scans).
-Each job's stdout is tee'd to suijin_agent/outputs/<job_id>.log.
+Each job's stdout is tee'd to <workspace>/outputs/<job_id>.log.
 
 Ported and simplified from redamon/agentic/job_runner.py.
 """
@@ -16,7 +16,7 @@ from dataclasses import dataclass, field, fields
 from datetime import datetime, timezone
 from typing import Awaitable, Callable, Optional
 
-from suijin.modules.platform.lib.workspace import WORKSPACE_DIR
+from suijin.server.platform.lib.workspace import WORKSPACE_DIR
 
 # Sandbox config — defined inline
 SANDBOX_CONFIG = {
@@ -61,7 +61,7 @@ def is_command_allowed(command: str) -> bool:
 
 
 def get_sandbox_workdir() -> str:
-    from suijin.modules.platform.lib.workspace import home_dir
+    from suijin.server.platform.lib.workspace import home_dir
 
     workdir = home_dir() / "sandbox"
     workdir.mkdir(parents=True, exist_ok=True)

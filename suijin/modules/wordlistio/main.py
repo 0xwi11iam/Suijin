@@ -22,7 +22,7 @@ def merge_wordlists(files: str = "", pattern: str = "", out: str = "wordlists/me
                         seen.add(w)
         except OSError as e:
             return f"Error reading {p}: {e}"
-    from suijin.modules.platform.lib.workspace import resolve_workspace_path
+    from suijin.server.platform.lib.workspace import resolve_workspace_path
 
     target = Path(out) if Path(out).is_absolute() else resolve_workspace_path(out)
     target.parent.mkdir(parents=True, exist_ok=True)

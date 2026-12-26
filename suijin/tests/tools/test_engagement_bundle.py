@@ -20,12 +20,12 @@ from pathlib import Path
 
 import pytest
 
-from suijin.modules.tools.lib import engagement_bundle as eb
+from suijin.server.tools.lib import engagement_bundle as eb
 
 
 @pytest.fixture(autouse=True)
 def _ws(tmp_path, monkeypatch):
-    import suijin.modules.platform.lib.workspace as ws
+    import suijin.server.platform.lib.workspace as ws
 
     monkeypatch.setattr(ws, "WORKSPACE_DIR", tmp_path)
     ws._reset_engagement()  # hermetic: no engagement pinned from another test
@@ -70,7 +70,7 @@ class TestSave:
         assert "sk-secret" not in json.dumps(man)
 
     def test_exploit_catalog_travels(self):
-        import suijin.modules.tools.lib.exploit_catalog as ec
+        import suijin.server.tools.lib.exploit_catalog as ec
 
         edir = ec._engagement_dir("t")
         (edir / "EXP-001.poc.json").write_text("[]")
@@ -116,7 +116,7 @@ class TestLoad:
             eb.load_engagement(p)
 
     def test_restore_side_files(self):
-        import suijin.modules.tools.lib.exploit_catalog as ec
+        import suijin.server.tools.lib.exploit_catalog as ec
 
         ec._engagement_dir("t").mkdir(parents=True, exist_ok=True)
         (ec._engagement_dir("t") / "catalog.json").write_text("{}")
@@ -134,7 +134,7 @@ class TestResumeWiring:
     def test_resume_seeds_thread_via_update_state(self, monkeypatch, tmp_path):
         """run_red_team(resume_state=...) injects the saved state into the
         fresh thread and skips the objective-injection first turn."""
-        from suijin.modules.redteam.lib import redteamer
+        from suijin.server.redteam.lib import redteamer
 
         injected = {}
 
@@ -317,14 +317,14 @@ class TestRecentBundlesAndPicker:
     def test_pick_empty_inbox(self, capsys, monkeypatch, tmp_path):
         # hermetic: another test's bundles in the shared sandbox
         # engagements root must not leak into the picker
-        import suijin.modules.platform.lib.workspace as ws
+        import suijin.server.platform.lib.workspace as ws
 
         monkeypatch.setattr(ws, "engagements_root", lambda: tmp_path)
         assert eb.pick_bundle() is None
         assert "no saved engagements" in capsys.readouterr().out
 
     def test_load_cmd_no_arg_launches_picker_then_resumes(self, monkeypatch):
-        import suijin.modules.redteam.lib.redteamer as rt
+        import suijin.server.redteam.lib.redteamer as rt
         from suijin.modules.console.lib.cli import run_load_cmd
 
         path = eb.save_engagement("t", "Picked http://one", {}, _state())
@@ -341,10 +341,10 @@ class TestResumeConfigMerge:
         path = eb.save_engagement("t", "obj", {"provider": "zai", "api_key": "sk-real", "ok": 1}, _state())
         captured = {}
 
-        import suijin.modules.platform.lib.config_loader as cl
+        import suijin.server.platform.lib.config_loader as cl
 
         monkeypatch.setattr(cl, "load_config", lambda: {"provider": "deepseek"})
-        import suijin.modules.redteam.lib.redteamer as rt
+        import suijin.server.redteam.lib.redteamer as rt
 
         def _fake_run(config, objective, api_key=None, resume_state=None):
             captured["cfg"] = config
@@ -364,8 +364,8 @@ class TestGroundedReports:
     no-catalog findings stay UNVERIFIED (honest, never inflated)."""
 
     def test_unverified_without_catalog(self, tmp_path):
-        import suijin.modules.platform.lib.workspace as ws
-        from suijin.modules.tools.lib.report_exporter import generate_report
+        import suijin.server.platform.lib.workspace as ws
+        from suijin.server.tools.lib.report_exporter import generate_report
 
         monkeypatch_target = ws.WORKSPACE_DIR
         ws.WORKSPACE_DIR = tmp_path
@@ -385,8 +385,8 @@ class TestGroundedReports:
             ws.WORKSPACE_DIR = monkeypatch_target
 
     def test_remediation_deterministic(self, tmp_path):
-        import suijin.modules.platform.lib.workspace as ws
-        from suijin.modules.tools.lib.report_exporter import generate_report
+        import suijin.server.platform.lib.workspace as ws
+        from suijin.server.tools.lib.report_exporter import generate_report
 
         keep = ws.WORKSPACE_DIR
         ws.WORKSPACE_DIR = tmp_path
@@ -409,7 +409,7 @@ class TestV3BundleLocations:
     the legacy exports/ inbox so old workspaces keep resuming."""
 
     def test_bundle_saved_inside_engagement(self, tmp_path, monkeypatch):
-        import suijin.modules.platform.lib.workspace as ws
+        import suijin.server.platform.lib.workspace as ws
 
         monkeypatch.setattr(ws, "WORKSPACE_DIR", tmp_path)
         ws._reset_engagement()
@@ -418,7 +418,7 @@ class TestV3BundleLocations:
         assert "/engagements/" in str(path) and "/state/" in str(path)
 
     def test_picker_reads_legacy_exports_too(self, tmp_path, monkeypatch):
-        import suijin.modules.platform.lib.workspace as ws
+        import suijin.server.platform.lib.workspace as ws
 
         monkeypatch.setattr(ws, "WORKSPACE_DIR", tmp_path)
         ws._reset_engagement()

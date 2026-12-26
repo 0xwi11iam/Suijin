@@ -1,6 +1,6 @@
 # File I/O (`read_file`, `write_file`)
 
-Read and write files. Relative paths resolve to `suijin_agent/`; absolute paths work everywhere.
+Read and write files. Relative paths resolve to the workspace (`~/.suijin`); absolute paths work everywhere.
 
 ## Installation
 
@@ -11,12 +11,12 @@ Built-in. No installation needed.
 ### read_file
 | Parameter | Required | Description |
 |-----------|----------|-------------|
-| `file_path` | Yes | Path to read. Relative -> `suijin_agent/{path}`. Absolute -> anywhere on system |
+| `file_path` | Yes | Path to read. Relative -> `<workspace>/{path}`. Absolute -> anywhere on system |
 
 ### write_file
 | Parameter | Required | Description |
 |-----------|----------|-------------|
-| `file_path` | Yes | Path to write. Relative -> `suijin_agent/{path}`. Absolute -> anywhere |
+| `file_path` | Yes | Path to write. Relative -> `<workspace>/{path}`. Absolute -> anywhere |
 | `content` | Yes | String content to write. Overwrites existing file |
 
 ## Workflows
@@ -52,9 +52,9 @@ Built-in. No installation needed.
 
 | Input | Resolves to |
 |-------|-------------|
-| `"scripts/test.py"` | `suijin_agent/scripts/test.py` |
+| `"scripts/test.py"` | `<workspace>/scripts/test.py` |
 | `"/etc/passwd"` | `/etc/passwd` (absolute preserved) |
-| `"suijin/config.json"` | `suijin_agent/suijin/config.json` (relative to workspace) |
+| `"suijin/config.json"` | `<workspace>/suijin/config.json` |
 
 ## Tips
 

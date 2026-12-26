@@ -341,7 +341,7 @@ def unexplored_candidates(state: dict) -> list[dict]:
     }
     tested_classes: set[str] = set()
     with contextlib.suppress(Exception):
-        from suijin.modules.tools.lib.coverage import _load
+        from suijin.server.tools.lib.coverage import _load
 
         for key, c in (_load().get("cells") or {}).items():
             if c.get("status") in ("tested_vulnerable", "tested_not_vulnerable", "not_applicable"):
@@ -375,7 +375,7 @@ def red_flags(state: dict) -> list[str]:
     with contextlib.suppress(Exception):
         from collections import Counter
 
-        from suijin.modules.tools.lib.coverage import _load
+        from suijin.server.tools.lib.coverage import _load
 
         cells = [c for c in (_load().get("cells") or {}).values() if isinstance(c, dict)]
         marked = [

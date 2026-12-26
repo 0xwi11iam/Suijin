@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import contextlib
 import threading
+from suijin.server.platform.lib.swallow import best_effort
 
 
 class EventBus:
@@ -43,7 +44,7 @@ class EventBus:
                 self._subs.append(fn)
 
     def unsubscribe(self, fn) -> None:
-        with self._lock, contextlib.suppress(ValueError):
+        with self._lock, best_effort('__init__.py:47 self._subs.remove(fn)'):
             self._subs.remove(fn)
 
     @property

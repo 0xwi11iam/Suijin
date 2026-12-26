@@ -8,7 +8,7 @@ install.ps1, which sets up the container). execute_terminal enforces it.
 import sys
 from unittest import mock
 
-from suijin.modules.tools.lib.terminal import execute_terminal
+from suijin.server.tools.lib.terminal import execute_terminal
 
 
 class TestWindowsGuard:

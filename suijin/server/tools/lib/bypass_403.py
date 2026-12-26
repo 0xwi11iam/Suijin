@@ -82,7 +82,7 @@ def _variants(url: str) -> list[tuple[str, str, dict, str]]:
 def bypass_403(url: str) -> str:
     """Battery of 403-bypass variants; verdict table of what changed."""
     try:
-        from suijin.modules.tools.lib.http_tools import http_request
+        from suijin.server.tools.lib.http_tools import http_request
 
         variants = _variants(url)
         if not variants:

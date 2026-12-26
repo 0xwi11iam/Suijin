@@ -9,7 +9,7 @@ import pytest
 from suijin.modules.knowledge.lib import cve_mirror, kb_tools
 from suijin.modules.knowledge.lib import kb as kbmod
 from suijin.modules.knowledge.lib.kb import compile_kb, kb_diff, read_doc
-from suijin.modules.tools.lib.wordlist_mutator import cewl_words, extract_words, mutate_wordlist
+from suijin.server.tools.lib.wordlist_mutator import cewl_words, extract_words, mutate_wordlist
 
 
 def _make_tar(files: dict[str, str]) -> bytes:
@@ -62,7 +62,7 @@ def kb_env(tmp_path, monkeypatch):
     monkeypatch.setattr(kbmod, "CACHE_DIR", cache)  # used by read_doc defaults
     monkeypatch.setattr(kb_tools, "DB_PATH", db)
     monkeypatch.setattr(kb_tools, "CACHE_DIR", cache)
-    import suijin.modules.platform.lib.workspace as pws
+    import suijin.server.platform.lib.workspace as pws
 
     monkeypatch.setattr(pws, "WORKSPACE_DIR", ws)
     monkeypatch.setattr(pws, "resolve_workspace_path", lambda p: (ws / p).resolve())
@@ -90,7 +90,7 @@ class TestKbRead:
             read_doc("shared_name", cache_dir=kb_env["cache"])
 
     def test_kb_read_agent_tool(self, kb_env, monkeypatch):
-        from suijin.modules.tools.lib import dispatch
+        from suijin.server.tools.lib import dispatch
 
         out = dispatch.route_tool("kb_read", {"path": "_gtfobins/awk"}, {})
         assert "[gtfobins]" in out
@@ -211,7 +211,7 @@ class TestKevMirror:
         assert cve_mirror.search_kev("totally unrelated thing") == []
 
     def test_search_cve_falls_back_to_kev(self, tmp_path, monkeypatch):
-        from suijin.modules.tools.lib import intel
+        from suijin.server.tools.lib import intel
 
         monkeypatch.setattr(cve_mirror, "CVE_CACHE_DIR", tmp_path)
         monkeypatch.setattr(cve_mirror, "KEV_PATH", tmp_path / "kev.json")
@@ -256,7 +256,7 @@ class TestKevMirror:
 
 class TestMutateWordlist:
     def test_expansion(self, tmp_path, monkeypatch):
-        from suijin.modules.tools.lib import wordlist_mutator as wm
+        from suijin.server.tools.lib import wordlist_mutator as wm
 
         monkeypatch.setattr(wm, "WORKSPACE_DIR", tmp_path)
         monkeypatch.setattr(wm, "resolve_workspace_path", lambda p: (tmp_path / p).resolve())
@@ -283,7 +283,7 @@ class TestCewl:
         assert all(len(w) >= 3 for w in words)
 
     def test_cewl_fetches_and_writes(self, tmp_path, monkeypatch):
-        from suijin.modules.tools.lib import wordlist_mutator as wm
+        from suijin.server.tools.lib import wordlist_mutator as wm
 
         monkeypatch.setattr(wm, "WORKSPACE_DIR", tmp_path)
         monkeypatch.setattr(wm, "resolve_workspace_path", lambda p: (tmp_path / p).resolve())

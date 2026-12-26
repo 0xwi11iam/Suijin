@@ -4,8 +4,8 @@ stealth UA rotation, and the http_request tool surface (mocked transport —
 no network).
 """
 
-from suijin.modules.tools.lib import http_tools
-from suijin.modules.tools.lib.session_aware import (
+from suijin.server.tools.lib import http_tools
+from suijin.server.tools.lib.session_aware import (
     RateLimitTracker,
     SessionState,
     get_random_ua,
@@ -90,7 +90,7 @@ class TestHttpRequestTool:
                 sent.update(method=method, url=url, headers=headers, data=data)
                 return resp
 
-        import suijin.modules.platform.lib.runtime as rt
+        import suijin.server.platform.lib.runtime as rt
 
         monkeypatch.setattr(rt, "global_session", FakeGlobal())
         monkeypatch.setattr(http_tools, "global_session", FakeGlobal())
@@ -109,7 +109,7 @@ class TestHttpRequestTool:
 
     def test_rate_limited_short_circuits(self, monkeypatch):
         self._patch_session(monkeypatch, _FakeResp())
-        import suijin.modules.tools.lib.session_aware as sa
+        import suijin.server.tools.lib.session_aware as sa
 
         monkeypatch.setattr(sa, "is_rate_limited", lambda url: True)
         out = http_tools.http_request("GET", "http://throttled.local/")
@@ -123,7 +123,7 @@ class TestHttpRequestTool:
             def request(self, *a, **k):
                 raise ConnectionError("refused")
 
-        import suijin.modules.platform.lib.runtime as rt
+        import suijin.server.platform.lib.runtime as rt
 
         monkeypatch.setattr(rt, "global_session", Boom())
         monkeypatch.setattr(http_tools, "global_session", Boom())

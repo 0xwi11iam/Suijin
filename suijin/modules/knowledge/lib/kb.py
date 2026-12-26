@@ -30,7 +30,7 @@ def _workspace_caches() -> Path:
     """The workspace caches dir (v4.1: runtime data lives in the agent
     workspace, not the package). Monkeypatch-friendly: tests may setattr
     DB_PATH / CACHE_DIR directly — this only feeds the DEFAULTS below."""
-    from suijin.modules.platform.lib.workspace import WORKSPACE_DIR
+    from suijin.server.platform.lib.workspace import WORKSPACE_DIR
 
     d = WORKSPACE_DIR / "cache"
     return d
@@ -167,7 +167,7 @@ def fetch_source(name: str, force: bool = False, cache_dir: Path | None = None, 
 
 
 def _default_session():
-    from suijin.modules.platform.lib.runtime import global_session
+    from suijin.server.platform.lib.runtime import global_session
 
     return global_session
 

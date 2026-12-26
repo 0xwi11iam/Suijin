@@ -19,6 +19,7 @@ import contextlib
 import os
 import shutil
 import subprocess
+from suijin.server.platform.lib.swallow import best_effort
 
 BOX_WS = "/opt/suijin-ws"
 BOX_STATE = f"{BOX_WS}/.box-state.json"
@@ -40,7 +41,7 @@ def box_name() -> str:
     (an adopted container) > the managed default. Validated lazily —
     a broken config never breaks the box layer."""
     with contextlib.suppress(Exception):
-        from suijin.modules.platform.lib.config_loader import load_config
+        from suijin.server.platform.lib.config_loader import load_config
 
         n = str((load_config() or {}).get("container", {}).get("name") or "").strip()
         if n:
@@ -93,7 +94,7 @@ def detect_engine(interactive: bool = True) -> str:
 def _configured_engine() -> str:
     """The persisted engine choice, if any (config container.engine)."""
     with contextlib.suppress(Exception):
-        from suijin.modules.platform.lib.config_loader import load_config
+        from suijin.server.platform.lib.config_loader import load_config
 
         c = str((load_config() or {}).get("container", {}).get("engine") or "").strip().lower()
         if c in (ENGINE_ORB, ENGINE_DOCKER):
@@ -124,11 +125,11 @@ def _prompt_engine() -> str:
 
 def _persist_engine(choice: str) -> None:
     """Remember the pick so it is asked exactly once."""
-    with contextlib.suppress(Exception):
+    with best_effort("engine.py:128 p.write_text(json.dumps(cfg, indent=2), encoding='utf-8')"):
         import json
         from pathlib import Path
 
-        from suijin.modules.platform.lib.config_loader import CONFIG_PATH
+        from suijin.server.platform.lib.config_loader import CONFIG_PATH
 
         p = Path(CONFIG_PATH)
         cfg = {}
@@ -166,7 +167,7 @@ def docker_host_pin() -> str:
     if v:
         return v
     with contextlib.suppress(Exception):
-        from suijin.modules.platform.lib.config_loader import load_config
+        from suijin.server.platform.lib.config_loader import load_config
 
         v = str((load_config() or {}).get("container", {}).get("docker_host") or "").strip()
         if v:
@@ -216,7 +217,7 @@ def docker_context_pin() -> str:
     if v:
         return v
     with contextlib.suppress(Exception):
-        from suijin.modules.platform.lib.config_loader import load_config
+        from suijin.server.platform.lib.config_loader import load_config
 
         v = str((load_config() or {}).get("container", {}).get("docker_context") or "").strip()
         if v:
@@ -300,7 +301,7 @@ def box_memory_mib() -> int:
     machine, not a fixed slab (operator 2026-12-16: nothing unbounded, budgets
     are shares)."""
     with contextlib.suppress(Exception):
-        from suijin.modules.platform.lib.config_loader import load_config
+        from suijin.server.platform.lib.config_loader import load_config
 
         configured = int((load_config() or {}).get("container", {}).get("memory_mb") or 0)
         if configured > 0:

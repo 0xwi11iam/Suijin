@@ -2,8 +2,8 @@
 
 import json
 
-from suijin.modules.agent.lib.compact import compact, history_chars, needs_compaction
-from suijin.modules.agent.lib.verify import peer_review, render_review, verify_findings
+from suijin.server.agent.lib.compact import compact, history_chars, needs_compaction
+from suijin.server.agent.lib.verify import peer_review, render_review, verify_findings
 
 
 def _route(tool, args, config):

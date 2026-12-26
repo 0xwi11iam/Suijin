@@ -6,7 +6,7 @@ import json
 
 class TestExtractors:
     def test_nmap_ports_services(self):
-        from suijin.modules.agent.lib.target_board import extract_from_output
+        from suijin.server.agent.lib.target_board import extract_from_output
 
         out = "PORT      STATE SERVICE VERSION\n22/tcp    open  ssh     OpenSSH 8.4p1\n443/tcp   open  https   nginx 1.18.0"
         upd = extract_from_output("execute_terminal", {"cmd": "nmap -sV"}, out)
@@ -14,14 +14,14 @@ class TestExtractors:
         assert any("nginx" in s for s in upd["services"])
 
     def test_nmap_does_not_eat_closed_ports(self):
-        from suijin.modules.agent.lib.target_board import extract_from_output
+        from suijin.server.agent.lib.target_board import extract_from_output
 
         out = "22/tcp  closed ssh\n443/tcp open  https"
         upd = extract_from_output("nmap", {}, out)
         assert 443 in upd["ports"] and 22 not in upd["ports"]
 
     def test_http_tech_from_headers(self):
-        from suijin.modules.agent.lib.target_board import extract_from_output
+        from suijin.server.agent.lib.target_board import extract_from_output
 
         out = "Status: 200\nHeaders: {'Server': 'cloudflare', 'X-Powered-By': 'PHP/7.4'}"
         upd = extract_from_output("http_request", {"url": "https://t.co/x"}, out)
@@ -29,33 +29,33 @@ class TestExtractors:
         assert any("PHP" in t for t in upd["technologies"])
 
     def test_endpoint_recorded_from_url(self):
-        from suijin.modules.agent.lib.target_board import extract_from_output
+        from suijin.server.agent.lib.target_board import extract_from_output
 
         upd = extract_from_output("http_request", {"url": "https://api.t.co/v1/users?page=2"}, "Status: 404")
         assert any("api.t.co/v1/users" in e for e in upd["endpoints"])
 
     def test_bundle_routes(self):
-        from suijin.modules.agent.lib.target_board import extract_from_output
+        from suijin.server.agent.lib.target_board import extract_from_output
 
         bundle = "== ROUTES (2) ==\n  /api/login\n  /admin/panel"
         upd = extract_from_output("js_bundle_analyze", {"url": "https://t.co/a.js"}, bundle)
         assert "/api/login" in upd["endpoints"] and "/admin/panel" in upd["endpoints"]
 
     def test_credentials_harvested(self):
-        from suijin.modules.agent.lib.target_board import extract_from_output
+        from suijin.server.agent.lib.target_board import extract_from_output
 
         upd = extract_from_output("http_request", {}, "leak: AKIAIOSFODNN7EXAMPLE")
         assert upd["credentials"][0]["kind"] == "AWS key"
 
     def test_nothing_from_noise(self):
-        from suijin.modules.agent.lib.target_board import extract_from_output
+        from suijin.server.agent.lib.target_board import extract_from_output
 
         assert extract_from_output("http_request", {"url": "https://t.co/"}, "Status: 200\nBody:\nhello") == {}
 
 
 class TestMerge:
     def test_merge_dedupe_and_grew(self):
-        from suijin.modules.agent.lib.target_board import merge_updates
+        from suijin.server.agent.lib.target_board import merge_updates
 
         b1, g1 = merge_updates({}, {"ports": [80, 443]})
         assert g1 and b1["ports"] == [80, 443]
@@ -65,14 +65,14 @@ class TestMerge:
         assert not g3  # idempotent — no growth signal without new intel
 
     def test_creds_merge_by_value(self):
-        from suijin.modules.agent.lib.target_board import merge_updates
+        from suijin.server.agent.lib.target_board import merge_updates
 
         b, _ = merge_updates({}, {"credentials": [{"kind": "k", "value": "v1"}]})
         b, g = merge_updates(b, {"credentials": [{"kind": "k", "value": "v1"}, {"kind": "k", "value": "v2"}]})
         assert g and len(b["credentials"]) == 2
 
     def test_caps(self):
-        from suijin.modules.agent.lib.target_board import _CAP, merge_updates
+        from suijin.server.agent.lib.target_board import _CAP, merge_updates
 
         b, _ = merge_updates({}, {"ports": list(range(500))})
         assert len(b["ports"]) == _CAP
@@ -80,7 +80,7 @@ class TestMerge:
 
 class TestRender:
     def test_board_renders_sections(self):
-        from suijin.modules.agent.lib.target_board import render_board
+        from suijin.server.agent.lib.target_board import render_board
 
         r = render_board(
             {"ports": [22, 443], "endpoints": ["/a", "/b"], "credentials": [{"kind": "AWS key", "value": "AKIA…"}]},
@@ -91,7 +91,7 @@ class TestRender:
         assert "RUNNING background jobs: j1, j2" in r
 
     def test_empty_board_honest(self):
-        from suijin.modules.agent.lib.target_board import render_board
+        from suijin.server.agent.lib.target_board import render_board
 
         assert "nothing recorded yet" in render_board({})
 
@@ -100,7 +100,7 @@ class TestExecuteSeam:
     def test_successful_tool_merges_board_and_sets_grew(self):
         """The wiring: a successful nmap result must populate target_info
         and set the honest growth flag the stall counter reads."""
-        from suijin.modules.agent.lib.nodes.execute_tool_node import execute_tool_node
+        from suijin.server.agent.lib.nodes.execute_tool_node import execute_tool_node
 
         nmap_out = (
             "Starting Nmap\nPORT   STATE SERVICE VERSION\n"
@@ -125,7 +125,7 @@ class TestExecuteSeam:
         assert any("nginx" in s for s in out["target_info"]["services"])
 
     def test_failed_tool_leaves_board_alone(self):
-        from suijin.modules.agent.lib.nodes.execute_tool_node import execute_tool_node
+        from suijin.server.agent.lib.nodes.execute_tool_node import execute_tool_node
 
         out = asyncio.run(
             execute_tool_node(
@@ -146,7 +146,7 @@ class TestExecuteSeam:
 
 class TestThinkRendersBoard:
     def test_context_block_carries_the_board(self):
-        from suijin.modules.agent.lib.nodes import think_node as tn
+        from suijin.server.agent.lib.nodes import think_node as tn
 
         captured = {}
 
@@ -179,7 +179,7 @@ class TestThinkRendersBoard:
         dict with itself (the always-False bug)."""
         import inspect
 
-        from suijin.modules.agent.lib.nodes import think_node as tn
+        from suijin.server.agent.lib.nodes import think_node as tn
 
         src = inspect.getsource(tn.think_node)
         assert "_target_grew_last_step" in src
@@ -191,7 +191,7 @@ class TestH2JobSemantics:
     (fireteam symmetry), waits never self-background, status untruncated."""
 
     def _mkjob(self, monkeypatch, tmp_path, jid="j1", status="done", output="x" * 2000, announce=True):
-        import suijin.modules.tools.lib.job_registry as jr
+        import suijin.server.tools.lib.job_registry as jr
 
         monkeypatch.setattr(
             jr,
@@ -253,8 +253,8 @@ class TestH2JobSemantics:
         never become a background job itself (the old absurdity)."""
         import time as _t
 
-        from suijin.modules.agent.lib.nodes.execute_tool_node import execute_tool_node
-        from suijin.modules.tools.lib import job_registry as jr
+        from suijin.server.agent.lib.nodes.execute_tool_node import execute_tool_node
+        from suijin.server.tools.lib import job_registry as jr
 
         jid = jr.spawn("sleeper", {"cmd": "sleep 8"}, lambda n, a, c: _t.sleep(8) or "done")
         try:
@@ -283,7 +283,7 @@ class TestH2JobSemantics:
         break the takeover and resume the AI mid-verification)."""
         import time as _t
 
-        from suijin.modules.agent.lib.nodes.execute_tool_node import execute_tool_node
+        from suijin.server.agent.lib.nodes.execute_tool_node import execute_tool_node
 
         def slow_verifier(name, args, cfg):
             _t.sleep(11)  # past the 10s auto-bg threshold

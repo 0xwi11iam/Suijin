@@ -34,7 +34,7 @@ def on_finding_confirmed(state: dict, finding: dict) -> None:
     chain record and are merged into graph state at drain time."""
     global _PENDING_HANDOFF
     with contextlib.suppress(Exception):
-        from suijin.modules.agent.lib.reflex.hypotheses import add_chain_hypotheses
+        from suijin.server.agent.lib.reflex.hypotheses import add_chain_hypotheses
 
         iteration = int((state or {}).get("current_iteration") or 0)
         rec = {

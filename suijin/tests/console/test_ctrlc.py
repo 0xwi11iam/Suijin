@@ -13,8 +13,8 @@ class TestWelcomePromptCtrlC:
         with (
             mock.patch.object(builtins, "input", side_effect=KeyboardInterrupt),
             mock.patch("rich.console.Console.print"),
-            mock.patch("suijin.modules.platform.lib.runtime.init_runtime"),
-            mock.patch("suijin.modules.tools.lib.availability.startup_banner", return_value=""),
+            mock.patch("suijin.server.platform.lib.runtime.init_runtime"),
+            mock.patch("suijin.server.tools.lib.availability.startup_banner", return_value=""),
         ):
             # main() should return WITHOUT raising after ^C at the prompt
             m.main()
@@ -25,8 +25,8 @@ class TestWelcomePromptCtrlC:
         with (
             mock.patch.object(builtins, "input", side_effect=EOFError),
             mock.patch("rich.console.Console.print"),
-            mock.patch("suijin.modules.platform.lib.runtime.init_runtime"),
-            mock.patch("suijin.modules.tools.lib.availability.startup_banner", return_value=""),
+            mock.patch("suijin.server.platform.lib.runtime.init_runtime"),
+            mock.patch("suijin.server.tools.lib.availability.startup_banner", return_value=""),
         ):
             m.main()
 

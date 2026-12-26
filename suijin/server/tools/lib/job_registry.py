@@ -14,6 +14,7 @@ from __future__ import annotations
 import os
 import threading
 import time
+from suijin.server.platform.lib.swallow import best_effort
 
 _jobs: dict[str, dict] = {}
 _job_lock = threading.Lock()
@@ -49,7 +50,7 @@ def spawn(tool_name: str, tool_args: dict, fn, label: str = "") -> str:
                 _jobs.pop(k, None)
 
     def _run():
-        from suijin.modules.tools.lib.result import clear_stream_sink, set_stream_sink
+        from suijin.server.tools.lib.result import clear_stream_sink, set_stream_sink
         from suijin.server.tools.lib.scope import get_scope, scope
 
         # INHERIT THE DISPATCH SCOPE (audit 2026-12-02): a background job is a
@@ -231,7 +232,7 @@ def cancel(job_id: str) -> bool:
                 except (ProcessLookupError, PermissionError, OSError):
                     import contextlib
 
-                    with contextlib.suppress(OSError):
+                    with best_effort('job_registry.py:235 proc.kill()'):
                         proc.kill()  # fallback: direct kill
             j["status"] = "cancelled"
             return True

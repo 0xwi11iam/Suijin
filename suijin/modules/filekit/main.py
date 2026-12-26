@@ -5,7 +5,7 @@ from pathlib import Path
 
 
 def _ws():
-    from suijin.modules.platform.lib.workspace import WORKSPACE_DIR
+    from suijin.server.platform.lib.workspace import WORKSPACE_DIR
 
     return WORKSPACE_DIR
 

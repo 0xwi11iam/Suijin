@@ -106,7 +106,7 @@ def _fireteam_snapshot() -> list:
     """Live fireteam registry (same process as the agent). Guarded — a UI
     render must never crash on agent internals."""
     try:
-        from suijin.modules.agent.lib.nodes.subagent_node import _snapshot
+        from suijin.server.agent.lib.nodes.subagent_node import _snapshot
 
         return _snapshot().get("teams", [])
     except Exception:
@@ -416,7 +416,7 @@ def _crash_log(where: str, exc: BaseException) -> None:
     import traceback
 
     try:
-        from suijin.modules.platform.lib.workspace import WORKSPACE_DIR
+        from suijin.server.platform.lib.workspace import WORKSPACE_DIR
 
         d = WORKSPACE_DIR / "logs"
         d.mkdir(parents=True, exist_ok=True)
@@ -938,7 +938,7 @@ class TypewriterStream:
             if kind == "reasoning":
                 self._ui.console.print(Text(text, style="dim"))
             else:
-                from suijin.modules.tools.lib.formatters import stylize_http_line
+                from suijin.server.tools.lib.formatters import stylize_http_line
 
                 for ln in str(text).split("\n"):
                     if ln.strip():
@@ -1133,7 +1133,7 @@ class EngagementUI:
     # ── strip (the ONLY live region — one stable row) ──────────────────
 
     def _strip(self):
-        from suijin.modules.providers.lib import USAGE
+        from suijin.server.providers.lib import USAGE
 
         tok = int(USAGE.get("input_tokens", 0)) + int(USAGE.get("output_tokens", 0))
         cost = float(USAGE.get("est_cost_usd", 0.0))
@@ -1302,7 +1302,7 @@ class EngagementUI:
         from suijin.client.tui.console_ui import UI_STATE
 
         with contextlib.suppress(Exception):
-            from suijin.modules.providers.lib.model_meta import supported_effort_levels
+            from suijin.server.providers.lib.model_meta import supported_effort_levels
 
             label = str(UI_STATE.get("model_label", "") or "")
             model = label.split()[-1] if label else ""
@@ -1703,7 +1703,7 @@ class EngagementUI:
 
     def iteration_header(self, n: int, phase: str) -> None:
         self._flush()  # a bookkeeping turn with no output event closes here
-        from suijin.modules.providers.lib import USAGE
+        from suijin.server.providers.lib import USAGE
 
         tok = int(USAGE.get("input_tokens", 0)) + int(USAGE.get("output_tokens", 0))
         cost = float(USAGE.get("est_cost_usd", 0.0))
@@ -2046,7 +2046,7 @@ class EngagementUI:
 
     def _log_finding(self, ftype: str, evidence: str) -> None:
         try:
-            from suijin.modules.tools.lib.audit_trail import log_finding
+            from suijin.server.tools.lib.audit_trail import log_finding
 
             log_finding(
                 ftype,
@@ -2103,7 +2103,7 @@ class EngagementUI:
             return
         body_lines = []
         if isinstance(text, dict):
-            from suijin.modules.redteam.lib.intel.drift_analyser import format_cause
+            from suijin.server.redteam.lib.intel.drift_analyser import format_cause
 
             causes = list(text.get("drift_causes", []))[:3]
             body_lines += [Text(f"  {format_cause(c)}", style="dim") for c in causes]

@@ -4,7 +4,7 @@
   "tier": "core",
   "requires": [],
   "provides": ["nodes"],
-  "entry": "suijin.modules.agent.nodes:NodesSubmodule",
+  "entry": "suijin.server.agent.nodes:NodesSubmodule",
   "permissions": ["events.emit"],
   "description": "Graph nodes: think, execute_tool, initialize, generate_response"
 }

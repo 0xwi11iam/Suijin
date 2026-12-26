@@ -6,7 +6,7 @@ import requests
 
 def _stealth_ua() -> str:
     try:
-        from suijin.modules.platform.lib.stealth import user_agent
+        from suijin.server.platform.lib.stealth import user_agent
 
         return user_agent()
     except Exception:  # standalone fallback

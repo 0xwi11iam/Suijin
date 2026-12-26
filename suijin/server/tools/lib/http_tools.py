@@ -373,7 +373,7 @@ def write_file(file_path, content):
     try:
         target.write_text(str(content), encoding="utf-8")
         rel = target.relative_to(_ws().WORKSPACE_DIR) if str(target).startswith(str(_ws().WORKSPACE_DIR)) else None
-        loc = f"suijin_agent/{rel}" if rel else str(target)
+        loc = f"workspace/{rel}" if rel else str(target)
         # ABSOLUTE path first — the shell cwd is the engagement home and the
         # workspace-relative label had to be hand-translated (a live field run
         # mistranslated it twice and lost two iterations to path bugs)

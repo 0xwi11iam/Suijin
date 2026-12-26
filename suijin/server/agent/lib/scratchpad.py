@@ -12,7 +12,7 @@ from pathlib import Path
 
 
 def scratchpad_path() -> Path:
-    from suijin.modules.platform.lib.workspace import state_dir
+    from suijin.server.platform.lib.workspace import state_dir
 
     return state_dir() / "scratchpad.md"
 

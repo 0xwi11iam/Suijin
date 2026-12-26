@@ -21,12 +21,12 @@ import json
 import pytest
 
 from suijin.modules.console.lib import settings_tui as st
-from suijin.modules.providers.lib import (
+from suijin.server.providers.lib import (
     provider_key_env,
     provider_models_endpoint,
     set_provider_key,
 )
-from suijin.modules.providers.lib.registry import CLOUD_KEYS, LOCAL_KEYS, PROVIDER_REGISTRY
+from suijin.server.providers.lib.registry import CLOUD_KEYS, LOCAL_KEYS, PROVIDER_REGISTRY
 
 #: the hand-written code-path providers (their env names live in the
 #: provider layer beside the code that reads them)
@@ -116,7 +116,7 @@ class TestStoringKeys:
     into bundles and read by other tools."""
 
     def test_writes_env_not_config(self, monkeypatch, tmp_path):
-        from suijin.modules.platform.lib import config_loader as cl
+        from suijin.server.platform.lib import config_loader as cl
 
         env_path = tmp_path / ".env"
         env_path.write_text("EXISTING=1\n", encoding="utf-8")
@@ -132,7 +132,7 @@ class TestStoringKeys:
         assert not ok and "no API key" in message
 
     def test_empty_key_is_refused(self, monkeypatch, tmp_path):
-        from suijin.modules.platform.lib import config_loader as cl
+        from suijin.server.platform.lib import config_loader as cl
 
         env_path = tmp_path / ".env"
         env_path.write_text("", encoding="utf-8")

@@ -8,7 +8,7 @@ import os
 
 import pytest
 
-from suijin.modules.redteam.lib.intel import knowledge_graph as kg
+from suijin.server.redteam.lib.intel import knowledge_graph as kg
 
 
 @pytest.fixture(autouse=True)
@@ -22,7 +22,7 @@ def _json_kg_backend(monkeypatch):
     # env alone is not enough: get_backend memoizes per process — a test
     # that ran first could have pinned the live neo4j backend for the
     # whole session (order-dependent writes into the real graph)
-    from suijin.modules.redteam.lib.intel.kg_backend import _invalidate_backend_cache
+    from suijin.server.redteam.lib.intel.kg_backend import _invalidate_backend_cache
 
     _invalidate_backend_cache()
 
@@ -141,7 +141,7 @@ class TestResilience:
 
     def test_agent_routing_roundtrip(self, kg_file):
         # the actual agent surface: check_knowledge/record_finding
-        from suijin.modules.tools.lib.intel import check_knowledge, record_finding
+        from suijin.server.tools.lib.intel import check_knowledge, record_finding
 
         record_finding("10.9.9.9", "blocks", "' OR '1'='1", evidence="403", config={})
         out = check_knowledge("10.9.9.9", payload="' or '1'='1 --", config={})
@@ -150,7 +150,7 @@ class TestResilience:
         assert "Knowledge Graph • 10.9.9.9" in out
 
     def test_record_finding_rejects_bad_type(self):
-        from suijin.modules.tools.lib.intel import record_finding
+        from suijin.server.tools.lib.intel import record_finding
 
         out = record_finding("t", "nonsense_type", "x", config={})
         assert "Invalid finding_type" in out
@@ -181,7 +181,7 @@ class TestNeo4jBackend:
     without a container (CI) and verifies everything when one exists."""
 
     def _kg(self):
-        from suijin.modules.redteam.lib.intel.kg_backend import Neo4jKG
+        from suijin.server.redteam.lib.intel.kg_backend import Neo4jKG
 
         return Neo4jKG(
             "bolt://127.0.0.1:7687",
@@ -233,7 +233,7 @@ class TestBackendStatusLiveness:
     neo4j reads DOWN with the fallback named."""
 
     def test_down_server_reported(self, monkeypatch):
-        from suijin.modules.redteam.lib.intel import kg_backend as kb
+        from suijin.server.redteam.lib.intel import kg_backend as kb
 
         monkeypatch.setenv("SUIJIN_KG_BACKEND", "neo4j")
         monkeypatch.setattr(kb, "_config_backend", lambda: "neo4j")
@@ -244,7 +244,7 @@ class TestBackendStatusLiveness:
     def test_up_server_reported(self, monkeypatch):
         import socket
 
-        from suijin.modules.redteam.lib.intel import kg_backend as kb
+        from suijin.server.redteam.lib.intel import kg_backend as kb
 
         # a port that is genuinely listening: this test process
         srv = socket.socket()
@@ -260,7 +260,7 @@ class TestBackendStatusLiveness:
             srv.close()
 
     def test_no_uri_flagged(self, monkeypatch):
-        from suijin.modules.redteam.lib.intel import kg_backend as kb
+        from suijin.server.redteam.lib.intel import kg_backend as kb
 
         monkeypatch.setenv("SUIJIN_KG_BACKEND", "neo4j")
         monkeypatch.setattr(kb, "_config_backend", lambda: "neo4j")
@@ -269,7 +269,7 @@ class TestBackendStatusLiveness:
         assert "misconfigured" in kb.backend_status()
 
     def test_json_default_mentions_configured_switch(self, monkeypatch):
-        from suijin.modules.redteam.lib.intel import kg_backend as kb
+        from suijin.server.redteam.lib.intel import kg_backend as kb
 
         monkeypatch.setenv("SUIJIN_KG_BACKEND", "json")
         monkeypatch.setattr(kb, "_config_backend", lambda: "json")

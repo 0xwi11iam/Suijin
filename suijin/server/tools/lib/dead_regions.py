@@ -21,6 +21,7 @@ import json
 import time
 from pathlib import Path
 
+from suijin.server.platform.lib.swallow import best_effort
 from suijin.server.platform.lib.workspace import base_dir
 
 
@@ -38,7 +39,7 @@ def _retest_days() -> int:
     """How old a dead verdict may be before it's worth retesting — sites
     change (operator directive). Config ledger.retest_days, default 90."""
     with contextlib.suppress(Exception):
-        from suijin.modules.platform.lib.config_loader import load_config
+        from suijin.server.platform.lib.config_loader import load_config
 
         cfg = load_config() or {}
         return max(1, int(cfg.get("ledger_retest_days", cfg.get("ledger", {}).get("retest_days", 90))))
@@ -84,7 +85,7 @@ def record_dead_region(region: str, reason: str = "", engagement: str = "_defaul
     entry = {"region": region[:300], "reason": reason, "ts": time.time(),
              "target": _target_of(region), "engagement": engagement,
              "agent": __import__("os").environ.get("SUIJIN_IDENTITY", "")}
-    with contextlib.suppress(Exception):
+    with best_effort("dead_regions.py:89 p.write_text('\\n'.join((json.dumps(x) for x in existing[-100"):
         # dedupe: same region declared dead again just refreshes the stamp
         existing = []
         p = _dead_file(engagement)
@@ -96,17 +97,6 @@ def record_dead_region(region: str, reason: str = "", engagement: str = "_defaul
                         existing.append(e)
         existing.append(entry)
         p.write_text("\n".join(json.dumps(x) for x in existing[-100:]) + "\n")
-    # broadcast to live peers on the bus
-    with contextlib.suppress(Exception):
-        from suijin.server.mesh.bus import BusClient
-        from suijin.server.swarm.lifecycle import _bus_addr
-
-        addr = _bus_addr()
-        if addr:
-            bc = BusClient()
-            if bc.connect(addr[0], addr[1], f"dead-{entry['agent'][:12] or 'reporter'}"):
-                bc.publish(f"/engagement/{engagement}/dead", entry)
-                bc.close()
     return (
         f"DEAD REGION RECORDED: {region[:80]} — {reason[:80] or 'no reason given'}\n"
         f"peers skip it for {_retest_days()} days; after that the ledger flips "

@@ -53,7 +53,7 @@ def _llm_timeout() -> int:
         except ValueError:
             pass
     try:
-        from suijin.modules.tools.lib.services import get as _service
+        from suijin.server.tools.lib.services import get as _service
 
         cfg = _service("red_config") or {}
         v = cfg.get("subagent_llm_timeout_s")
@@ -306,7 +306,7 @@ def _tool_reference_text(route_tool_fn=None, task: str = "") -> str:
         pass
     if not full:
         try:
-            from suijin.modules.tools.lib.dispatch import _manifest_reference
+            from suijin.server.tools.lib.dispatch import _manifest_reference
 
             full = _manifest_reference()
         except Exception:  # noqa: BLE001
@@ -357,7 +357,7 @@ async def run_subagent(
     doctrine: str = "",
 ) -> SubagentResult:
     """Run one focused subagent: tight think->execute loop, tolerant parsing."""
-    from suijin.modules.platform.lib.helpers.parsing import try_parse_llm_decision
+    from suijin.server.platform.lib.helpers.parsing import try_parse_llm_decision
 
     subagent_id = uuid.uuid4().hex[:8]
     max_steps = max_steps or MAX_SUBAGENT_STEPS
@@ -542,7 +542,7 @@ _STATE_FILE_NAME = "fireteam.json"
 
 
 def _state_path() -> Path:
-    from suijin.modules.platform.lib.workspace import artifact_dir
+    from suijin.server.platform.lib.workspace import artifact_dir
 
     return artifact_dir("fireteam") / "registry.json"
 
@@ -721,7 +721,7 @@ def collect_finished_teams(max_messages: int = 6) -> list[str]:
             # results returned to the memory?' was no: results lived only
             # in conversation messages and the registry mirror.
             with contextlib.suppress(Exception):
-                from suijin.modules.agent.lib import librarian as _lb
+                from suijin.server.agent.lib import librarian as _lb
 
                 if _lb.active() is not None:
                     _lb.observe("fireteam", {"target": r.task[:120]}, f"{status}: {r.findings}", iteration=0)

@@ -14,7 +14,7 @@ import sys
 
 import pytest
 
-import suijin.modules.platform.lib.config_loader as cl
+import suijin.server.platform.lib.config_loader as cl
 
 
 @pytest.fixture(autouse=True)
@@ -79,7 +79,7 @@ class TestPathOverrides:
     """
 
     def _paths(self, tmp_path, **env):
-        code = "import suijin.modules.platform.lib.config_loader as cl;print(cl.CONFIG_PATH);print(cl.ENV_PATH)"
+        code = "import suijin.server.platform.lib.config_loader as cl;print(cl.CONFIG_PATH);print(cl.ENV_PATH)"
         out = subprocess.run(
             [sys.executable, "-c", code],
             capture_output=True,
@@ -103,7 +103,7 @@ class TestPathOverrides:
     def test_absent_overrides_keep_the_in_tree_defaults(self, tmp_path):
         """No env ⇒ the operator's own config.json/.env, unchanged."""
         env = {k: v for k, v in os.environ.items() if k not in ("SUIJIN_CONFIG", "SUIJIN_ENV")}
-        code = "import suijin.modules.platform.lib.config_loader as cl;print(cl.CONFIG_PATH);print(cl.ENV_PATH)"
+        code = "import suijin.server.platform.lib.config_loader as cl;print(cl.CONFIG_PATH);print(cl.ENV_PATH)"
         out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, env=env, timeout=120)
         assert out.returncode == 0, out.stderr[-500:]
         cfg, dotenv = out.stdout.strip().splitlines()[-2:]
@@ -119,7 +119,7 @@ class TestPathOverrides:
         """It is not just a constant: the loader follows it end to end."""
         target = tmp_path / "profile.json"
         target.write_text(json.dumps({"provider": "qwen_cn"}), encoding="utf-8")
-        code = "import suijin.modules.platform.lib.config_loader as cl;print(cl.load_config().get('provider'))"
+        code = "import suijin.server.platform.lib.config_loader as cl;print(cl.load_config().get('provider'))"
         out = subprocess.run(
             [sys.executable, "-c", code],
             capture_output=True,

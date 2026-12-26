@@ -9,7 +9,7 @@ from __future__ import annotations
 
 
 def rows_record_fact(summary: str = "", evidence: str = "", asset_id: str = "", observed: bool = True, confidence: float = 0.8) -> str:
-    from suijin.modules.agent.lib.rows import record_fact
+    from suijin.server.agent.lib.rows import record_fact
 
     if not str(summary or "").strip():
         return "Error: summary required (one line, the conclusion — not one per request)"
@@ -21,7 +21,7 @@ def rows_record_fact(summary: str = "", evidence: str = "", asset_id: str = "", 
 
 
 def rows_insert_asset(name: str = "", atype: str = "", parent: str = "") -> str:
-    from suijin.modules.agent.lib.rows import insert_asset
+    from suijin.server.agent.lib.rows import insert_asset
 
     if not str(name or "").strip() or not str(atype or "").strip():
         return "Error: name and type required (root_domain|subdomain|ip|service|app|endpoint)"
@@ -33,7 +33,7 @@ def rows_insert_asset(name: str = "", atype: str = "", parent: str = "") -> str:
 
 
 def rows_add_intent(text: str = "", parent_fact: str = "") -> str:
-    from suijin.modules.agent.lib.rows import add_intent
+    from suijin.server.agent.lib.rows import add_intent
 
     if not str(text or "").strip():
         return "Error: text required — a verifiable RESULT, not a step (recon/scanning/'verify the bug' are not intents)"
@@ -45,7 +45,7 @@ def rows_add_intent(text: str = "", parent_fact: str = "") -> str:
 
 
 def rows_set_intent(iid: str = "", state: str = "", note: str = "") -> str:
-    from suijin.modules.agent.lib.rows import INTENT_STATES, set_intent_state
+    from suijin.server.agent.lib.rows import INTENT_STATES, set_intent_state
 
     if not iid or state not in INTENT_STATES:
         return f"Error: iid + state required, one of {INTENT_STATES} (exhausted=budget cut it, continue later; blocked=transient, redispatch; done=do not retry)"
@@ -57,6 +57,6 @@ def rows_set_intent(iid: str = "", state: str = "", note: str = "") -> str:
 
 
 def rows_snapshot_tool() -> str:
-    from suijin.modules.agent.lib.rows import snapshot
+    from suijin.server.agent.lib.rows import snapshot
 
     return snapshot()

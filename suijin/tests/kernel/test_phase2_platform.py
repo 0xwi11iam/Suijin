@@ -19,12 +19,12 @@ class TestPlatformModule:
         data = json.loads((SERVER / "platform" / "plugin.json").read_text())
         assert data["id"] == "platform"
         assert data["tier"] == "core"
-        assert data["entry"] == "suijin.modules.platform:PlatformModule"
+        assert data["entry"] == "suijin.server.platform:PlatformModule"
 
     def test_entry_materializes(self):
         from suijin.kernel.controller import _import_entry
 
-        obj = _import_entry("suijin.modules.platform:PlatformModule")
+        obj = _import_entry("suijin.server.platform:PlatformModule")
         assert obj is not None and obj.id == "platform"
 
     def test_boots_via_controller(self, tmp_path, capsys):

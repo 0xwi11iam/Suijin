@@ -61,7 +61,7 @@ def _tool_apt_line(name: str) -> str:
     box-safe. Used by the TUI's manual per-tool install. Built-ins get
     a no-op (nothing to install)."""
     with contextlib.suppress(Exception):
-        from suijin.modules.tools.lib.tool_manifest import install_plan
+        from suijin.server.tools.lib.tool_manifest import install_plan
 
         plan = install_plan(name, "kali")
         return _box_line(plan[0]) if plan else "true"
@@ -469,7 +469,7 @@ def _resolve_plan(tools: list[str]) -> dict[str, tuple[str, str]]:
     the manifest's declared fallbacks (go/pip/gem) — each carrying its
     declared runtime. One batched apt probe (by PACKAGE name) refines
     the apt choice; a failed probe trusts the manifest."""
-    from suijin.modules.tools.lib import tool_manifest as tm
+    from suijin.server.tools.lib import tool_manifest as tm
 
     chains = {t: tm.install_plan(t, "kali") for t in tools}
     apt_lines = {t: next((ln for ln in chains[t] if "apt install" in ln), None) for t in tools}
@@ -510,7 +510,7 @@ def presence_script(tools: list[str]) -> str:
     """One shell script reporting each tool's DECLARED presence
     ('<tool> ok' / '<tool> missing') — any acceptable binary OR a
     python module. Single box round-trip for the TUI tools screen."""
-    from suijin.modules.tools.lib.tool_manifest import verify_checks
+    from suijin.server.tools.lib.tool_manifest import verify_checks
 
     parts = []
     for name in tools:
@@ -528,7 +528,7 @@ def _present(name: str) -> bool:
     binary (nxc OR crackmapexec) or a python module (requests has no
     binary). Installer exit codes lie both ways — this decides."""
     with contextlib.suppress(Exception):
-        from suijin.modules.tools.lib.tool_manifest import verify_checks
+        from suijin.server.tools.lib.tool_manifest import verify_checks
 
         cmds = [
             f'python3 -c "import {value}"' if kind == "python" else f"command -v {value}"
@@ -546,7 +546,7 @@ def _fallback_attempts(name: str, chosen: str) -> list[tuple[str, str]]:
     transforms apply; the chosen line is not repeated."""
     out: list[tuple[str, str]] = []
     with contextlib.suppress(Exception):
-        from suijin.modules.tools.lib.tool_manifest import _line_runtime, install_plan
+        from suijin.server.tools.lib.tool_manifest import _line_runtime, install_plan
 
         seen = {chosen}
         for line in install_plan(name, "kali"):
@@ -613,7 +613,7 @@ def stage_tools(log, progress=None, cancel=None) -> bool:
             log(f"checking {name} (built in / nothing to install)")
             present = _present(name)
         elif rt == "unsupported":
-            from suijin.modules.tools.lib.tool_manifest import platforms_of
+            from suijin.server.tools.lib.tool_manifest import platforms_of
 
             plats = ", ".join(platforms_of(name)) or "none declared"
             log(f"skipping {name} — no install path declared for kali (platforms: {plats})")
@@ -633,7 +633,7 @@ def stage_tools(log, progress=None, cancel=None) -> bool:
         # DECLARED presence is the truth (installer exit codes lie both ways)
         done_tools[name] = {"ok": present, "via": via, "at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
         with contextlib.suppress(Exception):
-            from suijin.modules.tools.lib.tool_manifest import verify_checks
+            from suijin.server.tools.lib.tool_manifest import verify_checks
 
             done_tools[name]["check"] = ",".join(":".join(c) for c in verify_checks(name))
         done_count += 1

@@ -73,7 +73,7 @@ def host_context(policy: dict | None = None, scope: str = "", **kw) -> ToolConte
     pol = dict(policy or {})
     if not pol:
         with contextlib.suppress(Exception):
-            from suijin.modules.platform.lib.config_loader import load_config
+            from suijin.server.platform.lib.config_loader import load_config
 
             pol = dict(load_config() or {})
     kw.setdefault("platform", host_platform())

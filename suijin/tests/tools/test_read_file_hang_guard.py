@@ -13,7 +13,7 @@ import pytest
 
 @pytest.fixture(autouse=True)
 def _ws(tmp_path, monkeypatch):
-    import suijin.modules.platform.lib.workspace as ws
+    import suijin.server.platform.lib.workspace as ws
 
     monkeypatch.setattr(ws, "WORKSPACE_DIR", tmp_path)
     ws._reset_engagement()  # hermetic: no engagement pinned from another test

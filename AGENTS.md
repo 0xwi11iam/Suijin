@@ -92,7 +92,7 @@ default assistant behavior:
   ~/.suijin/config/config.json (scope), then executing the next item. The
   `hunt` agent mode + /hunt command embed these rules — prefer them for hunts.
 - Confirmed findings: paste-ready draft on ~/Desktop same session, recorded in
-  the findings store (swarm.db findings_v2) with AI-defined severity. Severity
+  the findings store (findings_v2) with AI-defined severity. Severity
   is never overridden by any system calculator.
 - Blocked lane → switch to the next queue item immediately. Idling is the only
   unacceptable outcome.
@@ -105,7 +105,7 @@ default assistant behavior:
   screenshots, evidence, artifacts, or target names in comments/tests/docs.
 - All runtime state lives under `~/.suijin`:
   `config/`, `browser/`, `intel/`, `engagements/<slug>/`, `artifacts/`,
-  `logs/`, `swarm/`, `mesh/`, `cache/`, `tmp/`, `backups/`.
+  `logs/`, `mesh/`, `cache/`, `tmp/`, `backups/`.
 - One engagement folder per chat: `engagement.json`, `events.jsonl`, `home/`,
   plus generated `exploits/`, `.notes/`, `reports/`, `state/`, `toollogs/`.
   Global `artifacts/` is only the pre-engagement fallback.

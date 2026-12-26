@@ -53,7 +53,7 @@ def run_setup() -> int:
     changed = False
 
     # ── 1. Provider ──
-    from suijin.modules.providers.lib.registry import PROVIDER_REGISTRY
+    from suijin.server.providers.lib.registry import PROVIDER_REGISTRY
 
     providers = sorted(PROVIDER_REGISTRY.keys())
     console.print("\n[bold]Provider[/bold] — pick one:")
@@ -93,7 +93,7 @@ def run_setup() -> int:
         except (EOFError, KeyboardInterrupt):
             key = ""
         if key:
-            from suijin.modules.providers.lib import set_provider_key
+            from suijin.server.providers.lib import set_provider_key
 
             ok, msg = set_provider_key(prov, key)
             if ok:
@@ -108,7 +108,7 @@ def run_setup() -> int:
     ids, fetch_note = st.fetch_model_ids(prov, config)
     current_model = str(config.get(f"{prov}_model") or "")
     if ids:
-        from suijin.modules.providers.lib import model_meta as _mm
+        from suijin.server.providers.lib import model_meta as _mm
 
         shown = ids[:20]
         if current_model and current_model not in shown:
@@ -174,26 +174,7 @@ def run_setup() -> int:
             console.print(f"  [green]→ {effort}[/green]")
     console.print(f"  effort: [bold]{config.get('intelligence', 'max')}[/bold]")
 
-    # ── 5. Mode ── (basic vs advanced — plain language, no jargon)
-    current_mode = str(config.get("operator_mode") or "basic")
-    console.print("\n[bold]How do you want to work?[/bold]")
-    console.print("  [cyan]1.[/cyan] basic     one agent, the box, normal testing. no swarm.")
-    console.print("  [cyan]2.[/cyan] advanced  swarms of agents, sandboxes, live steering.")
-    try:
-        raw = console.input(f"\n[dim]1-2 (Enter = keep {current_mode}):[/dim] ").strip()
-    except (EOFError, KeyboardInterrupt):
-        raw = ""
-    if raw in ("1", "2"):
-        mode = "basic" if raw == "1" else "advanced"
-        if mode != current_mode:
-            config["operator_mode"] = mode
-            changed = True
-            console.print(f"  [green]→ {mode}[/green]")
-    console.print(f"  mode: [bold]{config.get('operator_mode', 'basic')}[/bold]")
-    if config.get("operator_mode") == "advanced":
-        console.print("  [dim]swarm tools unlocked: suijin swarm … · suijin sandbox …[/dim]")
-
-    # ── 6. Engine pick ── (sandboxes need a container engine; ASK, with
+    # ── 5. Engine pick ── (sandboxes need a container engine; ASK, with
     # detection as the default — never silently assume. Field feedback
     # 2026-11-06: "it assumed orb, should ask me.")
     engines = []
@@ -203,9 +184,9 @@ def run_setup() -> int:
         engines.append(("orbstack", "orbstack (detected) — fastest on mac"))
     if _sh.which("docker"):
         engines.append(("docker", "docker (detected)"))
-    engines.append(("none", "none — skip sandboxed agents for now"))
+    engines.append(("none", "none — skip container tooling for now"))
     current_engine = str(config.get("container", {}).get("engine") or "")
-    console.print("\n[bold]Container engine[/bold] — for sandboxed agents (disposable boxes):")
+    console.print("\n[bold]Container engine[/bold] — for the box and disposable sandboxes:")
     for i, (eng, desc) in enumerate(engines, 1):
         mark = " [green]← current[/green]" if eng == current_engine else ""
         console.print(f"  [cyan]{i}.[/cyan] {desc}{mark}")
@@ -222,9 +203,9 @@ def run_setup() -> int:
         engine = current_engine or engine
     console.print(f"  engine: [bold]{engine}[/bold]")
     if engine == "none":
-        console.print("  [dim]sandboxed agents unavailable; local agents still work[/dim]")
+        console.print("  [dim]container tooling unavailable; local tools still work[/dim]")
 
-    # ── 7. Browser layer offer ── (cookie jar / DOM testing; optional)
+    # ── 6. Browser layer offer ── (cookie jar / DOM testing; optional)
     have_browser = False
     with contextlib.suppress(Exception):
         import importlib.util
@@ -251,14 +232,14 @@ def run_setup() -> int:
     else:
         console.print("\n[bold]Browser layer[/bold]: [green]installed ✓[/green] — [dim]suijin auth to capture sessions[/dim]")
 
-    # ── 8. Save ──
+    # ── 7. Save ──
     if changed:
         st.save_config(config)
         console.print(f"\n[green]✓ saved[/green] → {st.CONFIG_PATH}")
     else:
         console.print("\n[dim]no changes[/dim]")
 
-    # ── 9. Live test ──
+    # ── 8. Live test ──
     console.print("\n[bold]Testing provider…[/bold]")
     result = _test_one_provider(prov, config)
     console.print(f"  {result}")
@@ -269,17 +250,11 @@ def run_setup() -> int:
             f"  provider:  [bold]{prov}[/bold]\n"
             f"  model:     [bold]{config.get(f'{prov}_model', '—')}[/bold]\n"
             f"  effort:    [bold]{config.get('intelligence', 'max')}[/bold]\n"
-            f"  mode:      [bold]{config.get('operator_mode', 'basic')}[/bold]\n"
             f"  engine:    [bold]{engine}[/bold]\n"
             f"  api key:   {st.provider_key_status(prov, config)}\n"
             f"  config:    {st.CONFIG_PATH}\n\n"
             f"  Hunt:      [cyan]suijin engage \"test http://example.com\"[/cyan]\n"
-            f"  Sessions:  [cyan]suijin auth[/cyan]  (live cookie jar)\n"
-            + (
-                "  Swarms:    [cyan]suijin swarm console[/cyan] · [cyan]suijin swarm spawn --sandbox N[/cyan]\n"
-                if config.get("operator_mode") == "advanced"
-                else ""
-            ),
+            f"  Sessions:  [cyan]suijin auth[/cyan]  (live cookie jar)\n",
             title=" ready ",
             border_style="green",
         )
@@ -296,7 +271,7 @@ def run_providers_test() -> int:
     from suijin.modules.console.lib import settings_tui as st
 
     console = Console()
-    from suijin.modules.providers.lib.registry import PROVIDER_REGISTRY
+    from suijin.server.providers.lib.registry import PROVIDER_REGISTRY
 
     console.print("[bold]Testing configured providers:[/bold]\n")
     any_ok = False
@@ -320,7 +295,7 @@ def _test_one_provider(provider: str, config: dict) -> str:
     import time
 
     try:
-        from suijin.modules.providers.lib import generate
+        from suijin.server.providers.lib import generate
 
         cfg = dict(config or {})
         cfg["provider"] = provider

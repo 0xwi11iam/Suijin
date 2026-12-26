@@ -343,7 +343,7 @@ def search_kb(keyword, limit=5):
             res = ""
             for source, path, title, snip in rows:
                 res += f"--- [{source}] {title or path}\n    path: {path}\n    {snip}\n\n"
-            from suijin.modules.platform.lib.runtime import truncate
+            from suijin.server.platform.lib.runtime import truncate
 
             return truncate(res)
         finally:
@@ -392,7 +392,7 @@ def record_finding(target, finding_type, rule, evidence="", config=None):
     # (shared /tmp scratch is the usual culprit).
     import re as _re2
 
-    from suijin.modules.redteam.lib.intel import knowledge_graph as _kgx
+    from suijin.server.redteam.lib.intel import knowledge_graph as _kgx
 
     _CRED_RX = _re2.compile(
         r"(AIza[0-9A-Za-z_-]{30,40}|AKIA[0-9A-Z]{16}|gh[pousr]_[A-Za-z0-9]{30,}|xox[abpr]-[A-Za-z0-9-]{10,}|sk-[A-Za-z0-9]{20,})"
@@ -422,7 +422,7 @@ def record_finding(target, finding_type, rule, evidence="", config=None):
     # not a vulnerability. Recording it would poison the graph.
     import re as _re
 
-    from suijin.modules.agent.lib.attack_memory import is_lab_target as _is_lab
+    from suijin.server.agent.lib.attack_memory import is_lab_target as _is_lab
 
     if _re.search(r"(?:FLAG|HTB)\{", f"{rule} {evidence}", _re.I) and not _is_lab(target):
         return (
@@ -448,7 +448,7 @@ def record_finding(target, finding_type, rule, evidence="", config=None):
     # engagement history, recipes, reviews) understated every run that
     # actually found things. Best-effort: never blocks recording.
     try:
-        from suijin.modules.tools.lib.audit_trail import log_finding
+        from suijin.server.tools.lib.audit_trail import log_finding
 
         log_finding(finding_type, "info", target, rule, (evidence or "")[:500])
     except Exception:  # noqa: BLE001
@@ -456,7 +456,7 @@ def record_finding(target, finding_type, rule, evidence="", config=None):
 
     # claim-time verification — never blocks the recording, only grades it
     try:
-        from suijin.modules.agent.lib.verify import verify_finding
+        from suijin.server.agent.lib.verify import verify_finding
 
         v = verify_finding(
             {"type": finding_type, "target": target, "evidence": evidence or rule, "url": target},
@@ -519,7 +519,7 @@ def _verify_cve_claim(target, rule, evidence) -> str | None:
 def _safe_route(name, args):
     """Best-effort second-evidence dispatch; unknown tools grade as
     unverifiable rather than crashing the recording."""
-    from suijin.modules.tools.lib.dispatch import route_tool
+    from suijin.server.tools.lib.dispatch import route_tool
 
     return route_tool(name, args, {})
 
@@ -531,7 +531,7 @@ def _safe_route(name, args):
 # leaked across hermetic runs, and shipped inside vendored builds.
 def NOTES_DIR():  # noqa: N806 — compat callable for dispatch re-exports
     """The live notes dir (engagement-scoped). Callable, not a path."""
-    from suijin.modules.platform.lib.workspace import notes_dir
+    from suijin.server.platform.lib.workspace import notes_dir
 
     return notes_dir()
 
@@ -543,13 +543,13 @@ def write_note(content, success=True, category="general", engagement=None, confi
     # Agent scratchpad hook (C2): the pad is re-injected on every
     # engagement's first turn — notes become persistent memory.
     try:
-        from suijin.modules.agent.lib.scratchpad import append_note
+        from suijin.server.agent.lib.scratchpad import append_note
 
         append_note(content, category=category)
     except Exception:  # noqa: BLE001 — never break note-taking
         pass
 
-    from suijin.modules.platform.lib.workspace import notes_dir
+    from suijin.server.platform.lib.workspace import notes_dir
 
     notes_dir().mkdir(parents=True, exist_ok=True)
 
@@ -606,7 +606,7 @@ def surface_verdict(surface, verdict, defense="", config=None):
             "at X, output escaped by Y). 'looks safe' clears nothing."
         )
     try:
-        from suijin.modules.platform.lib.workspace import state_dir
+        from suijin.server.platform.lib.workspace import state_dir
 
         ledger = state_dir() / "surface_verdicts.jsonl"
         ledger.parent.mkdir(parents=True, exist_ok=True)

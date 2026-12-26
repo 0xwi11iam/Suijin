@@ -1,8 +1,31 @@
 {
   "type": "object",
-  "required": ["base_url"],
+  "required": [
+    "url"
+  ],
   "properties": {
-    "base_url": {"type": "string", "description": "The base URL to expand surfaces from"},
-    "depth": {"type": "integer", "description": "Expansion depth (default 1)"}
+    "url": {
+      "type": "string",
+      "description": "The URL to expand surfaces from"
+    },
+    "names": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Optional surface names to restrict expansion to"
+    },
+    "include_derived": {
+      "type": "boolean",
+      "description": "Include derived surfaces (default true)"
+    },
+    "timeout": {
+      "type": "integer",
+      "description": "Per-request timeout in seconds (default 15)"
+    },
+    "allow_internal": {
+      "type": "boolean",
+      "description": "Allow internal addresses (default false)"
+    }
   }
 }

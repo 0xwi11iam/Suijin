@@ -43,8 +43,8 @@ def update(state: dict, epi: dict, iteration: int) -> dict:
     blend with decay (momentum — drives don't teleport)."""
     import re
 
-    from suijin.modules.agent.lib.epistemic import high_value_questions, live_surprises, open_questions
-    from suijin.modules.agent.lib.footholds import unexploited
+    from suijin.server.agent.lib.epistemic import high_value_questions, live_surprises, open_questions
+    from suijin.server.agent.lib.footholds import unexploited
 
     d = ensure(state if "_drive" in state else {"_drive": blank()})
 
@@ -119,7 +119,7 @@ def render(d: dict, epi: dict, iteration: int, state: dict | None = None) -> str
     """The agent's own condition — state phrasing, zero imperatives,
     ≤4 lines, nonzero drives only. This is the model reading its own
     wanting the way it reads its board."""
-    from suijin.modules.agent.lib.epistemic import live_surprises, open_questions
+    from suijin.server.agent.lib.epistemic import live_surprises, open_questions
 
     rows = []
     surprises = live_surprises(epi)
@@ -128,7 +128,7 @@ def render(d: dict, epi: dict, iteration: int, state: dict | None = None) -> str
         age = iteration - int(s.get("last_seen", iteration))
         rows.append(f"- UNEXPLAINED: {str(s.get('what', ''))[:90]} ({age} turn(s) unchased)")
     if d.get("ambition", 0) >= 0.3 and state:
-        from suijin.modules.agent.lib.footholds import unexploited
+        from suijin.server.agent.lib.footholds import unexploited
 
         holds = unexploited(state.get("_footholds") or [])
         if holds:
@@ -180,7 +180,7 @@ def reflex_probe(state: dict, epi: dict, d: dict, iteration: int, route_tool_fn)
             return None
         if d.get("interest", 0) < SURPRISE_THRESHOLD:
             return None
-        from suijin.modules.agent.lib.epistemic import live_surprises
+        from suijin.server.agent.lib.epistemic import live_surprises
 
         surprises = live_surprises(epi)
         if not surprises:
@@ -208,7 +208,7 @@ def reflex_probe(state: dict, epi: dict, d: dict, iteration: int, route_tool_fn)
         out = "probe unavailable"
         with contextlib.suppress(Exception):
             out = str(route_tool_fn(tool, args, {}))
-        from suijin.modules.agent.lib.context_distill import distill_result
+        from suijin.server.agent.lib.context_distill import distill_result
 
         return (
             f"DRIVE ACTION (your drive probed an unresolved surprise — you did not choose this): "
@@ -238,7 +238,7 @@ def should_continue(d: dict, epi: dict) -> bool:
     """The continuation criterion: drive energy high + live threads → the
     loop refuses a quiet exit ONCE per engagement (the inverse of the
     depth gate, self-limiting by the one-shot flag the caller holds)."""
-    from suijin.modules.agent.lib.epistemic import live_surprises, open_questions
+    from suijin.server.agent.lib.epistemic import live_surprises, open_questions
 
     if energy(d) < CONTINUATION_ENERGY:
         return False

@@ -41,7 +41,7 @@ _cache: dict = {"mtime": 0.0, "data": None}
 
 
 def _path() -> Path:
-    from suijin.modules.platform.lib.workspace import WORKSPACE_DIR
+    from suijin.server.platform.lib.workspace import WORKSPACE_DIR
 
     return Path(WORKSPACE_DIR) / "cheatsheet.json"
 
@@ -85,7 +85,7 @@ def add(note: str, tag: str = "", source: str = "") -> str:
     # lab-derived entries can be scrubbed/excluded later — content stays
     # target-agnostic, origin never does
     try:
-        from suijin.modules.platform.lib.workspace import engagement_dir as _ed
+        from suijin.server.platform.lib.workspace import engagement_dir as _ed
 
         _dir = _ed()
         origin = _dir.name if _dir and _dir.name != "_default" else ""

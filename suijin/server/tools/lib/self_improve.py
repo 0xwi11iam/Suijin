@@ -28,14 +28,26 @@ def _skills_dir():
     return globals()["BASE_DIR"] / "server" / "agent" / "lib" / "skills"
 
 
-HISTORY_DIR = BASE_DIR.parent / "suijin_agent" / "skill_history"
+#: Skill snapshots live in the workspace (v7.2 layout; the retired repo
+#: suijin_agent/ path would silently orphan every snapshot). Tests point
+#: this at a tmp dir by setting the module attribute (test override point).
+HISTORY_DIR: Path | None = None
+
+
+def _history_dir() -> Path:
+    v = HISTORY_DIR
+    if v is not None:
+        return v
+    from suijin.server.platform.lib.workspace import WORKSPACE_DIR
+
+    return WORKSPACE_DIR / "skill_history"
 
 
 def _snapshot(skill_path: Path, skill_name: str) -> Path | None:
     """Copy the current skill into timestamped history; returns the snapshot."""
     if not skill_path.exists():
         return None
-    hist = HISTORY_DIR / skill_name
+    hist = _history_dir() / skill_name
     hist.mkdir(parents=True, exist_ok=True)
     snap = hist / f"{time.time_ns()}_{time.strftime('%Y%m%d_%H%M%S')}.py"
     shutil.copy2(skill_path, snap)
@@ -48,7 +60,7 @@ def _snapshot(skill_path: Path, skill_name: str) -> Path | None:
 
 def skill_history(skill_name: str) -> list[Path]:
     """Timestamped snapshots for a skill, oldest first."""
-    hist = HISTORY_DIR / skill_name
+    hist = _history_dir() / skill_name
     return sorted(hist.glob("*.py")) if hist.is_dir() else []
 
 

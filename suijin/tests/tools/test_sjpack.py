@@ -9,8 +9,8 @@ import zipfile
 import pytest
 from rich.console import Console
 
-from suijin.modules.platform.lib.safety import scan as sc
-from suijin.modules.tools.lib import sjpack
+from suijin.server.platform.lib.safety import scan as sc
+from suijin.server.tools.lib import sjpack
 
 REPO = sjpack.Path(__file__).resolve().parents[3]
 EXAMPLES = REPO / "examples"
@@ -18,7 +18,7 @@ EXAMPLES = REPO / "examples"
 
 @pytest.fixture(autouse=True)
 def _isolated_ws(tmp_path, monkeypatch):
-    from suijin.modules.platform.lib import workspace as ws
+    from suijin.server.platform.lib import workspace as ws
 
     monkeypatch.setattr(ws, "WORKSPACE_DIR", tmp_path)
     ws._reset_engagement()  # hermetic: no engagement pinned from another test

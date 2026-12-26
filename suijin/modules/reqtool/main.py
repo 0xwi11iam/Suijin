@@ -7,7 +7,7 @@ import requests
 
 def _stealth_ua() -> str:
     try:
-        from suijin.modules.platform.lib.stealth import user_agent
+        from suijin.server.platform.lib.stealth import user_agent
 
         return user_agent()
     except Exception:  # standalone fallback
@@ -51,7 +51,7 @@ def curl_build(method: str = "GET", url: str = "", headers: str = "", body: str 
 def http_download(url: str = "", out: str = "") -> str:
     if not url:
         return "Error: url required"
-    from suijin.modules.platform.lib.workspace import resolve_workspace_path
+    from suijin.server.platform.lib.workspace import resolve_workspace_path
 
     target = resolve_workspace_path(out or "downloads/" + url.rstrip("/").split("/")[-1].split("?")[0])
     try:

@@ -68,7 +68,7 @@ def build_features(state: dict, trace: list) -> dict:
     # cost rate (trailing), guarded — providers may not report dollars
     cost_rate_usd = 0.0
     try:
-        from suijin.modules.providers.lib import get_usage
+        from suijin.server.providers.lib import get_usage
 
         u = get_usage()
         cost_rate_usd = round(float(u.get("est_cost_usd", 0.0)) / max(1, iterations), 5)

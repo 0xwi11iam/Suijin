@@ -11,7 +11,7 @@ from __future__ import annotations
 
 class TestR1Distillation:
     def test_big_result_is_capped_with_a_pointer(self):
-        from suijin.modules.agent.lib.context_distill import DEFAULT_RESULT_CAP, distill_result
+        from suijin.server.agent.lib.context_distill import DEFAULT_RESULT_CAP, distill_result
 
         # must EXCEED the cap (50k since the 2026-10-26 truncation fix) to
         # trigger capping — the old 8k-era input passed through untouched
@@ -22,19 +22,19 @@ class TestR1Distillation:
         assert "full output lives in the audit trail" in out
 
     def test_small_result_passes_through_untouched(self):
-        from suijin.modules.agent.lib.context_distill import distill_result
+        from suijin.server.agent.lib.context_distill import distill_result
 
         small = "Status: 403\nBody:\nforbidden"
         assert distill_result(small) == small
 
     def test_config_cap_is_honored(self):
-        from suijin.modules.agent.lib.context_distill import distill_result
+        from suijin.server.agent.lib.context_distill import distill_result
 
         out = distill_result("X" * 20_000, cap=2_000)
         assert len(out) < 2_500
 
     def test_execute_result_message_is_distilled_and_pin_tagged(self):
-        from suijin.modules.agent.lib.nodes.execute_tool_node import _state_result_message
+        from suijin.server.agent.lib.nodes.execute_tool_node import _state_result_message
 
         msg = _state_result_message(
             "http_request", 120, {"iteration": 3}, "Status: 200\n\n" + "B" * 60_000, {"_run_config": {}}
@@ -63,7 +63,7 @@ class TestR2PinsThroughCompaction:
         ] + [{"role": "user", "content": f"RESULT (nmap_scan, 10ms, iteration {i}):\nscan noise"} for i in range(1, 30)]
 
     def test_pins_survive_compaction_verbatim(self):
-        from suijin.modules.agent.lib.compact import compact
+        from suijin.server.agent.lib.compact import compact
 
         out = compact(self._msgs(), trigger_chars=200, keep_recent=4)
         # the pin block rides verbatim, directly above the kept window
@@ -73,7 +73,7 @@ class TestR2PinsThroughCompaction:
         assert "evidence lines" in pinned[0]["content"]  # verbatim, not header-only
 
     def test_digest_remembers_assistant_decisions(self):
-        from suijin.modules.agent.lib.compact import _summarize_older
+        from suijin.server.agent.lib.compact import _summarize_older
 
         msgs = [
             {
@@ -89,7 +89,7 @@ class TestR2PinsThroughCompaction:
     def test_operator_answers_are_pins(self):
         import inspect
 
-        from suijin.modules.redteam.lib import redteamer
+        from suijin.server.redteam.lib import redteamer
 
         src = inspect.getsource(redteamer)
         assert src.count("[PIN] OPERATOR ANSWER") >= 3
@@ -97,7 +97,7 @@ class TestR2PinsThroughCompaction:
 
 class TestR7Footholds:
     def test_extraction_from_confirmed(self):
-        from suijin.modules.agent.lib.footholds import extract_footholds
+        from suijin.server.agent.lib.footholds import extract_footholds
 
         fh = extract_footholds("EXP-002 CONFIRMED — HIGH CVSS 7.5 : auth bypass on login", iteration=9)
         assert len(fh) == 1
@@ -108,7 +108,7 @@ class TestR7Footholds:
     def test_arming_names_unlocks(self):
         import asyncio
 
-        from suijin.modules.agent.lib.footholds import arm_foothold
+        from suijin.server.agent.lib.footholds import arm_foothold
 
         async def gen(messages, config=None, **kw):
             return "admin panel via the session\ninternal API with the map\nNONE-line-ignored"
@@ -119,7 +119,7 @@ class TestR7Footholds:
         assert fh["status"] == "armed"
 
     def test_you_hold_renders_with_age_and_unnamed_flag(self):
-        from suijin.modules.agent.lib.footholds import render_you_hold
+        from suijin.server.agent.lib.footholds import render_you_hold
 
         fh = [
             {
@@ -135,7 +135,7 @@ class TestR7Footholds:
         assert "5 turns old" in out
 
     def test_unexploited_and_closing(self):
-        from suijin.modules.agent.lib.footholds import close_from_todo, unexploited
+        from suijin.server.agent.lib.footholds import close_from_todo, unexploited
 
         fh = [
             {"capability": "a", "source": "EXP-1", "unlock_targets": ["x"], "born_iter": 1, "status": "armed"},
@@ -148,7 +148,7 @@ class TestR7Footholds:
     def test_depth_gate_refuses_with_unexploited_unlocks(self):
         import inspect
 
-        from suijin.modules.agent.lib.nodes import think_node
+        from suijin.server.agent.lib.nodes import think_node
 
         src = inspect.getsource(think_node)
         assert "depth gate" in src and "weapons on the table" in src
@@ -156,7 +156,7 @@ class TestR7Footholds:
     def test_you_hold_rides_the_phase_order(self):
         import inspect
 
-        from suijin.modules.agent.lib.nodes import think_node
+        from suijin.server.agent.lib.nodes import think_node
 
         src = inspect.getsource(think_node)
         exp_block = src[src.index('"exploitation":') : src.index("}", src.index('"exploitation":'))]
@@ -171,7 +171,7 @@ class TestR3R5R6ContextShape:
     def test_pins_ride_the_embed_first(self):
         import inspect
 
-        from suijin.modules.agent.lib.nodes import think_node
+        from suijin.server.agent.lib.nodes import think_node
 
         src = inspect.getsource(think_node)
         assert "[PINNED — always in context]" in src
@@ -179,12 +179,12 @@ class TestR3R5R6ContextShape:
     def test_guidance_joins_the_ttl(self):
         import inspect
 
-        from suijin.modules.agent.lib.nodes import think_node
+        from suijin.server.agent.lib.nodes import think_node
 
         assert '"OPERATOR GUIDANCE"' in inspect.getsource(think_node)
 
     def test_manifest_carries_section_sizes(self, tmp_path, monkeypatch):
-        from suijin.modules.agent.lib import live_guidance as lg
+        from suijin.server.agent.lib import live_guidance as lg
 
         monkeypatch.setattr(lg, "context_path", lambda: tmp_path / "ctx.md")
         lg.write_context_manifest(

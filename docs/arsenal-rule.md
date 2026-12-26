@@ -16,7 +16,7 @@ and when-to-use. The catalog is per-phase (all tools, all phases). The
 `tool_inventory` tool shows the full kit on demand — catalog tools PLUS
 installed binaries (capability-checked, never guessed).
 
-**Contract test:** `test_every_registered_tool_in_catalog` — the
+**Contract test:** `test_every_registered_tool_in_catalog` (tests/architecture/test_prompt_budget.py) — the
 dispatch routes and the catalog cross-check; a tool routed but invisible
 (that was nmap/gobuster/katana for months) fails CI.
 
@@ -42,7 +42,7 @@ Three passive layers, zero model cooperation required:
 - **indicator firing**: chain templates surface at observation time
 
 One active layer:
-- **the arsenal reminder** (NEW): at iterations {10, 25, 50} the
+- **the arsenal reminder**: retired — no reminder mechanism ships today. The tool catalog itself tells the model what each tool is for.
   supervisor lists HIGH-VALUE tools never used this engagement, each
   with its one-line job, and names the work the agent already did that
   the tool would have done better. Cooldown-gated; fires at most 3× per
@@ -55,7 +55,7 @@ iteration threshold; returns None for a trace that used them.
 ### 4. verified — usage is measured, not hoped for
 
 The engagement trail records every tool call (already: agent_steps.jsonl).
-NEW: the end-of-run audit (end_audit) reports **tool coverage**: which
+The end-of-run audit (`end_audit`) concludes the engagement trail: forced write, markdown export, structured report. It does not report per-tool arsenal usage.
 high-value tools ran, which never did, with the count. The operator
 sees "arsenal usage: 14/22 tools — never used: race_test, dispatch_testers,
 chain_suggest" in the final summary. Chronic gaps are prompt/catalog

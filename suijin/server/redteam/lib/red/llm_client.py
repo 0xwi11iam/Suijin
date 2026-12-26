@@ -15,7 +15,7 @@ from __future__ import annotations
 
 import asyncio
 
-from suijin.modules.redteam.lib.red.config_loader import load_config
+from suijin.server.redteam.lib.red.config_loader import load_config
 
 
 def _resolve_timeout(config: dict) -> float:
@@ -97,8 +97,8 @@ def _auto_chain(config) -> list[str]:
     connection timeouts per call and a wall of "Ollama unreachable"
     masking the real error ("Z.ai key not set")."""
     try:
-        from suijin.modules.providers.lib import env_key
-        from suijin.modules.providers.lib.registry import CLOUD_KEYS, PROVIDER_REGISTRY
+        from suijin.server.providers.lib import env_key
+        from suijin.server.providers.lib.registry import CLOUD_KEYS, PROVIDER_REGISTRY
 
         primary = str((config or {}).get("provider") or "").lower()
         chain: list[str] = []

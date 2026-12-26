@@ -15,7 +15,7 @@ from suijin.server.tools.lib import chain_engine as ce
 @pytest.fixture(autouse=True)
 def _seed_only(monkeypatch, tmp_path):
     """Tests run against the in-tree seed (never an operator workspace copy)."""
-    monkeypatch.setattr("suijin.modules.platform.lib.workspace.WORKSPACE_DIR", tmp_path, raising=False)
+    monkeypatch.setattr("suijin.server.platform.lib.workspace.WORKSPACE_DIR", tmp_path, raising=False)
     # force the seed path even if a workspace config exists
     monkeypatch.setattr(Path, "is_file", lambda self: False, raising=False) if False else None
     return None
@@ -60,7 +60,7 @@ class TestTemplates:
         custom = [{"id": "custom_chain", "name": "operator tune", "indicators": ["zzz"], "steps": [{"tool": "plan"}]}]
         (tmp_path / "config").mkdir(exist_ok=True)
         (tmp_path / "config" / "chain_templates.json").write_text(json.dumps(custom))
-        import suijin.modules.platform.lib.workspace as ws
+        import suijin.server.platform.lib.workspace as ws
 
         monkeypatch.setattr(ws, "WORKSPACE_DIR", tmp_path)
         assert ce.template_ids() == ["custom_chain"]
@@ -131,7 +131,7 @@ class TestLoom:
 
 class TestCatalog:
     def test_chain_tools_visible(self):
-        from suijin.modules.agent.lib.prompts.tool_registry import _ALL_TOOLS, TOOL_REGISTRY
+        from suijin.server.agent.lib.prompts.tool_registry import _ALL_TOOLS, TOOL_REGISTRY
 
         for t in ("chain_suggest", "chain_track"):
             assert t in _ALL_TOOLS and t in TOOL_REGISTRY

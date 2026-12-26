@@ -75,7 +75,7 @@ class JsonKG:
             return {}
 
     def _save(self, data: dict) -> None:
-        from suijin.modules.platform.lib.filelock import atomic_write
+        from suijin.server.platform.lib.filelock import atomic_write
 
         atomic_write(self._path, json.dumps(data, indent=2, default=str))
 
@@ -87,7 +87,7 @@ class JsonKG:
         # critical section so a finding one session records cannot be
         # clobbered by the other's save. Without it, last-writer-wins
         # silently dropped findings (the multi-window bug).
-        from suijin.modules.platform.lib.filelock import locked
+        from suijin.server.platform.lib.filelock import locked
 
         with locked(self._path):
             data = self._load()
@@ -367,7 +367,7 @@ def _env_var(name: str) -> str:
     if val:
         return val
     try:
-        from suijin.modules.platform.lib.config_loader import ENV_PATH
+        from suijin.server.platform.lib.config_loader import ENV_PATH
 
         if not ENV_PATH.is_file():
             return ""
@@ -415,7 +415,7 @@ def get_backend(json_path_fn):
     backend = os.environ.get("SUIJIN_KG_BACKEND", "").lower()
     if not backend:
         try:
-            from suijin.modules.platform.lib.config_loader import load_config
+            from suijin.server.platform.lib.config_loader import load_config
 
             backend = str(load_config().get("kg_backend", "json")).lower()
         except Exception:  # noqa: BLE001 — config problems never block the KG
@@ -425,7 +425,7 @@ def get_backend(json_path_fn):
         path = _env_var("SUIJIN_LADYBUG_PATH")
         if not path:
             try:
-                from suijin.modules.platform.lib.config_loader import load_config
+                from suijin.server.platform.lib.config_loader import load_config
 
                 path = str(load_config().get("ladybug_path", ""))
             except Exception:  # noqa: BLE001
@@ -449,7 +449,7 @@ def get_backend(json_path_fn):
         password = _env_var("SUIJIN_NEO4J_PASSWORD")
         if not uri:
             try:
-                from suijin.modules.platform.lib.config_loader import load_config
+                from suijin.server.platform.lib.config_loader import load_config
 
                 cfg = load_config()
                 uri = str(cfg.get("neo4j_uri", ""))
@@ -513,7 +513,7 @@ def backend_status() -> str:
 
 def _config_backend() -> str:
     try:
-        from suijin.modules.platform.lib.config_loader import load_config
+        from suijin.server.platform.lib.config_loader import load_config
 
         return str(load_config().get("kg_backend", "json")).lower()
     except Exception:  # noqa: BLE001
@@ -526,7 +526,7 @@ def _config_uri() -> str:
 
 def _config_setting(key: str) -> str:
     try:
-        from suijin.modules.platform.lib.config_loader import load_config
+        from suijin.server.platform.lib.config_loader import load_config
 
         return str(load_config().get(key, "") or "")
     except Exception:  # noqa: BLE001

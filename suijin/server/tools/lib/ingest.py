@@ -26,6 +26,7 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlparse
+from suijin.server.platform.lib.swallow import best_effort
 
 
 def _ws_root() -> Path:
@@ -49,7 +50,7 @@ def record_traffic(method: str, url: str, status: int, req_headers: dict,
             body=body_preview[:2000],
         )
     # also append to the engagement's traffic.jsonl (durable, agent-visible)
-    with contextlib.suppress(Exception):
+    with best_effort("ingest.py:53 f.write(json.dumps(entry) + '\\n')"):
         eng = _ws_root() / "engagements" / "_default"
         eng.mkdir(parents=True, exist_ok=True)
         entry = {

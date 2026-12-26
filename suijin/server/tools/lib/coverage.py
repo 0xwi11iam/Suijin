@@ -45,7 +45,7 @@ CLASSES = (
 #: completion — imported from the weaponization engine (single source
 #: of truth for impact weights).
 try:
-    from suijin.modules.agent.lib.weaponization import BLOCKING_MIN_WEIGHT  # noqa: F401
+    from suijin.server.agent.lib.weaponization import BLOCKING_MIN_WEIGHT  # noqa: F401
 except Exception:  # noqa: BLE001 — bridge-less contexts keep a sane default
     BLOCKING_MIN_WEIGHT = 5
 
@@ -61,7 +61,7 @@ def reset() -> None:
 
 
 def _store_path() -> Path:
-    from suijin.modules.platform.lib.workspace import engagement_dir
+    from suijin.server.platform.lib.workspace import engagement_dir
 
     base = Path(engagement_dir())
     return base / "coverage.json"
@@ -126,7 +126,7 @@ def mark(asset: str, vuln_class: str, status: str, evidence: str = "", request_s
         # completion-blocking, so a bare N/A was a free gate-bypass on
         # the crown jewels (authn/sqli/cmdi...). Trivia cells stay free.
         if st == "not_applicable":
-            from suijin.modules.agent.lib.weaponization import class_weight
+            from suijin.server.agent.lib.weaponization import class_weight
 
             if class_weight(vc) >= 5 and len(str(evidence).strip()) < 50:
                 return (
@@ -173,7 +173,7 @@ def untested(assets: list[str], limit: int = 5) -> list[dict]:
     it curling info cells because they sorted the same as the crown
     jewels."""
     try:
-        from suijin.modules.agent.lib.weaponization import class_weight
+        from suijin.server.agent.lib.weaponization import class_weight
 
         d = _load()
         done = {k: c["status"] for k, c in d["cells"].items()}

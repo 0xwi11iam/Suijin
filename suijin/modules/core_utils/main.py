@@ -3,7 +3,7 @@ import importlib.util, os
 
 def _stealth_ua() -> str:
     try:
-        from suijin.modules.platform.lib.stealth import user_agent
+        from suijin.server.platform.lib.stealth import user_agent
 
         return user_agent()
     except Exception:  # standalone fallback
@@ -19,7 +19,7 @@ def _get_tools():
         # CANONICAL import — the old spec_from_file_location force-load
         # created a SECOND dispatch module instance (independent
         # repeat-guard ledgers, drift hazard) shadowing core routes
-        from suijin.modules.tools.lib import dispatch as _dispatch_mod
+        from suijin.server.tools.lib import dispatch as _dispatch_mod
 
         _tools = _dispatch_mod
     return _tools
@@ -35,7 +35,7 @@ def search_kb(keyword, limit=5):
     # through the MODULE attribute, not a frozen from-import binding — the
     # canonicalization made dispatch import at boot (before any hot-patch),
     # and the old frozen call bypassed test patches and runtime swaps
-    from suijin.modules.tools.lib import intel as _intel_mod
+    from suijin.server.tools.lib import intel as _intel_mod
 
     return _intel_mod.search_kb(keyword, limit=limit)
 

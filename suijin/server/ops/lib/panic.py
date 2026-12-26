@@ -43,7 +43,7 @@ def _stop_daemons(dry_run: bool, lines: list[str]) -> None:
     runner's full-save path), never a bare kill, so each lands a final
     record the operator can resume from. Best-effort by design."""
     with contextlib.suppress(Exception):
-        from suijin.modules.ops.lib import daemon
+        from suijin.server.ops.lib import daemon
 
         live = [r for r in daemon._records() if daemon.is_live(r)]
         if not live:

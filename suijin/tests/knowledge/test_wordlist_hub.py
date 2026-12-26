@@ -20,7 +20,7 @@ class _FakeResp:
 
 class TestHub:
     def test_catalog_lists_curated(self, tmp_path, monkeypatch):
-        from suijin.modules.platform.lib import workspace as ws
+        from suijin.server.platform.lib import workspace as ws
 
         monkeypatch.setattr(ws, "WORKSPACE_DIR", tmp_path)
         ws._reset_engagement()  # hermetic: no engagement pinned from another test
@@ -30,7 +30,7 @@ class TestHub:
     def test_fetch_verifies_sha(self, tmp_path, monkeypatch):
         import hashlib
 
-        from suijin.modules.platform.lib import workspace as ws
+        from suijin.server.platform.lib import workspace as ws
 
         monkeypatch.setattr(ws, "WORKSPACE_DIR", tmp_path)
         payload = b"user1\nuser2\n"
@@ -48,7 +48,7 @@ class TestHub:
         assert "unknown name" in wordlist_hub.fetch("nope")
 
     def test_size_cap(self, tmp_path, monkeypatch):
-        from suijin.modules.platform.lib import workspace as ws
+        from suijin.server.platform.lib import workspace as ws
 
         monkeypatch.setattr(ws, "WORKSPACE_DIR", tmp_path)
         big = [b"x" * 65536] * ((wordlist_hub.MAX_BYTES // 65536) + 2)

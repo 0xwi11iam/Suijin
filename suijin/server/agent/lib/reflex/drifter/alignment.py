@@ -15,9 +15,9 @@ from __future__ import annotations
 
 import contextlib
 
-from suijin.modules.agent.lib.reflex.core.client import decide
-from suijin.modules.agent.lib.reflex.core.features import build_features
-from suijin.modules.agent.lib.reflex.core.questions import ABSTAIN
+from suijin.server.agent.lib.reflex.core.client import decide
+from suijin.server.agent.lib.reflex.core.features import build_features
+from suijin.server.agent.lib.reflex.core.questions import ABSTAIN
 
 
 def _score_of(kind: str) -> float:

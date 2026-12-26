@@ -69,7 +69,7 @@ _ERROR_SIGS = [
 
 
 def _traffic_path() -> Path:
-    from suijin.modules.platform.lib.workspace import engagement_dir
+    from suijin.server.platform.lib.workspace import engagement_dir
 
     base = Path(engagement_dir())
     base.mkdir(parents=True, exist_ok=True)
@@ -417,7 +417,7 @@ def _send(req: dict, timeout: int = 30, follow_redirects: bool = False) -> dict:
         throttled = resp.status_code in (429, 503)
         _aimd(success=not throttled, throttled=throttled)
         try:  # session-model capture — the automatic observation layer
-            from suijin.modules.tools.lib.web_session import record_send
+            from suijin.server.tools.lib.web_session import record_send
 
             record_send(req)
         except Exception:  # noqa: BLE001

@@ -7,7 +7,7 @@ import time
 import pytest
 from rich.console import Console
 
-from suijin.modules.tools.lib.run_commands import RunBox
+from suijin.server.tools.lib.run_commands import RunBox
 
 
 def make_box(**kw):
@@ -80,7 +80,7 @@ class TestDispatch:
 class TestLiveHandlers:
     def test_note_written(self, tmp_path, monkeypatch):
 
-        import suijin.modules.platform.lib.workspace as ws
+        import suijin.server.platform.lib.workspace as ws
 
         monkeypatch.setattr(ws, "WORKSPACE_DIR", tmp_path)  # v7.2: idle /note parks at ~/.suijin/artifacts/.notes
         ws._reset_engagement()
@@ -102,7 +102,7 @@ class TestLiveHandlers:
         assert "query required" in out.file.getvalue()
 
     def test_approve_deny_via_box(self, tmp_path, monkeypatch):
-        from suijin.modules.ops.lib import approvals as ap
+        from suijin.server.ops.lib import approvals as ap
 
         monkeypatch.setattr(ap, "APPROVALS_PATH", tmp_path / "a.json")
         monkeypatch.setattr(ap, "SESSION_PATH", tmp_path / "s.json")
@@ -121,7 +121,7 @@ class TestLiveHandlers:
         assert "numeric id" in out.file.getvalue()
 
     def test_cost_reports_tally(self):
-        from suijin.modules.providers import lib as providers
+        from suijin.server.providers import lib as providers
 
         providers.reset_usage()
         providers.USAGE.update(
@@ -141,7 +141,7 @@ class TestLiveHandlers:
         _signal._suijin_interrupted = False
 
     def test_scope_reports_policy(self, monkeypatch, tmp_path):
-        import suijin.modules.ops.lib.governance as gov
+        import suijin.server.ops.lib.governance as gov
 
         pol = tmp_path / "policy.json"
         pol.write_text('{"allowed_target_scopes": ["10.0.0.0/8"]}')
@@ -191,24 +191,24 @@ class TestHitlTerminalApprovals:
 
     @pytest.fixture(autouse=True)
     def _files(self, tmp_path, monkeypatch):
-        from suijin.modules.ops.lib import approvals as ap
+        from suijin.server.ops.lib import approvals as ap
 
         monkeypatch.setattr(ap, "APPROVALS_PATH", tmp_path / "a.json")
         monkeypatch.setattr(ap, "SESSION_PATH", tmp_path / "s.json")
         return ap
 
     def test_blocked_binary_queues_with_reason(self):
-        from suijin.modules.tools.lib import dispatch
+        from suijin.server.tools.lib import dispatch
 
         dispatch.route_tool("execute_terminal", {"cmd": "hydra -l admin -P wl 10.0.0.1"}, {"mode_hitl": True})
-        from suijin.modules.ops.lib.approvals import list_approvals
+        from suijin.server.ops.lib.approvals import list_approvals
 
         items = [i for i in list_approvals() if i["tool"] == "execute_terminal"]
         assert items and items[-1]["args"].get("blocked_binary") == "hydra"
 
     def test_approving_execute_terminal_allows_binary(self):
-        from suijin.modules.ops.lib import approvals as ap
-        from suijin.modules.tools.lib import dispatch, modes
+        from suijin.server.ops.lib import approvals as ap
+        from suijin.server.tools.lib import dispatch, modes
 
         dispatch.route_tool("execute_terminal", {"cmd": "sqlmap -u http://10.0.0.1"}, {"mode_hitl": True})
         item = [i for i in ap.list_approvals() if i["tool"] == "execute_terminal"][-1]
@@ -220,8 +220,8 @@ class TestHitlTerminalApprovals:
         )
 
     def test_denying_reports_in_block_message(self):
-        from suijin.modules.ops.lib import approvals as ap
-        from suijin.modules.tools.lib import dispatch
+        from suijin.server.ops.lib import approvals as ap
+        from suijin.server.tools.lib import dispatch
 
         dispatch.route_tool("execute_terminal", {"cmd": "hydra x"}, {"mode_hitl": True})
         item = [i for i in ap.list_approvals() if i["tool"] == "execute_terminal"][-1]

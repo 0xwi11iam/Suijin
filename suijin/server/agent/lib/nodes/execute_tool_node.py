@@ -14,14 +14,14 @@ logger = logging.getLogger(__name__)
 
 
 def _artifact_dir(name):
-    from suijin.modules.platform.lib.workspace import artifact_dir
+    from suijin.server.platform.lib.workspace import artifact_dir
 
     return artifact_dir(name)
 
 
 def _jr():
     """Tools job registry (lazy: boundary rule)."""
-    from suijin.modules.tools.lib import job_registry
+    from suijin.server.tools.lib import job_registry
 
     return job_registry
 
@@ -45,13 +45,13 @@ def _scoped_tool(route_tool_fn, tool_name: str, tool_args: dict, scope_name: str
 
 
 def _classify_error_class(*a, **k):
-    from suijin.modules.platform.lib.helpers.error_class import classify_error_class
+    from suijin.server.platform.lib.helpers.error_class import classify_error_class
 
     return classify_error_class(*a, **k)
 
 
 def _maybe_offload(*a, **k):
-    from suijin.modules.platform.lib.infra.output_offload import maybe_offload
+    from suijin.server.platform.lib.infra.output_offload import maybe_offload
 
     return maybe_offload(*a, **k)
 
@@ -63,19 +63,19 @@ def __getattr__(name):
 
 
 def _phase_ctx(*a, **k):
-    from suijin.modules.platform.lib.agent_context import set_phase_context
+    from suijin.server.platform.lib.agent_context import set_phase_context
 
     return set_phase_context(*a, **k)
 
 
 def _tenant_ctx(*a, **k):
-    from suijin.modules.platform.lib.agent_context import set_tenant_context
+    from suijin.server.platform.lib.agent_context import set_tenant_context
 
     return set_tenant_context(*a, **k)
 
 
 def _wrap_untrusted(*a, **k):
-    from suijin.modules.platform.lib.prompt_safety import wrap_untrusted
+    from suijin.server.platform.lib.prompt_safety import wrap_untrusted
 
     return wrap_untrusted(*a, **k)
 
@@ -102,7 +102,7 @@ def _harvest_findings(state: dict, tool_name: str, output: str) -> dict:
             return {}
         founds = list(state.get("findings") or [])
         founds.append({"id": m.group(1), "type": "exploit", "title": m.group(2)[:120]})
-        from suijin.modules.agent.lib.engagement import add_finding_to_schema
+        from suijin.server.agent.lib.engagement import add_finding_to_schema
 
         add_finding_to_schema({"id": m.group(1), "title": m.group(2)[:120], "source": "catalog_exploit"})
         return {"findings": founds[-20:]}
@@ -133,7 +133,7 @@ def _satiation_tag(state: dict, tool_name: str, output: str) -> str:
     if tool_name not in _RECON_TOOLS:
         return output
     with contextlib.suppress(Exception):
-        from suijin.modules.agent.lib.weaponization import satiation
+        from suijin.server.agent.lib.weaponization import satiation
 
         if satiation(state).get("saturated"):
             return (
@@ -170,7 +170,7 @@ async def execute_tool_node(state: dict, *, route_tool_fn) -> dict:
         # and the picker text all come from ask.py — this branch makes no
         # parsing decisions of its own. (The live-proved ask loop was two
         # sites disagreeing about where the question lives.)
-        from suijin.modules.agent.lib import ask as _ask
+        from suijin.server.agent.lib import ask as _ask
 
         question = _ask.question_of(tool_args) or "Need guidance. Continue?"
         if _ask.looks_like_auth_question(question):
@@ -260,7 +260,7 @@ async def execute_tool_node(state: dict, *, route_tool_fn) -> dict:
         output, _ = _maybe_offload(tool_name, str(result))
         output = _satiation_tag(state, tool_name, str(output))
         with contextlib.suppress(Exception):
-            from suijin.modules.agent.lib.loop_detection import record_tool_output
+            from suijin.server.agent.lib.loop_detection import record_tool_output
 
             record_tool_output(tool_name, tool_args, output)
         duration_ms = int((_time.monotonic() - _t0_sync) * 1000)
@@ -299,7 +299,7 @@ async def execute_tool_node(state: dict, *, route_tool_fn) -> dict:
         # everything — payload probes, fuzzing, compares. When the args smell
         # like a job a better tool owns, the result says so (advisory).
         with contextlib.suppress(Exception):
-            from suijin.modules.agent.lib.tool_doctrine import upgrade_notice
+            from suijin.server.agent.lib.tool_doctrine import upgrade_notice
 
             _up = upgrade_notice(tool_name, tool_args)
             if _up:
@@ -408,7 +408,7 @@ async def execute_tool_node(state: dict, *, route_tool_fn) -> dict:
     output = _satiation_tag(state, tool_name, str(output))
     # REPEAT-ECHO (2026-10-20): record for the loop detector's nudge
     with contextlib.suppress(Exception):
-        from suijin.modules.agent.lib.loop_detection import record_tool_output
+        from suijin.server.agent.lib.loop_detection import record_tool_output
 
         record_tool_output(tool_name, tool_args, output)
     success = not str(output).startswith(_FAILS)
@@ -430,7 +430,7 @@ async def execute_tool_node(state: dict, *, route_tool_fn) -> dict:
     grew = False
     if success:
         try:
-            from suijin.modules.agent.lib.target_board import extract_from_output, merge_updates
+            from suijin.server.agent.lib.target_board import extract_from_output, merge_updates
 
             upd = extract_from_output(tool_name, tool_args, output)
             if upd:
@@ -441,7 +441,7 @@ async def execute_tool_node(state: dict, *, route_tool_fn) -> dict:
         # the librarian's nerve ending: every successful result lands on
         # its desk (fire-and-forget; no-op headless)
         try:
-            from suijin.modules.agent.lib import librarian as _lb
+            from suijin.server.agent.lib import librarian as _lb
 
             _lb.observe(tool_name, tool_args, output, step_data.get("iteration") or 0)
         except Exception:  # noqa: BLE001
@@ -510,7 +510,7 @@ def _tunnel_vision_notice(state: dict, tool_name: str, tool_args: dict, output: 
             assets = [str((state or {}).get("original_objective") or "")]
         gaps: list[dict] = []
         with contextlib.suppress(Exception):
-            from suijin.modules.tools.lib.coverage import untested
+            from suijin.server.tools.lib.coverage import untested
 
             gaps = [g for g in untested(assets, limit=4) if int(g.get("weight", 0)) >= 5][:2]
         alt = ""
@@ -549,10 +549,10 @@ def _state_result_message(tool_name, duration_ms, step_data, output, state) -> s
       call and the literal rode every transcript. The request already
       went out; the record doesn't need the secret.
     """
-    from suijin.modules.agent.lib.context_distill import distill_result
+    from suijin.server.agent.lib.context_distill import distill_result
 
     with contextlib.suppress(Exception):
-        from suijin.modules.tools.lib.redaction import redact
+        from suijin.server.tools.lib.redaction import redact
 
         output = redact(str(output))
 
@@ -561,7 +561,7 @@ def _state_result_message(tool_name, duration_ms, step_data, output, state) -> s
     body = distill_result(_wrap_untrusted(str(output), "TOOL_OUTPUT"), cap=cap)
     # SECRETS SURVIVE DISTILLATION: a credential deep in a long response
     # must stay in context (the bench's token chain was the canary).
-    from suijin.modules.agent.lib.context_distill import extract_secret_excerpts
+    from suijin.server.agent.lib.context_distill import extract_secret_excerpts
 
     secrets = extract_secret_excerpts(str(output or ""))
     if secrets:
@@ -584,7 +584,7 @@ def _audit_step(state, tool_name, tool_args, success, duration_ms):
     REDACTED (2026-10-30): credential literals in args become references."""
     try:
         from suijin.kernel.audit import ToolAudit
-        from suijin.modules.tools.lib.redaction import redact
+        from suijin.server.tools.lib.redaction import redact
 
         iteration = (state.get("_current_step") or {}).get("iteration") or state.get("current_iteration") or "?"
         ToolAudit(_artifact_dir("audit_trails"), "agent_steps.jsonl", flush_every=1).record(

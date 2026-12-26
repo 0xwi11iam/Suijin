@@ -29,8 +29,8 @@ DRIVER = r"""
 import sys, time, os
 sys.path.insert(0, {root!r})
 from rich.console import Console
-from suijin.modules.agent.lib import mesh
-from suijin.modules.tools.lib.run_commands import RunBox
+from suijin.server.agent.lib import mesh
+from suijin.server.tools.lib.run_commands import RunBox
 
 mesh.KEYS_DIR_OVERRIDE = __import__('pathlib').Path({keys_dir!r})
 mesh.start(summary="pty node A", phase="recon")
@@ -64,7 +64,7 @@ def _wait_b_is_freshest(b_pid: int, timeout_s: float = 40.0) -> None:
     dead-key server instead of B. Wait until B is the freshest live node."""
     import time as _t
 
-    from suijin.modules.agent.lib import mesh
+    from suijin.server.agent.lib import mesh
 
     deadline = _t.time() + timeout_s
     while _t.time() < deadline:

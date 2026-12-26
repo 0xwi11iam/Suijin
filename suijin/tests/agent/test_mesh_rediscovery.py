@@ -13,7 +13,7 @@ from pathlib import Path
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from suijin.modules.agent.lib import mesh, mesh_wire  # noqa: E402
+from suijin.server.agent.lib import mesh, mesh_wire  # noqa: E402
 
 
 class _FakeSocket:

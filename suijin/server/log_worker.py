@@ -14,6 +14,7 @@ import contextlib
 import datetime as _dt
 import queue as _q
 import threading
+from suijin.server.platform.lib.swallow import best_effort
 
 
 def _fmt(rec: dict) -> str:
@@ -77,7 +78,7 @@ class LogWorker:
                     except _q.Empty:
                         break
                     drained = True
-                    with contextlib.suppress(OSError):
+                    with best_effort("log_worker.py:81 fh.write(_fmt(rec) + '\\n')"):
                         fh.write(_fmt(rec) + "\n")
                 if drained:
                     with contextlib.suppress(OSError):

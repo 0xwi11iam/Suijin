@@ -7,7 +7,7 @@ import pytest
 
 @pytest.fixture(autouse=True)
 def _isolated_ws(tmp_path, monkeypatch):
-    from suijin.modules.platform.lib import workspace as ws
+    from suijin.server.platform.lib import workspace as ws
 
     monkeypatch.setattr(ws, "WORKSPACE_DIR", tmp_path)
     ws._reset_engagement()  # hermetic: no engagement pinned from another test
@@ -21,7 +21,7 @@ class TestClaimTimeVerification:
         # stub the loader import inside the function via sys.modules
         import sys
 
-        from suijin.modules.tools.lib import intel
+        from suijin.server.tools.lib import intel
 
         class FakeKGMod:
             @staticmethod
@@ -39,7 +39,7 @@ class TestClaimTimeVerification:
         assert "Recorded:" in out and "Verification:" in out
 
     def test_new_recipes_cover_more_classes(self):
-        from suijin.modules.agent.lib.verify import _RECIPE_ALIASES, _RECIPES, verify_finding
+        from suijin.server.agent.lib.verify import _RECIPE_ALIASES, _RECIPES, verify_finding
 
         assert len(_RECIPES) >= 10
         # aliases map real-world type names to recipes
@@ -53,7 +53,7 @@ class TestClaimTimeVerification:
     def test_keyword_fallback_is_dead(self):
         """'output mentions the class' used to count as VERIFIED — it must
         not anymore."""
-        from suijin.modules.agent.lib.verify import verify_finding
+        from suijin.server.agent.lib.verify import verify_finding
 
         # second path mentions 'sql' but shows NO marker and NO error echo
         out = verify_finding(
@@ -63,7 +63,7 @@ class TestClaimTimeVerification:
         assert out["verification"]["verdict"] != "verified"
 
     def test_marker_still_verifies(self):
-        from suijin.modules.agent.lib.verify import verify_finding
+        from suijin.server.agent.lib.verify import verify_finding
 
         out = verify_finding(
             {"type": "xss", "target": "10.0.0.9", "evidence": "<script>alert(1)</script>"},
@@ -77,21 +77,21 @@ class TestMemoryRepair:
         """The bug: note(text) called where note(target, text) was the
         signature — TypeError swallowed, ZERO memory ever written despite
         361 sessions."""
-        from suijin.modules.agent.lib import memory as _mem
+        from suijin.server.agent.lib import memory as _mem
 
         _mem.note("target.example", "operator confirmed scope")
         data = json.loads((_mem._target_file("target.example")).read_text())
         assert any("confirmed scope" in n for n in data["operator_notes"])
 
     def test_record_engagement_writes(self):
-        from suijin.modules.agent.lib import memory as _mem
+        from suijin.server.agent.lib import memory as _mem
 
         _mem.record_engagement("target.example", "test objective", {"iterations": 3})
         data = json.loads((_mem._target_file("target.example")).read_text())
         assert data["engagements"] and data["engagements"][0]["objective"] == "test objective"
 
     def test_recall_returns_target_history(self):
-        from suijin.modules.agent.lib import memory as _mem
+        from suijin.server.agent.lib import memory as _mem
 
         _mem.record_engagement("target.example", "obj one", {"iterations": 1})
         _mem.note("target.example", "found admin panel")
@@ -103,7 +103,7 @@ class TestScratchpadDedupe:
     def test_duplicate_burst_suppressed(self):
         """The poisoning: an auto-logged line repeated 30x became the next
         run's top lead. Now: one entry per burst."""
-        from suijin.modules.agent.lib import scratchpad as sp
+        from suijin.server.agent.lib import scratchpad as sp
 
         sp.scratchpad_path().unlink(missing_ok=True)
         for _ in range(6):
@@ -112,7 +112,7 @@ class TestScratchpadDedupe:
         assert len(lines) == 1
 
     def test_different_notes_all_land(self):
-        from suijin.modules.agent.lib import scratchpad as sp
+        from suijin.server.agent.lib import scratchpad as sp
 
         sp.scratchpad_path().unlink(missing_ok=True)
         sp.append_note("found admin panel", category="operator")
@@ -125,7 +125,7 @@ class TestEndOfRunMemoryWiring:
     def test_record_engagement_called_at_end(self):
         import inspect
 
-        import suijin.modules.redteam.lib.redteamer as rt
+        import suijin.server.redteam.lib.redteamer as rt
 
         src = inspect.getsource(rt.run_red_team_async)
         assert "_mem.record_engagement(" in src  # the 361-sessions-no-memory fix
@@ -137,10 +137,10 @@ class TestH6Telemetry:
         audit read a state key that isn't set at execute time."""
         import asyncio
 
-        from suijin.modules.platform.lib import workspace as ws
+        from suijin.server.platform.lib import workspace as ws
 
         monkeypatch.setattr(ws, "WORKSPACE_DIR", tmp_path)
-        from suijin.modules.agent.lib.nodes.execute_tool_node import execute_tool_node
+        from suijin.server.agent.lib.nodes.execute_tool_node import execute_tool_node
 
         asyncio.run(
             execute_tool_node(

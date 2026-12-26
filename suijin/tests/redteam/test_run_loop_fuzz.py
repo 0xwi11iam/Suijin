@@ -18,7 +18,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 
-import suijin.modules.redteam.lib.redteamer as rt
+import suijin.server.redteam.lib.redteamer as rt
 
 
 class FakeGraph:
@@ -85,7 +85,7 @@ async def _ok_stream(ig):
 @pytest.fixture
 def isolated(monkeypatch, tmp_path):
     """Hermetic loop run: real run_red_team_async, fake graph, no UI/IO side effects."""
-    from suijin.modules.platform.lib import workspace as _ws
+    from suijin.server.platform.lib import workspace as _ws
 
     monkeypatch.setattr(_ws, "WORKSPACE_DIR", tmp_path)
     # non-TTY: pause console + asks resolve instantly, no stdin fights
@@ -128,7 +128,7 @@ class TestRestartLatch:
             box["n"] += 1
             return first if box["n"] == 1 else second
 
-        import suijin.modules.redteam.lib.redteamer as rt2
+        import suijin.server.redteam.lib.redteamer as rt2
 
         orig = rt2.SuijinAgentGraph
         rt2.SuijinAgentGraph = factory
@@ -215,7 +215,7 @@ class TestOperatorPause:
     that only takes effect at the next turn boundary (turns run minutes)."""
 
     def _mesh(self, monkeypatch, tmp_path):
-        from suijin.modules.agent.lib import mesh as _meshmod
+        from suijin.server.agent.lib import mesh as _meshmod
 
         monkeypatch.setattr(_meshmod, "mesh_dir", lambda: tmp_path)
         return tmp_path / "pause-operator"
@@ -322,7 +322,7 @@ class TestModelAuthoredWaits:
     def test_job_wait_timeout_is_clamped(self):
         """Model-authored job_wait timeout=3600 froze the whole pipeline —
         the clamp bounds it to 120s and the wait runs OFF the event loop."""
-        import suijin.modules.agent.lib.nodes.execute_tool_node as etn
+        import suijin.server.agent.lib.nodes.execute_tool_node as etn
 
         seen = {}
 

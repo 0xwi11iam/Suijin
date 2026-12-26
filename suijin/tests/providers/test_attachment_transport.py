@@ -17,7 +17,7 @@ import json
 
 import pytest
 
-from suijin.modules.providers import lib as providers
+from suijin.server.providers import lib as providers
 
 
 def _gemini_types():
@@ -63,7 +63,7 @@ def _gemini_types():
 @pytest.fixture(autouse=True)
 def _offline(monkeypatch):
     """No catalog fetch, a clean usage tally: the pricing fallback table answers."""
-    from suijin.modules.providers.lib import model_meta as mm
+    from suijin.server.providers.lib import model_meta as mm
 
     monkeypatch.setattr(mm, "_catalog", lambda: None)
     providers.reset_usage()

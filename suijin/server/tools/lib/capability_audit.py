@@ -12,13 +12,13 @@ import re
 
 
 def _catalog_text() -> str:
-    from suijin.modules.tools.lib.dispatch import get_tool_catalog
+    from suijin.server.tools.lib.dispatch import get_tool_catalog
 
     return str(get_tool_catalog())
 
 
 def _routes() -> set[str]:
-    from suijin.modules.tools.lib.dispatch import list_route_tools
+    from suijin.server.tools.lib.dispatch import list_route_tools
 
     return set(list_route_tools())
 

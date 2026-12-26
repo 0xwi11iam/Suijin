@@ -11,7 +11,7 @@ import pytest
 @pytest.fixture(autouse=True)
 def _store(tmp_path, monkeypatch):
     import suijin.modules.credential_store.main as cs
-    import suijin.modules.platform.lib.workspace as ws
+    import suijin.server.platform.lib.workspace as ws
 
     monkeypatch.setattr(cs, "WORKSPACE_DIR", tmp_path)
     monkeypatch.setattr(cs, "STORE_PATH", tmp_path / "credentials.json")

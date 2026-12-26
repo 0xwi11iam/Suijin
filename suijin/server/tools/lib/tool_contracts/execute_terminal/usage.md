@@ -4,7 +4,7 @@ Executes a shell command in the engagement workspace.
 - Your working directory PERSISTS between calls — no need to `cd` every time
 - For file operations (read/write/search), prefer `read_file`/`write_file` instead of cat/echo
 - For long-running commands (>30s), use `background: true` or spawn a job
-- Output is capped at ~30KB; large output auto-offloads to toollogs/
+- Output is capped at ~50,000 characters (truncated output names the full size); large output auto-offloads to toollogs/
 - System-modifying commands (pip, brew, apt, sudo) require operator approval
 
 **Common mistakes to avoid:**

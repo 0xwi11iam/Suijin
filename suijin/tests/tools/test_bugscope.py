@@ -33,7 +33,7 @@ class _Resp:
 
 class TestH1:
     def test_programs_and_scope_pages(self, tmp_path, monkeypatch):
-        from suijin.modules.platform.lib import workspace as ws
+        from suijin.server.platform.lib import workspace as ws
 
         monkeypatch.setattr(ws, "WORKSPACE_DIR", tmp_path)
         ws._reset_engagement()  # hermetic: no engagement pinned from another test
@@ -80,7 +80,7 @@ class TestBugcrowd:
         }
 
     def test_engagement_list_and_scope_targets(self, tmp_path, monkeypatch):
-        from suijin.modules.platform.lib import workspace as ws
+        from suijin.server.platform.lib import workspace as ws
 
         monkeypatch.setattr(ws, "WORKSPACE_DIR", tmp_path)
         list_page = self._list_page(["/engagements/acme"])
@@ -110,7 +110,7 @@ class TestBugcrowd:
         assert rows[0]["source"] == "https://bugcrowd.com/engagements/acme"
 
     def test_program_without_brief_api_returns_empty(self, tmp_path, monkeypatch):
-        from suijin.modules.platform.lib import workspace as ws
+        from suijin.server.platform.lib import workspace as ws
 
         monkeypatch.setattr(ws, "WORKSPACE_DIR", tmp_path)
         with mock.patch.object(
@@ -128,7 +128,7 @@ class TestBugcrowd:
 
 class TestYWH:
     def test_list_then_detail_with_out_of_scope(self, tmp_path, monkeypatch):
-        from suijin.modules.platform.lib import workspace as ws
+        from suijin.server.platform.lib import workspace as ws
 
         monkeypatch.setattr(ws, "WORKSPACE_DIR", tmp_path)
         listing = {"items": [{"slug": "acme"}], "pagination": {"next": False}}
@@ -153,7 +153,7 @@ class TestYWH:
 
 class TestIntigriti:
     def test_offset_accumulation_until_total(self, tmp_path, monkeypatch):
-        from suijin.modules.platform.lib import workspace as ws
+        from suijin.server.platform.lib import workspace as ws
 
         monkeypatch.setattr(ws, "WORKSPACE_DIR", tmp_path)
         page1 = {
@@ -190,7 +190,7 @@ class TestIntigriti:
 
 class TestImmunefi:
     def test_rsc_list_and_assets(self, tmp_path, monkeypatch):
-        from suijin.modules.platform.lib import workspace as ws
+        from suijin.server.platform.lib import workspace as ws
 
         monkeypatch.setattr(ws, "WORKSPACE_DIR", tmp_path)
         listing_html = 'x{"bounties":[{"slug":"acme","inviteOnly":false},{"slug":"secret","inviteOnly":true}]}y'
@@ -247,7 +247,7 @@ class TestErrors:
 
 class TestSearch:
     def test_offline_search_in_scope_only(self, tmp_path, monkeypatch):
-        from suijin.modules.platform.lib import workspace as ws
+        from suijin.server.platform.lib import workspace as ws
 
         monkeypatch.setattr(ws, "WORKSPACE_DIR", tmp_path)
         d = tmp_path / "bugscope"

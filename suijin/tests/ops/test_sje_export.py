@@ -13,12 +13,12 @@ import json
 
 import pytest
 
-from suijin.modules.tools.lib import engagement_bundle as eb
+from suijin.server.tools.lib import engagement_bundle as eb
 
 
 @pytest.fixture(autouse=True)
 def _ws(tmp_path, monkeypatch):
-    import suijin.modules.platform.lib.workspace as ws
+    import suijin.server.platform.lib.workspace as ws
 
     monkeypatch.setattr(ws, "WORKSPACE_DIR", tmp_path)
     ws._reset_engagement()  # hermetic: no engagement pinned from another test
@@ -55,7 +55,7 @@ def _frame_state():
 
 class TestDeriveGraphState:
     def test_replays_the_record(self, tmp_path):
-        from suijin.modules.ops.lib import sje_export
+        from suijin.server.ops.lib import sje_export
 
         st = sje_export.derive_graph_state(_events_path(tmp_path))
         assert st["original_objective"] == "Test http://target.example"
@@ -68,7 +68,7 @@ class TestDeriveGraphState:
         assert st["findings"] == [{"title": "KV"}]  # snapshot overlay wins
 
     def test_overlay_fills_gaps_only(self, tmp_path):
-        from suijin.modules.ops.lib import sje_export
+        from suijin.server.ops.lib import sje_export
 
         st = sje_export.derive_graph_state(_events_path(tmp_path), overlay=_frame_state())
         # journal message wins over the unconfirmed live frame
@@ -82,7 +82,7 @@ class TestDeriveGraphState:
         assert st["current_iteration"] == 3
 
     def test_empty_journal_is_empty(self, tmp_path):
-        from suijin.modules.ops.lib import sje_export
+        from suijin.server.ops.lib import sje_export
 
         assert sje_export.derive_graph_state(tmp_path / "no" / "events.jsonl") == {}
         bare = tmp_path / "empty.jsonl"
@@ -90,7 +90,7 @@ class TestDeriveGraphState:
         assert sje_export.derive_graph_state(bare) == {}
 
     def test_torn_tail_dropped(self, tmp_path):
-        from suijin.modules.ops.lib import sje_export
+        from suijin.server.ops.lib import sje_export
 
         p = _events_path(tmp_path, n=2)
         p.write_text(p.read_text() + "\n{crashed-mid-write\n")
@@ -123,7 +123,7 @@ class TestDerivedBundle:
     def test_derived_bundle_hash_sealed_roundtrip(self, tmp_path):
         path = eb.save_engagement("t", "obj", {}, _frame_state(), 0.0, events_path=_events_path(tmp_path))
         bundle = eb.load_engagement(path)  # verification itself asserts the seal
-        from suijin.modules.ops.lib import sje_export
+        from suijin.server.ops.lib import sje_export
 
         want = sje_export.derive_graph_state(_events_path(tmp_path), overlay=_frame_state())
         got = bundle["graph_state"]

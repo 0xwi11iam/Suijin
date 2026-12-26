@@ -1,6 +1,6 @@
 """Workspace filesystem primitives.
 
-Safe file operations scoped to suijin_agent/ workspace. Every path goes
+Safe file operations scoped to the workspace (~/.suijin). Every path goes
 through _resolve_safe() which rejects .. traversal and absolute paths
 outside the workspace.
 
@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from suijin.modules.platform.lib.workspace import WORKSPACE_DIR
+from suijin.server.platform.lib.workspace import WORKSPACE_DIR
 
 WORKSPACE_ROOT = WORKSPACE_DIR
 

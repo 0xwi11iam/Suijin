@@ -17,7 +17,7 @@ from __future__ import annotations
 
 import asyncio
 
-from suijin.modules.agent.lib.compact import (
+from suijin.server.agent.lib.compact import (
     apply_compaction,
     compact,
     history_chars,
@@ -206,7 +206,7 @@ class TestThinkNodeWiring:
         }
 
     def _run(self, state, cfg):
-        from suijin.modules.agent.lib.nodes.think_node import think_node
+        from suijin.server.agent.lib.nodes.think_node import think_node
 
         calls = []
 

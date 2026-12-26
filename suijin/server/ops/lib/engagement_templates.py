@@ -33,7 +33,7 @@ DEFAULTS = {
 
 
 def _dir() -> Path:
-    from suijin.modules.platform.lib.workspace import artifact_dir
+    from suijin.server.platform.lib.workspace import artifact_dir
 
     d = artifact_dir("engagement_templates")
     d.mkdir(parents=True, exist_ok=True)

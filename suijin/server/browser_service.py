@@ -31,11 +31,12 @@ import json
 import threading
 from pathlib import Path
 from urllib.parse import urlparse
+from suijin.server.platform.lib.swallow import best_effort
 
 
 def _workspace_root() -> Path:
     try:
-        from suijin.modules.platform.lib.workspace import WORKSPACE_DIR
+        from suijin.server.platform.lib.workspace import WORKSPACE_DIR
 
         base = Path(WORKSPACE_DIR)
         return base.parent if base.name == "config" else base
@@ -160,7 +161,7 @@ def jar_context(target: str, headless: bool = True, viewport: dict | None = None
             "ignore_https_errors": True,
         }
         with contextlib.suppress(Exception):
-            from suijin.modules.platform.lib.stealth import browser_identity
+            from suijin.server.platform.lib.stealth import browser_identity
 
             kwargs["user_agent"] = browser_identity().get("User-Agent", "Mozilla/5.0")
         ctx = browser.new_context(**kwargs)
@@ -199,7 +200,7 @@ def open_persistent(profile_dir, headless: bool = True, channel: str = "") -> tu
     try:
         ctx = pw.chromium.launch_persistent_context(str(profile), **kwargs)
     except Exception:
-        with contextlib.suppress(Exception):
+        with best_effort('browser_service.py:203 pw.stop()'):
             pw.stop()
         raise
     return pw, ctx
@@ -214,7 +215,7 @@ def persistent_context(profile_dir, headless: bool = True, channel: str = ""):
     finally:
         with contextlib.suppress(Exception):
             ctx.close()
-        with contextlib.suppress(Exception):
+        with best_effort('browser_service.py:218 pw.stop()'):
             pw.stop()
 
 
@@ -283,7 +284,7 @@ def stop_capture(target: str) -> str:
         state = ctx.storage_state()
     with contextlib.suppress(Exception):
         ctx.close()
-    with contextlib.suppress(Exception):
+    with best_effort("browser_service.py:287 running['pw'].stop()"):
         running["pw"].stop()
     cookies = state.get("cookies") or []
     if not cookies and not state.get("origins"):

@@ -29,7 +29,7 @@ import contextlib
 import json
 import time
 
-from suijin.modules.agent.lib.reflex.core.shadow import shadow_log
+from suijin.server.agent.lib.reflex.core.shadow import shadow_log
 
 #: interval between assessments (in agent turns) — this is the ONLY
 #: tuning knob, and it's an architectural choice (how often to look),
@@ -139,7 +139,7 @@ def assess(state: dict, trace: list, config: dict | None = None) -> dict:
             return out
 
         # try laya first (the intended decision-maker)
-        from suijin.modules.agent.lib.reflex.core.client import DecisionClient
+        from suijin.server.agent.lib.reflex.core.client import DecisionClient
 
         client = DecisionClient(config)
         answer = client.decide("supervisor.assess", {"evidence": evidence})
@@ -181,7 +181,7 @@ def _deterministic_fallback(state: dict, trace: list) -> dict | None:
     on the LOUDEST patterns — the ones that are almost always real
     problems regardless of context. Softer patterns stay silent (the
     LLM should have caught those)."""
-    from suijin.modules.agent.lib.supervisor import _detect_missed_flag, _detect_repeating_tool
+    from suijin.server.agent.lib.supervisor import _detect_missed_flag, _detect_repeating_tool
 
     state = state or {}
     recent = list(trace or [])[-15:]
@@ -216,7 +216,7 @@ def _deterministic_fallback(state: dict, trace: list) -> dict | None:
             }
 
     # untested critical hypothesis
-    from suijin.modules.agent.lib.reflex.hypotheses import untested_critical
+    from suijin.server.agent.lib.reflex.hypotheses import untested_critical
 
     criticals = untested_critical(state or {})
     if criticals:
@@ -239,7 +239,7 @@ def _llm_assess(evidence: str, config: dict | None) -> dict | None:
     async event loop — that BLOCKED the entire TUI on slow providers).
     Still semantic, still evidence-grounded, still silence-dominant."""
     with contextlib.suppress(Exception):
-        from suijin.modules.providers.lib import generate as _sync_generate
+        from suijin.server.providers.lib import generate as _sync_generate
 
         prompt = _question_for(evidence)
         raw = _sync_generate(

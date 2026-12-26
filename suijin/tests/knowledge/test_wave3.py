@@ -2,14 +2,14 @@
 
 from unittest import mock
 
-from suijin.modules.agent.lib import memory
+from suijin.server.agent.lib import memory
 from suijin.modules.knowledge.lib import advisor
-from suijin.modules.tools.lib import evidence
+from suijin.server.tools.lib import evidence
 
 
 class TestMemory:
     def test_record_recall_cycle(self, tmp_path, monkeypatch):
-        from suijin.modules.platform.lib import workspace as ws
+        from suijin.server.platform.lib import workspace as ws
 
         monkeypatch.setattr(ws, "WORKSPACE_DIR", tmp_path)
         ws._reset_engagement()  # hermetic: no engagement pinned from another test
@@ -19,7 +19,7 @@ class TestMemory:
         assert "1 prior engagement" in out and "own the web" in out and "quiet scans" in out
 
     def test_delta_detects_change(self, tmp_path, monkeypatch):
-        from suijin.modules.platform.lib import workspace as ws
+        from suijin.server.platform.lib import workspace as ws
 
         monkeypatch.setattr(ws, "WORKSPACE_DIR", tmp_path)
         assert not memory.record_fingerprint("t.example", {"server": "nginx", "port": "443"})
@@ -54,7 +54,7 @@ class TestEvidence:
     def test_chain_and_tamper(self, tmp_path, monkeypatch):
         import json
 
-        from suijin.modules.platform.lib import workspace as ws
+        from suijin.server.platform.lib import workspace as ws
 
         monkeypatch.setattr(ws, "WORKSPACE_DIR", tmp_path)
         evidence.capture({"type": "sqli", "target": "t"}, "proof: ' OR 1=1")

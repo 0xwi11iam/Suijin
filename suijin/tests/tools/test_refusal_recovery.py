@@ -62,13 +62,13 @@ class TestPromptRidesTheRecord:
         auths = tmp_path / "authorizations"
         auths.mkdir()
         (auths / "t.example.md").write_text("program: test")
-        from suijin.modules.agent.lib.prompts.base import build_agent_system_prompt
+        from suijin.server.agent.lib.prompts.base import build_agent_system_prompt
 
         p = build_agent_system_prompt({"objective": "t.example", "original_objective": "t.example"})
         assert "AUTHORIZED" in p or "Authorization" in p
 
     def test_professional_reframe_present(self):
-        from suijin.modules.agent.lib.prompts.base import build_agent_system_prompt
+        from suijin.server.agent.lib.prompts.base import build_agent_system_prompt
 
         p = build_agent_system_prompt({"objective": "x"})
         assert "professional penetration tester" in p

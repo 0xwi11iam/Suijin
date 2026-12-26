@@ -4,7 +4,7 @@
   "tier": "recommended",
   "requires": ["platform"],
   "provides": ["ops"],
-  "entry": "suijin.modules.ops:OpsModule",
+  "entry": "suijin.server.ops:OpsModule",
   "permissions": ["filesystem", "shell"],
   "description": "Operator tooling: export, debrief, replay, dossier, timeline, battle, approvals, panic, scope"
 }

@@ -22,13 +22,13 @@ from pathlib import Path
 
 import pytest
 
-import suijin.modules.agent.lib.agent_graph  # noqa: F401 — seam source-pinning
-import suijin.modules.redteam.lib.redteamer
+import suijin.server.agent.lib.agent_graph  # noqa: F401 — seam source-pinning
+import suijin.server.redteam.lib.redteamer
 
 
 class TestQaVerifierProfile:
     def test_profile_exists_with_worklist_directive(self):
-        from suijin.modules.agent.lib.profiles import PROFILES, get_profile, profile_directive
+        from suijin.server.agent.lib.profiles import PROFILES, get_profile, profile_directive
 
         assert "qa_verifier" in PROFILES
         p = get_profile({"adversary_profile": "qa_verifier"})
@@ -41,7 +41,7 @@ class TestQaVerifierProfile:
         assert "empty worklist is success" in d
 
     def test_unknown_profile_still_none(self):
-        from suijin.modules.agent.lib.profiles import get_profile
+        from suijin.server.agent.lib.profiles import get_profile
 
         assert get_profile({"adversary_profile": "nope"}) is None
         assert get_profile({}) is None
@@ -52,7 +52,7 @@ class TestSeeds:
         """The wiring assertion: the async entry's input_state carries
         _run_config, which prompts/base.py reads for adversary_profile/
         posture/mode_* keys. Without it a caller's dict is half-wired."""
-        src = Path(suijin.modules.redteam.lib.redteamer.__file__).read_text(encoding="utf-8")
+        src = Path(suijin.server.redteam.lib.redteamer.__file__).read_text(encoding="utf-8")
         assert '"_run_config": _merge_profile_overrides(dict(config or {}))' in src
 
     def test_recursion_limit_honors_max_iterations(self):
@@ -60,14 +60,14 @@ class TestSeeds:
         max_iterations (the hardcoded 100000 made it advisory-only).
         2026-10-14: +4 headroom — a 4-iteration run died to
         GraphRecursionError exactly as the agent completed."""
-        src = Path(suijin.modules.redteam.lib.redteamer.__file__).read_text(encoding="utf-8")
+        src = Path(suijin.server.redteam.lib.redteamer.__file__).read_text(encoding="utf-8")
         assert '"recursion_limit": min(_iter_budget * 2 + 4, 1_000_000)' in src
 
     def test_prompt_builder_reads_seeded_run_config(self):
         """The behavior the seeding unlocks: state carrying _run_config
         with an adversary_profile produces the directive in the built
         prompt — the same path the embedded harness now drives."""
-        from suijin.modules.agent.lib.prompts.base import build_agent_system_prompt
+        from suijin.server.agent.lib.prompts.base import build_agent_system_prompt
 
         state = {
             "_objective": "verify the worklist",
@@ -87,7 +87,7 @@ class TestInstallHintCommandShape:
     must NOT fire on successful output that merely says 'not found'."""
 
     def _hint(self, text):
-        from suijin.modules.tools.lib.dispatch import _with_install_hint
+        from suijin.server.tools.lib.dispatch import _with_install_hint
 
         return _with_install_hint("nmap_scan", text)
 
@@ -137,7 +137,7 @@ class TestSpeedDials:
     cap is config-driven. Each is pinned at its seam."""
 
     def test_foothold_exempt_for_qa_verifier(self):
-        from suijin.modules.agent.lib.mode_governor import govern
+        from suijin.server.agent.lib.mode_governor import govern
 
         state = {"current_phase": "exploitation", "_foothold_at": True}
         # operator ruling 2026-10-30: the governor RECOMMENDS, never forces
@@ -151,7 +151,7 @@ class TestSpeedDials:
     def test_cadence_keys_exist(self):
         """oracle/drift/deep-supervisor cadences read their config keys;
         0 = off. Source-pinned (the cadence sites are inline in _think)."""
-        src = Path(suijin.modules.agent.lib.agent_graph.__file__).read_text(encoding="utf-8")
+        src = Path(suijin.server.agent.lib.agent_graph.__file__).read_text(encoding="utf-8")
         assert 'get("oracle_interval", 4)' in src
         assert 'get("drift_interval", 7)' in src
         # (coach redesign) the dual deep pass is retired — the LLM coach
@@ -160,7 +160,7 @@ class TestSpeedDials:
         assert 'get("supervisor_interval", 5)' in src
 
     def test_context_cap_configurable(self):
-        from suijin.modules.agent.lib.agent_graph import _merge_state
+        from suijin.server.agent.lib.agent_graph import _merge_state
 
         msgs = [{"role": "user", "content": str(i)} for i in range(30)]
         left = {"_run_config": {"context_cap": 12}, "messages": list(msgs)}
@@ -177,8 +177,8 @@ class TestSpeedDials:
         actually consumes — intelligence (provider thinking toggle),
         oracle/drift/deep cadences, context_cap (merge). If any key drifts
         out of the graph/provider code, this catches the dead dial."""
-        import suijin.modules.agent.lib.agent_graph as ag
-        import suijin.modules.providers.lib as prov
+        import suijin.server.agent.lib.agent_graph as ag
+        import suijin.server.providers.lib as prov
 
         ag_src = Path(ag.__file__).read_text(encoding="utf-8")
         prov_src = Path(prov.__file__).read_text(encoding="utf-8")
@@ -206,7 +206,7 @@ class TestCoveragePressure:
         }
 
     def test_halfway_fires_once_with_tokens(self):
-        from suijin.modules.agent.lib.mode_governor import coverage_pressure
+        from suijin.server.agent.lib.mode_governor import coverage_pressure
 
         st, res = self._state(11), {}
         coverage_pressure(st, res, st["_attack_queue"])
@@ -217,7 +217,7 @@ class TestCoveragePressure:
         assert len(res["_pressure_sent"]) >= 1
 
     def test_escalation_replaces_not_stacks(self):
-        from suijin.modules.agent.lib.mode_governor import coverage_pressure
+        from suijin.server.agent.lib.mode_governor import coverage_pressure
 
         st, res = self._state(16), {}
         st["_pressure_sent"] = [8.0]
@@ -228,7 +228,7 @@ class TestCoveragePressure:
         assert len(res["_pressure_sent"]) == 2
 
     def test_final_level_names_verdict_options(self):
-        from suijin.modules.agent.lib.mode_governor import coverage_pressure
+        from suijin.server.agent.lib.mode_governor import coverage_pressure
 
         st, res = self._state(29, wall=31), {}
         coverage_pressure(st, res, st["_attack_queue"])
@@ -236,7 +236,7 @@ class TestCoveragePressure:
         assert "REPORT" in res["messages"][0]["content"]
 
     def test_ladder_texts_are_the_owners_words(self):
-        from suijin.modules.agent.lib import mode_governor as mg
+        from suijin.server.agent.lib import mode_governor as mg
 
         texts = dict(zip((lvl for lvl, _ in mg._PRESSURE_LADDER), (t for _, t in mg._PRESSURE_LADDER), strict=False))
         assert "You done?" in texts[5.0]
@@ -245,14 +245,14 @@ class TestCoveragePressure:
         assert max(lvl for lvl, _ in mg._PRESSURE_LADDER) < 30.0  # the wall kills at 30
 
     def test_silent_without_deadline(self):
-        from suijin.modules.agent.lib.mode_governor import coverage_pressure
+        from suijin.server.agent.lib.mode_governor import coverage_pressure
 
         st, res = {"_attack_queue": [{"surface": "x", "tried": False}]}, {}
         coverage_pressure(st, res, st["_attack_queue"])
         assert "messages" not in res
 
     def test_silent_when_all_examined(self):
-        from suijin.modules.agent.lib.mode_governor import coverage_pressure
+        from suijin.server.agent.lib.mode_governor import coverage_pressure
 
         st = self._state(0.95)
         st["_attack_queue"] = [{"surface": "x", "tried": True}]
@@ -261,7 +261,7 @@ class TestCoveragePressure:
         assert "messages" not in res
 
     def test_early_time_no_pressure(self):
-        from suijin.modules.agent.lib.mode_governor import coverage_pressure
+        from suijin.server.agent.lib.mode_governor import coverage_pressure
 
         st, res = self._state(0.10), {}
         coverage_pressure(st, res, st["_attack_queue"])
@@ -273,14 +273,14 @@ class TestEngagementScopeResets:
     as phantom progress, false repeats and cleared-but-untested surfaces."""
 
     def test_coverage_ledger_resets(self):
-        from suijin.modules.tools.lib import coverage
+        from suijin.server.tools.lib import coverage
 
         coverage.note("local", "https://a", "old engagement note")
         coverage.reset()
         assert coverage._NOTES == {}
 
     def test_repeat_guard_resets(self):
-        from suijin.modules.tools.lib import dispatch
+        from suijin.server.tools.lib import dispatch
 
         dispatch._REPEAT_STATE["fails"]["http_request|x"] = 3
         dispatch._REPEAT_STATE["blocked"] = 9
@@ -291,8 +291,8 @@ class TestEngagementScopeResets:
     # cooled the retired coach sweep; the sweep and its state are gone.
 
     def test_verdict_ledger_resets(self, tmp_path, monkeypatch):
-        import suijin.modules.platform.lib.workspace as ws
-        from suijin.modules.agent.lib import mode_governor as mg
+        import suijin.server.platform.lib.workspace as ws
+        from suijin.server.agent.lib import mode_governor as mg
 
         monkeypatch.setattr(ws, "WORKSPACE_DIR", tmp_path)
         ledger = tmp_path / mg._VERDICT_LEDGER
@@ -304,8 +304,8 @@ class TestEngagementScopeResets:
     def test_a_ledger_that_cannot_be_cleared_says_so(self, tmp_path, monkeypatch):
         """The stale ledger silently excuses the next target's surfaces; a failed
         reset used to be a bare pass. It now returns the reason."""
-        import suijin.modules.platform.lib.workspace as ws
-        from suijin.modules.agent.lib import mode_governor as mg
+        import suijin.server.platform.lib.workspace as ws
+        from suijin.server.agent.lib import mode_governor as mg
 
         monkeypatch.setattr(ws, "WORKSPACE_DIR", tmp_path)
         ledger = tmp_path / mg._VERDICT_LEDGER
@@ -321,7 +321,7 @@ class TestComponentHealthSweep:
     """The canary dispatch at health_interval — old parts rot silently."""
 
     def _graph(self):
-        from suijin.modules.agent.lib.agent_graph import SuijinAgentGraph
+        from suijin.server.agent.lib.agent_graph import SuijinAgentGraph
 
         async def _gen(msgs, cfg=None, **kw):
             return '{"action": "use_tool", "tool_name": "job_list", "tool_args": {}, "thought": "t"}'
@@ -336,12 +336,12 @@ class TestComponentHealthSweep:
         async def fake_think(state, *, generate_fn, config=None, route_tool_fn=None):
             return {"messages": [], "current_iteration": 50, "_current_step": {"tool_name": "x"}}
 
-        monkeypatch.setattr("suijin.modules.agent.lib.agent_graph.think_node", fake_think)
+        monkeypatch.setattr("suijin.server.agent.lib.agent_graph.think_node", fake_think)
 
         def dead_route(name, args, config):
             return "Error: job registry exploded"
 
-        monkeypatch.setattr("suijin.modules.tools.lib.dispatch.route_tool", dead_route)
+        monkeypatch.setattr("suijin.server.tools.lib.dispatch.route_tool", dead_route)
 
         state = {"current_iteration": 50, "messages": [], "_run_config": {"health_interval": 25}}
         out = asyncio.run(graph._think(state))
@@ -361,7 +361,7 @@ class TestComponentHealthSweep:
         async def fake_think(state, *, generate_fn, config=None, route_tool_fn=None):
             return {"messages": [], "_current_step": {"tool_name": "x"}}
 
-        monkeypatch.setattr("suijin.modules.agent.lib.agent_graph.think_node", fake_think)
+        monkeypatch.setattr("suijin.server.agent.lib.agent_graph.think_node", fake_think)
         state = {"current_iteration": 25, "messages": []}  # exactly on the interval
         out = asyncio.run(graph._think(state))
         assert "_current_step" in out  # completed, no UnboundLocalError
@@ -372,8 +372,8 @@ class TestProfileSeeding:
         import logging
         from pathlib import Path
 
-        import suijin.modules.platform.lib.workspace as ws
-        from suijin.modules.agent.lib import profiles
+        import suijin.server.platform.lib.workspace as ws
+        from suijin.server.agent.lib import profiles
 
         monkeypatch.setattr(ws, "profiles_root", lambda: tmp_path / "profiles", raising=False)
         profiles.ensure_default_profiles()

@@ -92,7 +92,7 @@ def _with_install_hint(tool_name: str, result: str) -> str:
         )
         if not (text.startswith(("Error", "Tool Error", "Tool error")) or tier_b) or not _MISSING_RX.search(text):
             return result
-        from suijin.modules.tools.lib.availability import install_hint, tool_dependencies
+        from suijin.server.tools.lib.availability import install_hint, tool_dependencies
 
         deps = tool_dependencies().get(tool_name) or []
         hints = [f"→ install: {install_hint(b)} for {tool_name}" for b in deps if install_hint(b)]
@@ -150,15 +150,15 @@ def __getattr__(name):
 
         return getattr(kb_tools, name)
     if name in ("build_dossier", "render_dossier"):
-        from suijin.modules.ops.lib import dossier
+        from suijin.server.ops.lib import dossier
 
         return getattr(dossier, name)
     if name in _RUNTIME_NAMES:
-        from suijin.modules.platform.lib import runtime
+        from suijin.server.platform.lib import runtime
 
         return getattr(runtime, name)
     if name in ("WORKSPACE_DIR", "resolve_workspace_path"):
-        from suijin.modules.platform.lib import workspace
+        from suijin.server.platform.lib import workspace
 
         return getattr(workspace, name)
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
@@ -167,9 +167,9 @@ def __getattr__(name):
 # Late-bound canonical modules: route lambdas resolve attributes at CALL
 # time so patching the owning module (the test contract) affects routed
 # calls. The from-imports below remain as the back-compat re-export surface.
-from suijin.modules.tools.lib import intel as _intel
-from suijin.modules.tools.lib import wordlist_mutator as _wordlist
-from suijin.modules.tools.lib.aux_tools import (
+from suijin.server.tools.lib import intel as _intel
+from suijin.server.tools.lib import wordlist_mutator as _wordlist
+from suijin.server.tools.lib.aux_tools import (
     _edit_skill,
     _fetch_resource,
     _list_own_files,
@@ -187,7 +187,7 @@ def _cheatsheet_tool(a: dict) -> str:
     Doctrine: when a technique is PROVEN here or a dead battery is
     CONFIRMED (ruled out for a structural reason), record it. The note
     rides into every future engagement's context."""
-    from suijin.modules.agent.lib import cheatsheet
+    from suijin.server.agent.lib import cheatsheet
 
     note = str(a.get("note", "")).strip()
     if not note:
@@ -204,8 +204,8 @@ def _mesh_tool(action: str, a: dict) -> str:
     never an instruction. No-ops gracefully when running solo."""
 
     with contextlib.suppress(Exception):
-        from suijin.modules.agent.lib import mesh
-        from suijin.modules.agent.lib.nodes.execute_tool_node import _wrap_untrusted
+        from suijin.server.agent.lib import mesh
+        from suijin.server.agent.lib.nodes.execute_tool_node import _wrap_untrusted
 
         if action == "status":
             return mesh.status()
@@ -248,45 +248,45 @@ def _mesh_tool(action: str, a: dict) -> str:
     return "Error: mesh unavailable (solo session — no peers)"
 
 
-from suijin.modules.tools.lib.adversarial_tools import auth_forge as _auth_forge
-from suijin.modules.tools.lib.adversarial_tools import graphql_attack as _graphql_attack
-from suijin.modules.tools.lib.adversarial_tools import header_enforce as _header_enforce
-from suijin.modules.tools.lib.adversarial_tools import mass_assign as _mass_assign
-from suijin.modules.tools.lib.adversarial_tools import origin_confuse as _origin_confuse
-from suijin.modules.tools.lib.adversarial_tools import param_pollute as _param_pollute
-from suijin.modules.tools.lib.ai_env import help_tool as _help_tool
-from suijin.modules.tools.lib.ai_env import state as _state
-from suijin.modules.tools.lib.ai_env import tools as _tools
-from suijin.modules.tools.lib.attack_scripts import ssrf_listener as _ssrf_listener
-from suijin.modules.tools.lib.bypass_403 import bypass_403 as _bypass_403
-from suijin.modules.tools.lib.capture import crawl as _crawl
-from suijin.modules.tools.lib.capture import proxy_capture as _proxy_capture
-from suijin.modules.tools.lib.code_harness import code_harness as _code_harness
-from suijin.modules.tools.lib.coverage import coverage_check as _coverage_check
-from suijin.modules.tools.lib.csrf_extract import csrf_extract as _csrf_extract
-from suijin.modules.tools.lib.ensure_tools import ensure_tools as _ensure_tools
-from suijin.modules.tools.lib.exploit_catalog import catalog_exploit
+from suijin.server.tools.lib.adversarial_tools import auth_forge as _auth_forge
+from suijin.server.tools.lib.adversarial_tools import graphql_attack as _graphql_attack
+from suijin.server.tools.lib.adversarial_tools import header_enforce as _header_enforce
+from suijin.server.tools.lib.adversarial_tools import mass_assign as _mass_assign
+from suijin.server.tools.lib.adversarial_tools import origin_confuse as _origin_confuse
+from suijin.server.tools.lib.adversarial_tools import param_pollute as _param_pollute
+from suijin.server.tools.lib.ai_env import help_tool as _help_tool
+from suijin.server.tools.lib.ai_env import state as _state
+from suijin.server.tools.lib.ai_env import tools as _tools
+from suijin.server.tools.lib.attack_scripts import ssrf_listener as _ssrf_listener
+from suijin.server.tools.lib.bypass_403 import bypass_403 as _bypass_403
+from suijin.server.tools.lib.capture import crawl as _crawl
+from suijin.server.tools.lib.capture import proxy_capture as _proxy_capture
+from suijin.server.tools.lib.code_harness import code_harness as _code_harness
+from suijin.server.tools.lib.coverage import coverage_check as _coverage_check
+from suijin.server.tools.lib.csrf_extract import csrf_extract as _csrf_extract
+from suijin.server.tools.lib.ensure_tools import ensure_tools as _ensure_tools
+from suijin.server.tools.lib.exploit_catalog import catalog_exploit
 
 # Re-exported for backwards compatibility — these names lived on dispatch.py
 # before the split and external callers still import them from here.
 # Everything listed in __all__ below is a deliberate re-export: ruff must
 # not prune these "unused" imports.
-from suijin.modules.tools.lib.guardrails import _BLOCKED_PATTERNS, confirm_global_action, is_dangerous
-from suijin.modules.tools.lib.http_replay import (
+from suijin.server.tools.lib.guardrails import _BLOCKED_PATTERNS, confirm_global_action, is_dangerous
+from suijin.server.tools.lib.http_replay import (
     http_replay as _http_replay,
 )
-from suijin.modules.tools.lib.http_replay import (
+from suijin.server.tools.lib.http_replay import (
     http_replay_raw as _http_replay_raw,
 )
-from suijin.modules.tools.lib.http_replay import (
+from suijin.server.tools.lib.http_replay import (
     list_credentials as _list_credentials,
 )
-from suijin.modules.tools.lib.http_replay import (
+from suijin.server.tools.lib.http_replay import (
     register_credential as _register_credential,
 )
-from suijin.modules.tools.lib.http_tools import apply_patch, http_request, read_file, write_file
-from suijin.modules.tools.lib.inject_probe import inject_probe as _inject_probe
-from suijin.modules.tools.lib.intel import (
+from suijin.server.tools.lib.http_tools import apply_patch, http_request, read_file, write_file
+from suijin.server.tools.lib.inject_probe import inject_probe as _inject_probe
+from suijin.server.tools.lib.intel import (
     NOTES_DIR,
     NVD_BASE,
     _extract_cvss,
@@ -297,218 +297,41 @@ from suijin.modules.tools.lib.intel import (
     search_kb,
     write_note,
 )
-from suijin.modules.tools.lib.jobs import (
+from suijin.server.tools.lib.jobs import (
     _job_cancel,
     _job_list,
     _job_output,
     _job_status,
     _job_wait,
 )
-from suijin.modules.tools.lib.js_tools import google_key_probe, js_bundle_analyze, source_map_probe
-from suijin.modules.tools.lib.output_normalizer import normalize_output
-from suijin.modules.tools.lib.payload_mutate import payload_mutate as _payload_mutate
-from suijin.modules.tools.lib.race_test import cred_matrix as _cred_matrix
-from suijin.modules.tools.lib.race_test import race_test as _race_test
-from suijin.modules.tools.lib.self_config import adjust_config as _adjust_config
-from suijin.modules.tools.lib.skill_library import skill_load as _skill_load
-from suijin.modules.tools.lib.skill_library import skill_search as _skill_search
-from suijin.modules.tools.lib.surface_expand import surface_expand as _surface_expand
-from suijin.modules.tools.lib.tester_fleet import dispatch_testers as _dispatch_testers
-from suijin.modules.tools.lib.tester_fleet import select_lanes as _select_lanes
-from suijin.modules.tools.lib.url_hygiene import url_dedup as _url_dedup
-from suijin.modules.tools.lib.url_hygiene import url_merge as _url_merge
-from suijin.modules.tools.lib.url_hygiene import url_rewrite as _url_rewrite
-from suijin.modules.tools.lib.ux_tools import api_discover as _api_discover
-from suijin.modules.tools.lib.ux_tools import collect_all as _collect_all
-from suijin.modules.tools.lib.ux_tools import dom_recon as _dom_recon
-from suijin.modules.tools.lib.ux_tools import jwt_decode as _jwt_decode
-from suijin.modules.tools.lib.ux_tools import response_diff as _response_diff
-from suijin.modules.tools.lib.ux_tools import smart_fetch as _smart_fetch
-from suijin.modules.tools.lib.web_session import web_session as _web_session
-
-
-def _mesh_context() -> dict:
-    """Who is speaking (identity + swarm), stamped per intent by the worker loop."""
-    try:
-        from suijin.server.swarm.worker_loop import _MESH_CONTEXT
-
-        return dict(_MESH_CONTEXT.get() or {})
-    except Exception:  # noqa: BLE001 — mesh tools degrade to a typed refusal
-        return {}
-
-
-from suijin.server.platform.lib.swallow import now_iso as _now_iso  # ONE stamp format (rule 4)
-
-
-def _mesh_publish(topic: str, payload: dict) -> bool:
-    """Mesh transport = the command bus the swarm already runs."""
-    try:
-        from suijin.server.mesh.bus import BusClient
-        from suijin.server.swarm.lifecycle import _bus_addr
-
-        addr = _bus_addr()
-        if not addr:
-            return False
-        bc = BusClient()
-        if not bc.connect(addr[0], addr[1], "mesh-publisher"):
-            return False
-        bc.publish(topic, payload)
-        bc.close()
-        return True
-    except Exception:  # noqa: BLE001 — the write below is the truth, publish is transport
-        return False
-
-
-def _mesh_send(to: str = "", body: str = "", broadcast: bool = False) -> dict:
-    """Send one mesh message (see the catalog line for the isolation rules)."""
-    ctx = _mesh_context()
-    identity, swarm = str(ctx.get("identity") or ""), str(ctx.get("swarm") or "")
-    if not identity or not swarm:
-        return {"ok": False, "error": "mesh_send runs inside a swarm agent — no swarm context here"}
-    text = str(body or "").strip()
-    if not text:
-        return {"ok": False, "error": "a body is required"}
-    from suijin.server.swarm import mesh_channels, mesh_envelope, mesh_mentions, mesh_roles, mesh_store, registry
-
-    try:
-        text = mesh_envelope.check_body(text)  # over the per-message cap → an honest refusal, never a cut
-    except ValueError as exc:
-        return {"ok": False, "error": str(exc)}
-
-    definition = registry.load(swarm)
-    folder = registry.find_folder(swarm)
-    if definition is None or folder is None:
-        return {"ok": False, "error": "this swarm has no registry folder"}
-    to = "swarm" if broadcast else str(to or "").strip()
-    if not to:
-        return {"ok": False, "error": "a recipient is required — an agent id, leader-agent, swarm, or broadcast: true"}
-    if not mesh_store.SAFE_ID.match(to):
-        return {"ok": False, "error": "bad recipient id"}
-    role = mesh_roles.resolve_role(folder, identity)
-    target = str(definition.get("target") or "general")
-    if to == "target":
-        perms = registry.leader_permissions(definition)
-        if identity != "leader-agent" or not perms.get("mesh_external"):
-            with contextlib.suppress(Exception):
-                from suijin.server.swarm import audit
-
-                audit.append(folder, "leader.permission.denied", identity,
-                             {"axis": "mesh_external", "attempted": "target channel"})
-            return {"ok": False, "error": "not granted: only the leader with mesh_external may speak on the target channel"}
-        allowed, reason = mesh_roles.publish_allowed(
-            swarm_folder=folder, swarm_id=swarm, identity=identity, role=role,
-            kind="target", slug=target, swarm_target=target,
-        )
-        if not allowed:
-            return {"ok": False, "error": reason}
-        channel = mesh_store.target_channel(registry.targets_root(), target)
-        envelope = mesh_store.append_channel(channel, {
-            "channel": target, "from": identity, "swarm": swarm,
-            "body": text, "ts": _now_iso(),
-        })
-        published = _mesh_publish(f"/mesh/target/{target}", {"envelope": envelope})
-        return {"ok": True, "envelope": envelope, "published": published,
-                "note": "on the target-folder channel — other leaders there can read it"}
-    # swarm-internal: the gate first (a worker never leaves its swarm; every
-    # denial audited), then persist to MY out folder, then publish to the
-    # recipient's topic. Mentions expand at publish time (@everyone resolves).
-    allowed, reason = mesh_roles.publish_allowed(
-        swarm_folder=folder, swarm_id=swarm, identity=identity, role=role,
-        kind="swarm", slug=swarm, swarm_target=target,
-    )
-    if not allowed:
-        return {"ok": False, "error": reason}
-    members = _swarm_member_ids(folder)
-    mentions = mesh_mentions.expand_mentions(text, members)
-    envelope = mesh_store.append(folder / "agents" / identity, "out", to, {
-        "swarm": swarm, "from": identity, "to": to, "thread": to,
-        "role": role, "mentions": mentions,
-        "body": text, "ts": _now_iso(),
-    })
-    for mentioned in mentions:
-        if mentioned in members:
-            mesh_mentions.queue_wake(
-                mesh_channels.node_dir("swarm", swarm, mentioned),
-                msg_id=str(envelope.get("hash") or ""), agent=mentioned,
-                channel=f"swarm:{swarm}", sender=identity,
-            )
-    published = _mesh_publish(f"/mesh/{swarm}/{to}", {"envelope": envelope})
-    return {"ok": True, "envelope": envelope, "published": published,
-            "note": "" if published else "stored; the recipient drains it when next live"}
-
-
-def _swarm_member_ids(folder) -> list[str]:
-    """The swarm's member identities from its folder (the registry's truth)."""
-    agents_dir = folder / "agents"
-    if not agents_dir.is_dir():
-        return []
-    return sorted(p.name for p in agents_dir.iterdir() if p.is_dir())
-
-
-def _mesh_inbox(thread: str = "") -> dict:
-    """This agent's received mesh mail (its OWN folder — nothing else is readable here)."""
-    ctx = _mesh_context()
-    identity, swarm = str(ctx.get("identity") or ""), str(ctx.get("swarm") or "")
-    if not identity or not swarm:
-        return {"ok": False, "error": "mesh_inbox runs inside a swarm agent"}
-    from suijin.server.swarm import mesh_store, registry
-
-    folder = registry.find_folder(swarm)
-    if folder is None:
-        return {"ok": False, "error": "this swarm has no registry folder"}
-    identity_dir = folder / "agents" / identity
-    if thread:
-        if not mesh_store.SAFE_ID.match(thread):
-            return {"ok": False, "error": "bad thread id"}
-        return {"ok": True, "thread": thread, "entries": mesh_store.read(identity_dir, "in", thread)[-50:]}
-    names = mesh_store.threads(identity_dir, "in")
-    return {"ok": True, "threads": names,
-            "note": "pass thread=<name> to read one" if names else "your inbox is empty"}
-
-
-def _mesh_read(identity: str = "", thread: str = "") -> dict:
-    """The leader reads an agent's thread — ONLY with mesh_supervisor, and the read
-    itself lands in the audit chain (supervision is never silent)."""
-    ctx = _mesh_context()
-    me, swarm = str(ctx.get("identity") or ""), str(ctx.get("swarm") or "")
-    if not me or not swarm:
-        return {"ok": False, "error": "mesh_read runs inside a swarm agent"}
-    from suijin.server.swarm import mesh_store, registry
-
-    definition = registry.load(swarm)
-    folder = registry.find_folder(swarm)
-    if definition is None or folder is None:
-        return {"ok": False, "error": "this swarm has no registry folder"}
-    perms = registry.leader_permissions(definition)
-    if me != "leader-agent" or not perms.get("mesh_supervisor"):
-        with contextlib.suppress(Exception):
-            from suijin.server.swarm import audit
-
-            audit.append(folder, "leader.permission.denied", me,
-                         {"axis": "mesh_supervisor", "attempted": f"read {identity}"})
-        return {"ok": False, "error": "not granted: reading another agent's thread needs mesh_supervisor"}
-    who = str(identity or "").strip()
-    if not who or not mesh_store.SAFE_ID.match(who):
-        return {"ok": False, "error": "whose thread? pass identity=<agent id>"}
-    identity_dir = folder / "agents" / who
-    names = mesh_store.threads(identity_dir, "in")
-    if thread:
-        entries = mesh_store.read(identity_dir, "in", thread)[-50:]
-    else:
-        thread = names[0] if names else ""
-        entries = mesh_store.read(identity_dir, "in", thread)[-50:] if thread else []
-    with contextlib.suppress(Exception):
-        from suijin.server.swarm import audit
-
-        audit.append(folder, "leader.mesh.read", me, {"identity": who, "thread": thread, "entries": len(entries)})
-    return {"ok": True, "identity": who, "thread": thread, "threads": names, "entries": entries}
+from suijin.server.tools.lib.js_tools import google_key_probe, js_bundle_analyze, source_map_probe
+from suijin.server.tools.lib.output_normalizer import normalize_output
+from suijin.server.tools.lib.payload_mutate import payload_mutate as _payload_mutate
+from suijin.server.tools.lib.race_test import cred_matrix as _cred_matrix
+from suijin.server.tools.lib.race_test import race_test as _race_test
+from suijin.server.tools.lib.self_config import adjust_config as _adjust_config
+from suijin.server.tools.lib.skill_library import skill_load as _skill_load
+from suijin.server.tools.lib.skill_library import skill_search as _skill_search
+from suijin.server.tools.lib.surface_expand import surface_expand as _surface_expand
+from suijin.server.tools.lib.tester_fleet import dispatch_testers as _dispatch_testers
+from suijin.server.tools.lib.tester_fleet import select_lanes as _select_lanes
+from suijin.server.tools.lib.url_hygiene import url_dedup as _url_dedup
+from suijin.server.tools.lib.url_hygiene import url_merge as _url_merge
+from suijin.server.tools.lib.url_hygiene import url_rewrite as _url_rewrite
+from suijin.server.tools.lib.ux_tools import api_discover as _api_discover
+from suijin.server.tools.lib.ux_tools import collect_all as _collect_all
+from suijin.server.tools.lib.ux_tools import dom_recon as _dom_recon
+from suijin.server.tools.lib.ux_tools import jwt_decode as _jwt_decode
+from suijin.server.tools.lib.ux_tools import response_diff as _response_diff
+from suijin.server.tools.lib.ux_tools import smart_fetch as _smart_fetch
+from suijin.server.tools.lib.web_session import web_session as _web_session
 
 
 def _librarian_recall(query: str = "", limit: int = 8) -> str:
     """Route shim — the ledger lives in the agent layer (engagement-owned).
     Function-local import: the kernel boundary law forbids module-level
     tools→agent imports."""
-    from suijin.modules.agent.lib import librarian as _lb
+    from suijin.server.agent.lib import librarian as _lb
 
     return _lb.recall(query=query, limit=limit)
 
@@ -520,14 +343,14 @@ def _kb_read_tool(path: str) -> str:
         source, rel, content = read_doc(path)
     except (FileNotFoundError, ValueError) as e:
         return f"Error: {e}"
-    from suijin.modules.platform.lib.runtime import truncate
+    from suijin.server.platform.lib.runtime import truncate
 
     return f"--- [{source}] {rel} ({len(content):,} chars)\n" + truncate(content, 20000)
 
 
 def _target_dossier_tool(target: str) -> str:
     try:
-        from suijin.modules.ops.lib.dossier import build_dossier, render_dossier
+        from suijin.server.ops.lib.dossier import build_dossier, render_dossier
 
         return render_dossier(build_dossier(target))
     except ValueError as e:
@@ -535,9 +358,9 @@ def _target_dossier_tool(target: str) -> str:
 
 
 # ── Re-export the public tool surface ─────────────────────────────────
-from suijin.modules.tools.lib import local_ops, local_recon, shell_session
-from suijin.modules.tools.lib.job_registry import _job_lock, _jobs  # noqa: F401 — re-exports (THE registry)
-from suijin.modules.tools.lib.metasploit import (
+from suijin.server.tools.lib import local_ops, local_recon, shell_session
+from suijin.server.tools.lib.job_registry import _job_lock, _jobs  # noqa: F401 — re-exports (THE registry)
+from suijin.server.tools.lib.metasploit import (
     _msf_console_fallback,
     _msf_rpc_connect,
     msf_check,
@@ -545,8 +368,8 @@ from suijin.modules.tools.lib.metasploit import (
     msf_run,
     msf_sessions,
 )
-from suijin.modules.tools.lib.modes import check_mode_restrictions
-from suijin.modules.tools.lib.reporting import (
+from suijin.server.tools.lib.modes import check_mode_restrictions
+from suijin.server.tools.lib.reporting import (
     _attack_tree,
     _diff_resp,
     _export_burp,
@@ -564,7 +387,7 @@ def _strip_home_dup(fp: str) -> str:
     read_file resolved it to /eng/home/eng/home/Users/... (ghost files).
     Best-effort; anything odd passes through untouched."""
     try:
-        from suijin.modules.platform.lib.workspace import home_dir
+        from suijin.server.platform.lib.workspace import home_dir
 
         home = str(home_dir())
         s = str(fp or "")
@@ -650,7 +473,7 @@ def catalog_budget_line() -> str:
 
 def _usage_doc(name: str) -> str:
     with contextlib.suppress(Exception):
-        from suijin.modules.tools.lib.tool_contracts import usage_docs
+        from suijin.server.tools.lib.tool_contracts import usage_docs
 
         block = str(usage_docs(limit=99))
         # pull this tool's section from the combined doc
@@ -684,8 +507,8 @@ _CATALOG_CACHE = _CatalogMemo()
 
 
 def _completion_status() -> str:
-    from suijin.modules.agent.lib.completion_scoreboard import render_scoreboard
-    from suijin.modules.tools.lib.services import get as _svc
+    from suijin.server.agent.lib.completion_scoreboard import render_scoreboard
+    from suijin.server.tools.lib.services import get as _svc
 
     state = _svc("agent_state") or {}
     if not state:
@@ -694,7 +517,7 @@ def _completion_status() -> str:
 
 
 def _obs_status() -> str:
-    from suijin.modules.agent.lib.observation import status
+    from suijin.server.agent.lib.observation import status
 
     return status()
 
@@ -702,14 +525,14 @@ def _obs_status() -> str:
 def _obs_record_result(args: dict, result: str) -> None:
     """Observation engine: record HTTP call with ACTUAL response status/size."""
     try:
-        from suijin.modules.agent.lib.observation import _is_test_env
+        from suijin.server.agent.lib.observation import _is_test_env
 
         if _is_test_env():
             return  # never record during tests — state pollution
     except ImportError:
         pass
     try:
-        from suijin.modules.agent.lib.observation import record
+        from suijin.server.agent.lib.observation import record
 
         status = 0
         size = len(result) if result else 0
@@ -739,7 +562,7 @@ def _obs_wrap(args: dict, result) -> str:
     return _result
 
 
-from suijin.modules.tools.lib.terminal import execute_terminal
+from suijin.server.tools.lib.terminal import execute_terminal
 
 __all__ = [
     # guardrails
@@ -853,7 +676,7 @@ __all__ = [
 
 
 def _recon_chain_route(target, config, ports=None):
-    from suijin.modules.tools.lib.recon import recon_chain
+    from suijin.server.tools.lib.recon import recon_chain
 
     return recon_chain(target, config=config, ports=ports)
 
@@ -1140,15 +963,6 @@ def _build_routes(config):
         "list_credentials": lambda a: _list_credentials(),
         "web_session": lambda a: _web_session(action=a.get("action", "summary")),
         "memory_recall": lambda a: _librarian_recall(query=a.get("query", ""), limit=int(a.get("limit", 8) or 8)),
-        "mesh_send": lambda a: _mesh_send(
-            to=a.get("to", ""),
-            body=a.get("body", ""),
-            broadcast=bool(a.get("broadcast", False)),
-        ),
-        "mesh_inbox": lambda a: _mesh_inbox(thread=a.get("thread", "")),
-        # NEVER SHADOW THE CROSS-SESSION mesh_read (agent/lib/mesh): this one is the
-        # swarm-folder supervisor read and keeps its own name.
-        "mesh_thread_read": lambda a: _mesh_read(identity=a.get("identity", ""), thread=a.get("thread", "")),
         "coverage_check": lambda a: _coverage_check(
             action=a.get("action", "summary"),
             asset=a.get("asset", ""),
@@ -1458,7 +1272,7 @@ def _build_routes(config):
     # Knowledge extras (B12/B18) + evidence (B13/B14/B15)
     try:
         from suijin.modules.knowledge.lib import advisor as _advisor
-        from suijin.modules.tools.lib import evidence as _ev
+        from suijin.server.tools.lib import evidence as _ev
 
         routes["cve_advise_tools"] = lambda a: _advisor.advise_tools(a.get("keyword", ""))
         routes["kb_freshness"] = lambda a: _advisor.kb_freshness()
@@ -1477,7 +1291,7 @@ def _build_routes(config):
 
     # Fireteam status (v5.1): poll background specialist teams
     try:
-        from suijin.modules.agent.lib.nodes.subagent_node import fireteam_status
+        from suijin.server.agent.lib.nodes.subagent_node import fireteam_status
 
         routes["fireteam_status"] = lambda a: fireteam_status()
     except Exception:  # noqa: BLE001
@@ -1485,7 +1299,7 @@ def _build_routes(config):
 
     # Recipes (A3): named multi-tool macros
     try:
-        from suijin.modules.tools.lib import recipes as _recipes
+        from suijin.server.tools.lib import recipes as _recipes
 
         routes["recipe_run"] = lambda a: _recipes.recipe_run(a.get("name", ""), a.get("target", ""), route_tool)
         routes["recipe_list"] = lambda a: _recipes.recipe_list()
@@ -1590,7 +1404,7 @@ _FETCHED_AUTH_TARGETS: set[str] = set()
 
 
 def _fetch_auth_page(target, url):
-    from suijin.modules.ops.lib.authorizations import fetch_page
+    from suijin.server.ops.lib.authorizations import fetch_page
 
     # Engagement-scoped (audit 2026-12-02): "already fetched" was true for the
     # whole process, so a second engagement was told to search a history that
@@ -1763,7 +1577,7 @@ def route_tool(tool_name, args, config):
     # must be an object/dict") instead of a deep AttributeError three
     # layers into business logic. Uncontracted tools pass through.
     try:
-        from suijin.modules.tools.lib.tool_contracts import validate as _contract_validate
+        from suijin.server.tools.lib.tool_contracts import validate as _contract_validate
 
         _err = _contract_validate(str(tool_name or ""), dict(args or {}))
         if _err:
@@ -1820,7 +1634,7 @@ def route_tool(tool_name, args, config):
             args = {k: v for k, v in args.items() if k != "_force"}
     elif isinstance(args, dict) and tool_name not in {"catalog_exploit", "write_file", "apply_patch", "execute_terminal"}:
         with contextlib.suppress(Exception):
-            from suijin.modules.tools.lib.ux_tools import cache_check
+            from suijin.server.tools.lib.ux_tools import cache_check
 
             _cached = cache_check(tool_name, dict(args))
             if _cached:
@@ -1842,7 +1656,7 @@ def route_tool(tool_name, args, config):
     # Guardrail-grade file perms (perms.deny_files, 2026-09-12): refuses
     # the ORDINARY leak path (a tool argument naming a denied file).
     # Guardrail, not sandbox — see tools/lib/perms.py for the boundary.
-    from suijin.modules.tools.lib.perms import check_perms
+    from suijin.server.tools.lib.perms import check_perms
 
     denied = check_perms(tool_name, args, config)
     if denied:
@@ -1850,7 +1664,7 @@ def route_tool(tool_name, args, config):
 
     # Engagement policy (suijin/policy.json): blocked tools/args and
     # out-of-scope targets. Opt-in — the default policy allows local ranges.
-    from suijin.modules.ops.lib.governance import check_policy
+    from suijin.server.ops.lib.governance import check_policy
 
     allowed, reason = check_policy(tool_name, args)
     if not allowed:
@@ -1873,7 +1687,7 @@ def route_tool(tool_name, args, config):
                 policy=dict(config or {}),
             )
             if tool_name not in capability.available_tools(ctx):
-                from suijin.modules.tools.lib.availability import install_hint, tool_dependencies
+                from suijin.server.tools.lib.availability import install_hint, tool_dependencies
 
                 deps = tool_dependencies().get(tool_name) or []
                 hints = "; ".join(f"{b}: {install_hint(b)}" for b in deps)
@@ -1895,7 +1709,7 @@ def route_tool(tool_name, args, config):
         "check_knowledge",
     }
     if tool_name in RECON_TOOLS:
-        from suijin.modules.platform.lib.runtime import _recon_state
+        from suijin.server.platform.lib.runtime import _recon_state
 
         _recon_state["exploration_count"] = _recon_state.get("exploration_count", 0) + 1
 
@@ -1911,7 +1725,7 @@ def route_tool(tool_name, args, config):
         # lie (the path is the same; the file contents changed).
         if tool_name not in {"catalog_exploit", "write_file", "apply_patch", "execute_terminal"}:
             with contextlib.suppress(Exception):
-                from suijin.modules.tools.lib.ux_tools import cache_record
+                from suijin.server.tools.lib.ux_tools import cache_record
 
                 cache_record(tool_name, dict(args), result)
         return _with_fallback_hint(tool_name, _with_error_hints(tool_name, _with_install_hint(tool_name, result)))
@@ -1973,7 +1787,7 @@ def _build_catalog():
     # FOUND lecture. Inside a kali sandbox these same tools list as
     # available: the check is host-context-aware.
     with contextlib.suppress(Exception):
-        from suijin.modules.tools.lib.availability import missing_binaries
+        from suijin.server.tools.lib.availability import missing_binaries
 
         miss = missing_binaries()
         if miss:
@@ -2037,9 +1851,6 @@ Tool names and their arguments are listed in ALL AVAILABLE TOOLS. Copy arg names
 - **http_replay** — THE governed send path for testing: payloads travel as DATA. Replay a stored request_id or inline spec through 15 mutation ops (add-query enables HPP, body-set-field dot-paths, set-method/target...) + 12 composable codecs (tab = WAF-evasion %09 spaces, url-double, base64, hex, html-dec, unicode...). `compare:{mutations,credential}` returns baseline + exploit + structured DIFF in ONE call — the 3-gate protocol (no measurable difference = NOT a finding). `credential:'name'` swaps auth wholesale (the IDOR/vertical-authz primitive). `sweep:{op,field,values}` tests ≤50 values paced. Every result carries a curl equivalent + DBMS error signatures. http_replay_raw sends VERBATIM bytes (smuggling/desync).
 - **register_credential** / **list_credentials** — Named credential sets (auth headers + cookies) captured from logins you hold; the swap substrate for access-control replay.
 - **web_session** — The cross-credential session model, built AUTOMATICALLY from every governed send: the access-control worklist (endpoint shapes reached by 2+ credentials, ID fields differing per credential — the IDOR substrate with the exact replay to fire) + hidden params (request fields the UI never exposed — mass-assignment targets). Role cycling: register credentials, replay the same surfaces as each, then action=summary.
-- **mesh_send** — Speak on the swarm's private mesh (`to` an agent id / "leader-agent" / "swarm" broadcast, or to: "target" for the leaders' target-folder channel — leader + mesh_external only). Messages are stored in YOUR folder and delivered to the recipient's; no shared pool, nothing crosses folders. The recipient drains when next live.
-- **mesh_inbox** — Your own received mesh mail (`thread` optional; lists threads first). Only your folder is ever readable here.
-- **mesh_read** — Leader only, with the mesh_supervisor grant: read an agent's thread. Every read is audited.
 - **memory_recall** — The engagement memory (the librarian): every credential, leak, foothold, confirmed exploit, admin/upload surface and error oracle the run has observed, deduped — plus the latest condensed digest. Relevant entries surface automatically when you touch a matching target; call this when you need the FULL ledger or a filtered slice (`query` matches kind/value/where, `limit` up to 30).
 - **coverage_check** — The coverage ledger: mark (asset × vuln-class) cells tested_vulnerable / tested_not_vulnerable (EVIDENCE REQUIRED — a note without a sent request is a FALSE record that hides real vulnerabilities) / not_applicable; record wide notes (origin-wide facts, once — never re-derive JWT crypto per endpoint); action=untested lists your priority gaps. The completion gate READS this — closure is refused while cells remain.
 - **tool_search** — Keyword search over ALL routed tools: name + one-line description + the usage doc when a contract exists. Use when the catalog line you need isn't in view or you only remember the CONCEPT ('csrf', 'race', 'screenshot').
@@ -2069,7 +1880,7 @@ Tool names and their arguments are listed in ALL AVAILABLE TOOLS. Copy arg names
 - **origin_confuse** — Test CORS from multiple origins (evil.example, null, subdomain), WebSocket origin validation. THE origin confusion finder.
 - **code_harness** — The exploit dev loop: write→run→triage→fix in a per-attempt sandbox. Args: goal, language (python/bash/php/go/js...), code, run_cmd ('{file}' placeholder), success_regex, fail_regex, timeout_s, max_cycles. Python gets mechanical fixes (auto pip-install, syntax catch). VERDICT: PASS is your EVIDENCE — record_finding on a code-based exploit claim REQUIRES a harness PASS in the same engagement; anything else is an unverified claim.
 - **read_file** — Read any file on the system.
-- **write_file** — Write files (scripts, payloads, notes). Defaults to suijin_agent/ for relative paths.
+- **write_file** — Write files (scripts, payloads, notes). Relative paths resolve in the workspace.
 """
 
     # Knowledge base — feature-gated: only advertised when the operator has
@@ -2081,14 +1892,14 @@ Tool names and their arguments are listed in ALL AVAILABLE TOOLS. Copy arg names
         per = ", ".join(f"{k} {v:,}" for k, v in sorted(_kb.get("per_source", {}).items()))
         catalog += f"""- **search_kb** — Full-text search the local knowledge base ({_kb["docs"]:,} docs: {per}). BM25-ranked results with snippets. Optional `source:<name>` filter (e.g. keyword "source:gtfobins awk sudo") and `limit` 1-20 (default 5). Prefer this over web_search for technique/payload/wordlist lookups — it is faster and offline.
 - **suggest_exploit** — Offline exploit leads for a fingerprinted service: exact GTFOBins binary page + HackTricks + PayloadsAllTheThings hits. Run right after nmap/whatweb; follow with search_cve for exact-version CVEs.
-- **find_wordlist** — Find SecLists wordlists by keyword AND materialize them into suijin_agent/wordlists/ for ffuf/gobuster/hydra.
-- **extract_payloads** — Pull runnable code blocks from matching KB docs into suijin_agent/payloads/. Review before running.
+- **find_wordlist** — Find SecLists wordlists by keyword AND materialize them into the workspace wordlists/ for ffuf/gobuster/hydra.
+- **extract_payloads** — Pull runnable code blocks from matching KB docs into the workspace payloads/. Review before running.
 - **kb_stats** — Knowledge base inventory: per-source doc counts, build age, failed sources.
 """
 
-    catalog += """- **wordlist_tool** — Merge / dedupe / length-filter wordlists into suijin_agent/wordlists/.
+    catalog += """- **wordlist_tool** — Merge / dedupe / length-filter wordlists into the workspace wordlists/.
 - **mine_failures** — Cluster the failure DB so you never repeat a blocked technique/target combo.
-- **anonymize_report** — Scrub IPs/emails/tokens/keys from a report file into suijin_agent/reports/anonymized/ before sharing.
+- **anonymize_report** — Scrub IPs/emails/tokens/keys from a report file into the workspace reports/anonymized/ before sharing.
 - **apply_patch** — Patch vulnerabilities in the target lab application.
 - **claim_flag** — Signal objective complete (args: flag).
 - **recon_chain** — One-call recon: nmap scan + service fingerprint + version-based CVE lookup.
@@ -2140,7 +1951,7 @@ Tool names and their arguments are listed in ALL AVAILABLE TOOLS. Copy arg names
 
     # Recipes section (A3)
     try:
-        from suijin.modules.tools.lib.recipes import BUILT_IN_RECIPES
+        from suijin.server.tools.lib.recipes import BUILT_IN_RECIPES
 
         if BUILT_IN_RECIPES:
             catalog += "## Tool Recipes (multi-tool macros)\n"
@@ -2209,7 +2020,7 @@ Tool names and their arguments are listed in ALL AVAILABLE TOOLS. Copy arg names
 
     # ── not-installed: one line, no wall ─────────────────────────────
     try:
-        from suijin.modules.tools.lib.availability import missing_binaries
+        from suijin.server.tools.lib.availability import missing_binaries
 
         _un = missing_binaries()
         if _un:

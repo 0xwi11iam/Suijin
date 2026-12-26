@@ -16,7 +16,7 @@ def _reports_dir():
     if v is not None:
         return v
 
-    from suijin.modules.platform.lib.workspace import artifact_dir as _ad
+    from suijin.server.platform.lib.workspace import artifact_dir as _ad
 
     return _ad("reports")
 
@@ -86,8 +86,8 @@ def generate_report(
     # silently presents edited evidence (ARTEX evidence-store doctrine)
     _evidence_warnings: list[str] = []
     with contextlib.suppress(Exception):
-        from suijin.modules.platform.lib.workspace import engagement_dir as _ed
-        from suijin.modules.tools.lib.evidence_store import verify as _evv
+        from suijin.server.platform.lib.workspace import engagement_dir as _ed
+        from suijin.server.tools.lib.evidence_store import verify as _evv
 
         _drift = _evv(_ed()).get("entries") or {}
         for _eid, _probs in sorted(_drift.items()):
@@ -243,7 +243,7 @@ def _catalog_receipts(engagement_name: str) -> dict:
     with contextlib.suppress(Exception):
         import json as _json
 
-        from suijin.modules.tools.lib.exploit_catalog import _catalog_roots, parse_exploit_yaml
+        from suijin.server.tools.lib.exploit_catalog import _catalog_roots, parse_exploit_yaml
 
         for root in _catalog_roots():
             idx = root / "catalog.json"

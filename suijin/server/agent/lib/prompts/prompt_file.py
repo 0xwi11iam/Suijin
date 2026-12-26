@@ -32,6 +32,7 @@ import re
 import shutil
 import time
 from pathlib import Path
+from suijin.server.platform.lib.swallow import best_effort
 
 DYNAMIC_MARK = "<!-- suijin:dynamic-below — regenerated every engagement; keep your edits ABOVE this line -->"
 
@@ -39,7 +40,7 @@ _MAX_BACKUPS = 10
 
 
 def _workspace() -> Path:
-    from suijin.modules.platform.lib.workspace import WORKSPACE_DIR
+    from suijin.server.platform.lib.workspace import WORKSPACE_DIR
 
     return WORKSPACE_DIR
 
@@ -61,14 +62,14 @@ def _generated_path() -> Path:
 
 
 def _snapshot(src: Path, tag: str) -> None:
-    with contextlib.suppress(Exception):
+    with best_effort('prompt_file.py:65 old.unlink()'):
         if src.is_file():
             dst = _backups_dir() / f"{tag}_{int(time.time())}_{src.name}"
             shutil.copy2(src, dst)
             keep = sorted(_backups_dir().glob(f"{tag}_*"), reverse=True)[:_MAX_BACKUPS]
             for old in _backups_dir().glob(f"{tag}_*"):
                 if old not in keep:
-                    with contextlib.suppress(OSError):
+                    with best_effort('prompt_file.py:72 old.unlink()'):
                         old.unlink()
 
 
@@ -77,7 +78,7 @@ def generated_core() -> str:
     methodology, skills, tool catalog intro). The USER zone starts as a
     copy of this; the generated original is always preserved for reset
     and diff."""
-    from suijin.modules.agent.lib.prompts.base import _static_prompt_core
+    from suijin.server.agent.lib.prompts.base import _static_prompt_core
 
     return _static_prompt_core()
 
@@ -106,7 +107,7 @@ def render_dynamic(config: dict | None = None) -> str:
         pass
     # KB
     try:
-        from suijin.modules.platform.lib.workspace import WORKSPACE_DIR as _WS
+        from suijin.server.platform.lib.workspace import WORKSPACE_DIR as _WS
 
         kb = _WS.parent / "suijin" / "kb.sqlite3"
         lines.append(
@@ -202,7 +203,7 @@ def boot(config: dict | None = None) -> str:
     core = generated_core()
     dynamic = render_dynamic(config)
     # the pristine generated core is ALWAYS on disk (reset + diff source)
-    with contextlib.suppress(Exception):
+    with best_effort("prompt_file.py:206 _generated_path().write_text(core, encoding='utf-8')"):
         _generated_path().write_text(core, encoding="utf-8")
     try:
         if not p.is_file():

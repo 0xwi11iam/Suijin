@@ -54,7 +54,7 @@ def _default_pack_roots() -> list[Path]:
 
     roots = [BASE_DIR / "modules"]
     with contextlib.suppress(Exception):
-        from suijin.modules.platform.lib.workspace import WORKSPACE_DIR
+        from suijin.server.platform.lib.workspace import WORKSPACE_DIR
 
         if WORKSPACE_DIR:
             p = Path(WORKSPACE_DIR) / "modules"
@@ -91,17 +91,17 @@ def set_verbose(v: bool):
 _local_cache: dict[str, object] = {}
 
 # Search order: root first, then subdirs. The canonical name for caching
-# is the resolved file's real import path (e.g. "suijin.modules.providers.lib"),
+# is the resolved file's real import path (e.g. "suijin.server.providers.lib"),
 # so force-loaded and normally-imported modules share sys.modules.
 SEARCH_DIRS = [BASE_DIR]  # v4.1: all subsystems live in modules/ — by-name loads go through CANONICAL_ALIASES
 
 # v4.1 clean break: names whose old files are gone map straight to their
 # canonical module homes (dynamic load == normal import, always).
 CANONICAL_ALIASES = {
-    "providers": "suijin.modules.providers.lib",
-    "audit": "suijin.modules.platform.lib.security.audit",
-    "oracle": "suijin.modules.redteam.lib.intel.oracle",
-    "knowledge_graph": "suijin.modules.redteam.lib.intel.knowledge_graph",
+    "providers": "suijin.server.providers.lib",
+    "audit": "suijin.server.platform.lib.security.audit",
+    "oracle": "suijin.server.redteam.lib.intel.oracle",
+    "knowledge_graph": "suijin.server.redteam.lib.intel.knowledge_graph",
 }
 
 

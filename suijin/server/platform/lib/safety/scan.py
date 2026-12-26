@@ -73,7 +73,7 @@ def _secret_findings(source: str) -> list[dict]:
     (KEY=value, no spaces); python writes KEY = value — the scanner
     normalizes ' = ' to '=' before matching so both forms are caught."""
     try:
-        from suijin.modules.platform.lib.security.secret_patterns import SECRET_PATTERNS
+        from suijin.server.platform.lib.security.secret_patterns import SECRET_PATTERNS
 
         patterns = SECRET_PATTERNS
     except Exception:  # noqa: BLE001 — scanner must run standalone too

@@ -3,12 +3,12 @@
 import json
 from unittest import mock
 
-from suijin.modules.agent.lib.profiler import profile_messages, record, render
-from suijin.modules.ops.lib.metering import forecast, leaderboard
+from suijin.server.agent.lib.profiler import profile_messages, record, render
+from suijin.server.ops.lib.metering import forecast, leaderboard
 
 
 def _trail(tmp_path, name, cost, actions, findings):
-    from suijin.modules.platform.lib.workspace import artifact_dir
+    from suijin.server.platform.lib.workspace import artifact_dir
 
     d = artifact_dir("audit_trails")
     d.mkdir(parents=True, exist_ok=True)
@@ -28,7 +28,7 @@ def _trail(tmp_path, name, cost, actions, findings):
 
 class TestLeaderboard:
     def test_leaderboard_ranks_findings_per_dollar(self, tmp_path, monkeypatch):
-        from suijin.modules.platform.lib import workspace as ws
+        from suijin.server.platform.lib import workspace as ws
 
         monkeypatch.setattr(ws, "WORKSPACE_DIR", tmp_path)
         ws._reset_engagement()  # hermetic: no engagement pinned from another test
@@ -39,7 +39,7 @@ class TestLeaderboard:
         assert out.index("rich") < out.index("poor")  # ranked by findings/$
 
     def test_empty_history(self, tmp_path, monkeypatch):
-        from suijin.modules.platform.lib import workspace as ws
+        from suijin.server.platform.lib import workspace as ws
 
         monkeypatch.setattr(ws, "WORKSPACE_DIR", tmp_path)
         assert "No completed engagements" in leaderboard()
@@ -47,14 +47,14 @@ class TestLeaderboard:
 
 class TestForecast:
     def test_needs_two_priced(self, tmp_path, monkeypatch):
-        from suijin.modules.platform.lib import workspace as ws
+        from suijin.server.platform.lib import workspace as ws
 
         monkeypatch.setattr(ws, "WORKSPACE_DIR", tmp_path)
         _trail(tmp_path, "one", 1.0, 5, 0)
         assert "Not enough priced history" in forecast()
 
     def test_forecast_projects(self, tmp_path, monkeypatch):
-        from suijin.modules.platform.lib import workspace as ws
+        from suijin.server.platform.lib import workspace as ws
 
         monkeypatch.setattr(ws, "WORKSPACE_DIR", tmp_path)
         _trail(tmp_path, "a", 2.0, 100, 3)
@@ -65,7 +65,7 @@ class TestForecast:
 
 class TestFailoverTelemetry:
     def test_counters_track_chain_outcomes(self):
-        from suijin.modules.providers import lib as providers
+        from suijin.server.providers import lib as providers
 
         stats = providers.FAILOVER_STATS
         before = dict(stats)

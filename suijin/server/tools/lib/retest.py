@@ -13,7 +13,7 @@ def retest_finding(finding_id: str, route_fn=None, config=None) -> str:
     """Scoped retest: read the row's stored proof + exchanges, replay
     them, compare. Verdict: reproduced | fixed | inconclusive. A single
     miss is inconclusive (not fixed — one failed request is not a fix)."""
-    from suijin.modules.agent.lib.rows import _all
+    from suijin.server.agent.lib.rows import _all
 
     rows = _all("finding")
     f = next((r for r in rows if r["id"] == finding_id), None)
@@ -27,7 +27,7 @@ def retest_finding(finding_id: str, route_fn=None, config=None) -> str:
     proof = str(f.get("title") or f.get("summary") or "")
     if ex_ids and ex_ids != "none":
         # replay the bound exchanges through the traffic index
-        from suijin.modules.tools.lib.traffic_index import traffic_get
+        from suijin.server.tools.lib.traffic_index import traffic_get
 
         results = []
         for eid in [x.strip() for x in ex_ids.split(",") if x.strip().startswith("#") or x.strip().isdigit()]:

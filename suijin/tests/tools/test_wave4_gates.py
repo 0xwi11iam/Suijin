@@ -12,8 +12,8 @@ import pytest
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", ".."))
 
 
-from suijin.modules.agent.lib.mode_governor import update_queue  # noqa: E402
-from suijin.modules.tools.lib.coverage import (  # noqa: E402
+from suijin.server.agent.lib.mode_governor import update_queue  # noqa: E402
+from suijin.server.tools.lib.coverage import (  # noqa: E402
     asset_of,
     completion_blocked,
     coverage_check,
@@ -47,7 +47,7 @@ def _kill_port(port):
 def _hermetic_store(tmp_path_factory):
     """The coverage store is engagement-scoped global state — pin it to a
     scratch dir for this module or full-suite ordering leaks in."""
-    from suijin.modules.tools.lib import coverage as cov
+    from suijin.server.tools.lib import coverage as cov
 
     store = tmp_path_factory.mktemp("cov_store") / "coverage.json"
     cov._store_path = lambda: store
@@ -103,7 +103,7 @@ class TestLedger:
         assert s.count("JWT HS256") == 1  # recorded once, not twice
 
     def test_dispatch_route(self):
-        from suijin.modules.tools.lib.dispatch import route_tool
+        from suijin.server.tools.lib.dispatch import route_tool
 
         # the CONTRACT's action vocabulary (not coverage.py's internal
         # mark/note verbs): action IS the status for marks. xss is a
@@ -128,7 +128,7 @@ class TestCompletionGate:
 
     def test_gate_opens_when_covered(self, citadel):
         # mark ALL classes for this asset → gate opens
-        from suijin.modules.tools.lib import coverage as cov
+        from suijin.server.tools.lib import coverage as cov
 
         ev = "verified by direct request and response diff — see traffic store"
         for vc in cov.CLASSES:
@@ -140,7 +140,7 @@ class TestCompletionGate:
         message instead of completion_reason while surfaces remain."""
         import asyncio
 
-        from suijin.modules.agent.lib.nodes.think_node import think_node
+        from suijin.server.agent.lib.nodes.think_node import think_node
 
         async def fake_gen(messages, config):
             return json.dumps(
@@ -171,7 +171,7 @@ class TestCompletionGate:
 
 class TestSurfaceExpand:
     def test_sibling_enumeration_finds_existing(self, citadel):
-        from suijin.modules.tools.lib.surface_expand import surface_expand
+        from suijin.server.tools.lib.surface_expand import surface_expand
 
         out = surface_expand(
             url=f"{BASE}/api/v2/health", allow_internal=True, names=["health", "executive", "ghost", "settings"]
@@ -182,7 +182,7 @@ class TestSurfaceExpand:
         assert paths.get("/api/v2/ghost") is None  # correctly not listed (404)
 
     def test_pattern_placeholder(self, citadel):
-        from suijin.modules.tools.lib.surface_expand import surface_expand
+        from suijin.server.tools.lib.surface_expand import surface_expand
 
         out = surface_expand(url=f"{BASE}/modals/{{name}}", allow_internal=True, names=["login", "ghost"])
         res = json.loads(out)

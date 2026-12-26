@@ -16,18 +16,18 @@ from pathlib import Path
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-from suijin.modules.agent.lib.reflex.core import client as rc  # noqa: E402
-from suijin.modules.agent.lib.reflex.core import shadow  # noqa: E402
-from suijin.modules.agent.lib.reflex.core.questions import QSET_VERSION, questions  # noqa: E402
-from suijin.modules.agent.lib.reflex.drifter import align  # noqa: E402
-from suijin.modules.agent.lib.reflex.oracle import adjudicate, triage  # noqa: E402
-from suijin.modules.agent.lib.reflex.supervisor.verdict import (  # noqa: E402
+from suijin.server.agent.lib.reflex.core import client as rc  # noqa: E402
+from suijin.server.agent.lib.reflex.core import shadow  # noqa: E402
+from suijin.server.agent.lib.reflex.core.questions import QSET_VERSION, questions  # noqa: E402
+from suijin.server.agent.lib.reflex.drifter import align  # noqa: E402
+from suijin.server.agent.lib.reflex.oracle import adjudicate, triage  # noqa: E402
+from suijin.server.agent.lib.reflex.supervisor.verdict import (  # noqa: E402
     phrase as sv_phrase,
 )
-from suijin.modules.agent.lib.reflex.supervisor.verdict import (
+from suijin.server.agent.lib.reflex.supervisor.verdict import (
     reflex_enabled as sv_enabled,
 )
-from suijin.modules.agent.lib.reflex.supervisor.verdict import (
+from suijin.server.agent.lib.reflex.supervisor.verdict import (
     verdict as sv,
 )
 
@@ -131,13 +131,13 @@ class TestSupervisorVerdict:
         def _drift_remote(ep, payload, timeout):
             return _j.dumps({"qset": 1, "answers": [{"qid": "supervisor.verdict", "choice": "drift", "p": 0.6}]})
 
-        from suijin.modules.agent.lib.reflex.core.client import DecisionClient
+        from suijin.server.agent.lib.reflex.core.client import DecisionClient
 
         cfg = {"decision": {"enabled": True, "engine": "http"}}  # inject via the http transport
         state2 = {"current_iteration": 20, "findings": [], "_verdict_timeline": []}
         trace2 = [{"tool_name": "http_request", "args": "a", "success": True}]
         # monkey the client used by verdict()
-        import suijin.modules.agent.lib.reflex.core.client as clmod
+        import suijin.server.agent.lib.reflex.core.client as clmod
 
         _orig = clmod.decide
         clmod.decide = lambda qid, feats, config=None: DecisionClient(cfg, transport=_drift_remote).decide(qid, feats)
@@ -216,7 +216,7 @@ class TestOracle:
         assert out["class"].startswith("anomaly")
 
     def test_deny_high_conf_distills_to_cheatsheet(self, tmp_path, monkeypatch):
-        from suijin.modules.agent.lib import cheatsheet as cs
+        from suijin.server.agent.lib import cheatsheet as cs
 
         monkeypatch.setattr(cs, "_path", lambda: tmp_path / "cheat.json")
         cs.reset_cache()
@@ -254,7 +254,7 @@ class TestShadow:
 
 class TestEngines:
     def test_default_engine_is_laya_mlx(self):
-        from suijin.modules.agent.lib.reflex.core.client import DEFAULTS, decision_config
+        from suijin.server.agent.lib.reflex.core.client import DEFAULTS, decision_config
 
         assert DEFAULTS["engine"] == "laya-mlx"  # the operator's System One model
         assert decision_config({"decision": {"enabled": True}})["engine"] == "laya-mlx"
@@ -263,7 +263,7 @@ class TestEngines:
         # model_path → the real Agent (this machine has the checkpoint)
         from pathlib import Path
 
-        from suijin.modules.agent.lib.reflex.core.client import DecisionClient, laya_status
+        from suijin.server.agent.lib.reflex.core.client import DecisionClient, laya_status
 
         if not Path("~/laya-mlx").expanduser().is_dir():
             pytest.skip("no local laya checkpoint")
@@ -285,14 +285,14 @@ class TestEngines:
         assert out["ms"] < 1000  # ms-class, not generation-class
 
     def test_missing_model_falls_to_local(self):
-        from suijin.modules.agent.lib.reflex.core.client import DecisionClient
+        from suijin.server.agent.lib.reflex.core.client import DecisionClient
 
         c = DecisionClient({"decision": {"enabled": True, "engine": "laya-mlx", "model_path": "/nonexistent/model"}})
         out = c.decide("supervisor.verdict", {"repeat_pressure": 0.8})
         assert out["engine"] == "local"  # ladder held: never a crash, never a guess
 
     def test_question_laya_format(self):
-        from suijin.modules.agent.lib.reflex.core.questions import get_question
+        from suijin.server.agent.lib.reflex.core.questions import get_question
 
         laya_q = get_question("supervisor.verdict").laya()
         assert laya_q["type"] == "choice"
@@ -319,7 +319,7 @@ class TestEngagementBoot:
         and prints its boot line; missing model → the loud degrade line."""
         from pathlib import Path
 
-        from suijin.modules.agent.lib.reflex.core.client import _laya, laya_status
+        from suijin.server.agent.lib.reflex.core.client import _laya, laya_status
 
         if not Path("~/laya-mlx").expanduser().is_dir():
             pytest.skip("no local laya checkpoint")
@@ -332,7 +332,7 @@ class TestEngagementBoot:
         assert (time.time() - t0) * 1000 < 5000  # warm load is sub-second
 
     def test_boot_degrades_loudly_on_missing_model(self, capsys):
-        from suijin.modules.agent.lib.reflex.core.client import _laya, laya_status
+        from suijin.server.agent.lib.reflex.core.client import _laya, laya_status
 
         assert _laya("/nonexistent/model") is None
         status = laya_status("/nonexistent/model")

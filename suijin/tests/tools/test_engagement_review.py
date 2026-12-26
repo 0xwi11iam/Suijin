@@ -20,7 +20,7 @@ import pytest
 
 @pytest.fixture()
 def trail(tmp_path, monkeypatch):
-    import suijin.modules.tools.lib.audit_trail as at
+    import suijin.server.tools.lib.audit_trail as at
 
     at.set_audit_dir(tmp_path, key="test")
     at.reset_all()
@@ -35,7 +35,7 @@ class TestTrailTruth:
         """A successful record_finding used to leave the trail's findings
         list EMPTY — every downstream reader (dossier, reviews) understated
         every productive run."""
-        import suijin.modules.tools.lib.intel as intel
+        import suijin.server.tools.lib.intel as intel
 
         at, tmp_path = trail
         kg = type("K", (), {"add_constraint": lambda *a, **k: None, "get_constraints": staticmethod(lambda t: [])})
@@ -51,7 +51,7 @@ class TestTrailTruth:
         """Reasoning models put deliberation in the stream, never in the
         decision JSON — the provider layer now exposes it so the trail can
         persist it."""
-        from suijin.modules.providers import lib as prov
+        from suijin.server.providers import lib as prov
 
         prov._stash_reasoning("deliberation " * 9000)
         assert prov.get_usage()["last_reasoning"].startswith("deliberation")
@@ -62,7 +62,7 @@ class TestTrailTruth:
 
 class TestDriftFormattingAndExemptions:
     def test_format_cause_is_readable_not_a_dict(self):
-        from suijin.modules.redteam.lib.intel.drift_analyser import format_cause
+        from suijin.server.redteam.lib.intel.drift_analyser import format_cause
 
         line = format_cause(
             {
@@ -80,7 +80,7 @@ class TestDriftFormattingAndExemptions:
         """Consulting the dossier/KG shares no keywords with objective prose
         and was flagged as drift — punishing exactly the mandated pre-test
         diligence."""
-        from suijin.modules.redteam.lib.intel.drift_analyser import analyse_drift
+        from suijin.server.redteam.lib.intel.drift_analyser import analyse_drift
 
         actions = [
             "http_request: fetch the homepage of example.com",
@@ -94,7 +94,7 @@ class TestDriftFormattingAndExemptions:
         assert not causes, f"intel consults flagged as drift: {causes}"
 
     def test_real_divergence_is_still_caught(self):
-        from suijin.modules.redteam.lib.intel.drift_analyser import analyse_drift
+        from suijin.server.redteam.lib.intel.drift_analyser import analyse_drift
 
         actions = [
             "http_request: fetch homepage",
@@ -136,7 +136,7 @@ class TestDriftFormattingAndExemptions:
 class TestDossierRealSources:
     @pytest.fixture()
     def ws(self, tmp_path, monkeypatch):
-        import suijin.modules.ops.lib.dossier as dos
+        import suijin.server.ops.lib.dossier as dos
 
         ws = tmp_path / "ws"
         eng = ws / "engagements" / "20260101_000000_example.com_run"
@@ -158,20 +158,20 @@ class TestDossierRealSources:
         return ws
 
     def test_engagement_history_reads_real_trails(self, ws):
-        import suijin.modules.ops.lib.dossier as dos
+        import suijin.server.ops.lib.dossier as dos
 
         d = dos.build_dossier("example.com", workspace=ws)
         assert any("example.com run" in e for e in d["engagements"]), d["engagements"]
         assert any("1 findings" in e for e in d["engagements"])
 
     def test_failures_mined_from_trails_not_dead_db(self, ws):
-        import suijin.modules.ops.lib.dossier as dos
+        import suijin.server.ops.lib.dossier as dos
 
         d = dos.build_dossier("example.com", workspace=ws)
         assert any("sqlmap" in f for f in d["failures"]), d["failures"]
 
     def test_what_worked_section_present(self, ws):
-        import suijin.modules.ops.lib.dossier as dos
+        import suijin.server.ops.lib.dossier as dos
 
         d = dos.build_dossier("example.com", workspace=ws)
         assert "worked" in d  # the section exists (values may be empty on a clean ws)
@@ -179,7 +179,7 @@ class TestDossierRealSources:
     def test_attack_memory_reads_engagement_catalogs(self, tmp_path, monkeypatch):
         """what_worked only globbed the legacy root — blind since the
         restructure moved catalogs into engagements/."""
-        from suijin.modules.agent.lib import attack_memory as am
+        from suijin.server.agent.lib import attack_memory as am
 
         cat = tmp_path / "engagements" / "20260101_000000_example.com_run" / "exploits" / "example-com"
         cat.mkdir(parents=True)
@@ -207,11 +207,11 @@ class TestCatalogEngagementSlug:
         """The agent invents engagement names mid-run ('x' then 'x detailed
         validation') — anything containing the live slug is the SAME
         engagement; only a different target earns a subdir."""
-        import suijin.modules.tools.lib.exploit_catalog as ec
+        import suijin.server.tools.lib.exploit_catalog as ec
 
         live = tmp_path / "engagements" / "20260101_000000_example.com" / "exploits"
         live.mkdir(parents=True)
-        monkeypatch.setattr("suijin.modules.platform.lib.workspace.exploits_dir", lambda: live)
+        monkeypatch.setattr("suijin.server.platform.lib.workspace.exploits_dir", lambda: live)
         assert ec._engagement_dir("example.com") == live
         assert ec._engagement_dir("example.com detailed validation") == live, "split the catalog"
         assert ec._engagement_dir("other-target.net") == live / "other-target.net"
@@ -219,14 +219,14 @@ class TestCatalogEngagementSlug:
 
 class TestFireteamDoctrine:
     def test_system_prompt_carries_the_doctrine(self):
-        from suijin.modules.agent.lib.nodes.subagent_node import _build_system_prompt
+        from suijin.server.agent.lib.nodes.subagent_node import _build_system_prompt
 
         prompt = _build_system_prompt("probe the login flow", 8, None, doctrine="SCOPE — stay within example.com")
         assert "DOCTRINE" in prompt and "stay within example.com" in prompt
         assert "SCOPE — stay within" in prompt
 
     def test_prompt_without_doctrine_has_no_empty_section(self):
-        from suijin.modules.agent.lib.nodes.subagent_node import _build_system_prompt
+        from suijin.server.agent.lib.nodes.subagent_node import _build_system_prompt
 
         prompt = _build_system_prompt("probe", 8, None, doctrine="")
         assert "DOCTRINE" not in prompt
@@ -234,7 +234,7 @@ class TestFireteamDoctrine:
     def test_run_subagent_forwards_doctrine(self):
         import inspect
 
-        from suijin.modules.agent.lib.nodes.subagent_node import deploy_fireteam, run_subagent
+        from suijin.server.agent.lib.nodes.subagent_node import deploy_fireteam, run_subagent
 
         assert "route_tool_fn, doctrine)" in inspect.getsource(run_subagent)  # into the prompt
         assert "doctrine=doctrine" in inspect.getsource(deploy_fireteam)  # through the spawn
@@ -246,15 +246,15 @@ class TestBypass403Verdicts:
         — a live probe reported 404s and 501s as bypasses."""
         import importlib
 
-        ht = importlib.import_module("suijin.modules.tools.lib.http_tools")
-        from suijin.modules.tools.lib.bypass_403 import bypass_403
+        ht = importlib.import_module("suijin.server.tools.lib.http_tools")
+        from suijin.server.tools.lib.bypass_403 import bypass_403
 
         monkeypatch.setattr(ht, "http_request", lambda m, u, headers=None, body="": "Status: 200\nBody:\nok")
         out = bypass_403("https://example.com/admin")
         assert "nothing to bypass" in out and "VERDICT" not in out
 
     def test_error_status_changes_are_not_wins(self, monkeypatch):
-        from suijin.modules.tools.lib.bypass_403 import bypass_403
+        from suijin.server.tools.lib.bypass_403 import bypass_403
 
         def fake_404_variants(method, url, headers=None, body=""):
             if url == "https://example.com/admin" and not headers:
@@ -263,14 +263,14 @@ class TestBypass403Verdicts:
 
         import importlib
 
-        ht = importlib.import_module("suijin.modules.tools.lib.http_tools")
+        ht = importlib.import_module("suijin.server.tools.lib.http_tools")
 
         monkeypatch.setattr(ht, "http_request", fake_404_variants)
         out = bypass_403("https://example.com/admin")
         assert "0 bypasses" in out and "404" in out and "not a bypass" not in out
 
     def test_2xx_is_a_real_bypass(self, monkeypatch):
-        from suijin.modules.tools.lib.bypass_403 import bypass_403
+        from suijin.server.tools.lib.bypass_403 import bypass_403
 
         def fake(method, url, headers=None, body=""):
             # baseline 403; the X-Original-URL carrier gets 200
@@ -280,14 +280,14 @@ class TestBypass403Verdicts:
 
         import importlib
 
-        ht = importlib.import_module("suijin.modules.tools.lib.http_tools")
+        ht = importlib.import_module("suijin.server.tools.lib.http_tools")
 
         monkeypatch.setattr(ht, "http_request", fake)
         out = bypass_403("https://example.com/admin")
         assert "BYPASSED" in out and "X-Original-URL" in out
 
     def test_rate_limited_rows_are_inconclusive_not_enforced(self, monkeypatch):
-        from suijin.modules.tools.lib.bypass_403 import bypass_403
+        from suijin.server.tools.lib.bypass_403 import bypass_403
 
         def fake_throttled_variants(method, url, headers=None, body=""):
             if url == "https://example.com/admin" and not headers:
@@ -296,7 +296,7 @@ class TestBypass403Verdicts:
 
         import importlib
 
-        ht = importlib.import_module("suijin.modules.tools.lib.http_tools")
+        ht = importlib.import_module("suijin.server.tools.lib.http_tools")
 
         monkeypatch.setattr(ht, "http_request", fake_throttled_variants)
         out = bypass_403("https://example.com/admin")
@@ -346,7 +346,7 @@ class TestChainDoctrine:
         """The hunt rule rides the per-turn engagement order (the dynamic
         tail below any prompt base): chain findings, bias to action — the
         field complaint was one-and-done timidity."""
-        from suijin.modules.agent.lib.prompts.base import _dynamic_tail, engagement_order
+        from suijin.server.agent.lib.prompts.base import _dynamic_tail, engagement_order
 
         order = engagement_order("hunt example.com thoroughly")
         assert "CHAIN, DON'T COLLECT" in order
@@ -435,7 +435,7 @@ class TestFormatContractFraming:
     model re-acknowledge the contract in its reasoning EVERY turn."""
 
     def test_core_states_the_contract_without_warning_framing(self):
-        from suijin.modules.agent.lib.prompts.base import _static_prompt_core
+        from suijin.server.agent.lib.prompts.base import _static_prompt_core
 
         core = _static_prompt_core("recon")
         # The contract is a GATE now (2026-12-02): "protocol violation" and
@@ -465,7 +465,7 @@ class TestRepoCleanliness:
     def test_module_selftest_boots_in_a_temp_workspace(self):
         import inspect
 
-        from suijin.modules.tools.lib import module_sdk
+        from suijin.server.tools.lib import module_sdk
 
         src = inspect.getsource(module_sdk)
         assert "workspace=base.parent" not in src, "the self-test still litters the source tree"
@@ -489,7 +489,7 @@ class TestPromptRedesign:
     (2026-09-27 redesign, operator-approved A+B+C+D)."""
 
     def test_overlay_replaces_appends_and_notes(self):
-        from suijin.modules.agent.lib.prompts.prompt_file import overlay_prompt
+        from suijin.server.agent.lib.prompts.prompt_file import overlay_prompt
 
         core = "# ROLE\n\nagent\n\n## RULES\ncore rules\n\n## WORKFLOW\ncore flow"
         user = "## RULES\nmy rules\n\n## BONUS DOCTRINE\nextra section"
@@ -502,7 +502,7 @@ class TestPromptRedesign:
         assert "OPERATOR NOTES" in blob
 
     def test_compact_order_after_turn_one(self):
-        from suijin.modules.agent.lib.prompts.base import engagement_order
+        from suijin.server.agent.lib.prompts.base import engagement_order
 
         full = engagement_order("hunt example.com thoroughly")
         slim = engagement_order("hunt example.com thoroughly", compact=True)
@@ -512,7 +512,7 @@ class TestPromptRedesign:
     def test_injections_have_a_ttl(self):
         import inspect
 
-        from suijin.modules.agent.lib.nodes import think_node
+        from suijin.server.agent.lib.nodes import think_node
 
         src = inspect.getsource(think_node)
         assert "superseded guidance pruned" in src, "no pruning seam"
@@ -534,14 +534,14 @@ class TestPromptRedesign:
         assert msgs[2]["content"] == "ORACLE: newest hint"  # newest two kept
 
     def test_order_demands_clean_completion(self):
-        from suijin.modules.agent.lib.prompts.base import engagement_order
+        from suijin.server.agent.lib.prompts.base import engagement_order
 
         order = engagement_order("hunt example.com")
         assert "COMPLETE CLEANLY" in order
         assert "generate_report" in order
 
     def test_tool_catalog_is_phase_scoped(self):
-        from suijin.modules.agent.lib.prompts.tool_registry import build_tool_catalog_prompt
+        from suijin.server.agent.lib.prompts.tool_registry import build_tool_catalog_prompt
 
         recon = build_tool_catalog_prompt("recon")
         assert "phase: recon" in recon
@@ -553,7 +553,7 @@ class TestOverlayNoDoublePreamble:
     BOTH preambles — the ROLE block twice at the top of every turn."""
 
     def test_reset_core_does_not_double_the_preamble(self):
-        from suijin.modules.agent.lib.prompts.prompt_file import generated_core, overlay_prompt
+        from suijin.server.agent.lib.prompts.prompt_file import generated_core, overlay_prompt
 
         core = generated_core()
         # a file that is exactly the reset output (core copy): sections
@@ -562,7 +562,7 @@ class TestOverlayNoDoublePreamble:
         assert out.count("# ROLE: Autonomous Offensive Security Agent") == 1, "preamble doubled"
 
     def test_custom_operator_preamble_still_rides(self):
-        from suijin.modules.agent.lib.prompts.prompt_file import overlay_prompt
+        from suijin.server.agent.lib.prompts.prompt_file import overlay_prompt
 
         core = "# ROLE\n\nagent\n\n## RULES\nrules"
         out = overlay_prompt(core, "my custom preamble line\n\n## RULES\nmine")
@@ -574,12 +574,12 @@ class TestContextRidesOnce:
     per turn — the tail used to duplicate both below the system base."""
 
     def test_order_and_board_not_duplicated_in_assembly(self):
-        from suijin.modules.agent.lib.prompts.base import _dynamic_tail
+        from suijin.server.agent.lib.prompts.base import _dynamic_tail
 
         assert _dynamic_tail({"original_objective": "example.com hunt"}, "recon") == ""
 
     def test_assembled_prompt_has_single_order_marker(self):
-        from suijin.modules.agent.lib.prompts.base import build_agent_system_prompt
+        from suijin.server.agent.lib.prompts.base import build_agent_system_prompt
 
         p = build_agent_system_prompt({"original_objective": "hunt example.com", "config": {}})
         # the system side carries NO order at all now (the user turn owns it)

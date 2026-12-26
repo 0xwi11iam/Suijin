@@ -12,7 +12,7 @@ from pathlib import Path
 
 def _ws():
     """Platform workspace accessors, resolved lazily (module boundary rule)."""
-    from suijin.modules.platform.lib import workspace
+    from suijin.server.platform.lib import workspace
 
     return workspace
 
@@ -88,7 +88,7 @@ def summarize(mapped: list[dict]) -> dict:
 
 def load_findings(engagement: str | None = None, workspace: Path | None = None) -> list[dict]:
     """Findings from audit trails; newest engagement when name omitted."""
-    from suijin.modules.platform.lib.workspace import artifact_dir as _ad
+    from suijin.server.platform.lib.workspace import artifact_dir as _ad
 
     ws = Path(workspace) if workspace else _ad("audit_trails")
     trails = sorted(ws.glob("*.json"), key=lambda p: p.stat().st_mtime, reverse=True) if ws.is_dir() else []
@@ -113,7 +113,7 @@ def render(mapped: list[dict]) -> str:
     if not mapped:
         return (
             "No findings recorded — compliance map is empty. "
-            "Findings land in suijin_agent/audit_trails/ during engagements."
+            "Findings land in the engagement folder's audit_trails/."
         )
     s = summarize(mapped)
     lines = [

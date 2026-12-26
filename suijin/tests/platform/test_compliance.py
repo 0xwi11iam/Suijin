@@ -4,7 +4,7 @@ import json
 
 import pytest
 
-from suijin.modules.ops.lib import compliance as comp
+from suijin.server.ops.lib import compliance as comp
 
 
 class TestClassify:
@@ -105,7 +105,7 @@ class TestLoadRender:
 
 class TestCliVerb:
     def test_compliance_cli(self, monkeypatch, tmp_path):
-        import suijin.modules.platform.lib.workspace as ws
+        import suijin.server.platform.lib.workspace as ws
         from suijin.tests.console.test_cli_commands import run_cli
 
         ws._reset_engagement()  # hermetic: no engagement pinned from another test

@@ -65,7 +65,7 @@ def fetch_resource(url: str, save_to: str = "", max_bytes: int = 500_000_000) ->
     target = Path(str(jail_path(save_to or "")))
     if not save_to:
         name = str(url).rstrip("/").split("/")[-1].split("?")[0] or "download.bin"
-        from suijin.modules.platform.lib.workspace import home_dir
+        from suijin.server.platform.lib.workspace import home_dir
 
         target = Path(home_dir()) / "Downloads" / name
     target.parent.mkdir(parents=True, exist_ok=True)

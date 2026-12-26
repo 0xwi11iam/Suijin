@@ -16,7 +16,7 @@ import json
 import random
 import re
 
-from suijin.modules.tools.lib.http_replay import _curl_of, _send
+from suijin.server.tools.lib.http_replay import _curl_of, _send
 
 _MAX_SENDS = 120
 
@@ -121,7 +121,7 @@ def _classify_context(body: str, marker: str) -> str:
 
 
 def _probe(base_req: dict, op: str, field: str, payload: str, timeout: int) -> dict:
-    from suijin.modules.tools.lib.http_replay import apply_mutation
+    from suijin.server.tools.lib.http_replay import apply_mutation
 
     r = apply_mutation(dict(base_req), op, field, payload)
     res = _send(r, timeout=timeout)
@@ -149,7 +149,7 @@ def inject_probe(
     """Facts, never verdicts. One class per call against one injection
     point (query param `field`, or body field with in_body=true)."""
     try:
-        from suijin.modules.tools.lib.http_replay import _load_request, _scope_guard
+        from suijin.server.tools.lib.http_replay import _load_request, _scope_guard
 
         if request_id:
             base = _load_request(str(request_id))

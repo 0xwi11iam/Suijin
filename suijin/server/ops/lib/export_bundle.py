@@ -19,7 +19,7 @@ from zipfile import ZIP_DEFLATED, ZipFile
 
 def _ws():
     """Platform workspace accessors, resolved lazily (module boundary rule)."""
-    from suijin.modules.platform.lib import workspace
+    from suijin.server.platform.lib import workspace
 
     return workspace
 
@@ -97,14 +97,14 @@ def build_bundle(
     if blue_kg_path:
         blue_kg = Path(blue_kg_path)
     else:
-        from suijin.modules.platform.lib.constants import BLUE_KG_PATH
+        from suijin.server.platform.lib.constants import BLUE_KG_PATH
 
         blue_kg = Path(BLUE_KG_PATH)
     cfg = Path(config_path) if config_path else ws.parent / "suijin" / "config.json"
 
     ts = datetime.now(timezone.utc)
     if out_path is None:
-        from suijin.modules.platform.lib.workspace import artifact_dir as _ad
+        from suijin.server.platform.lib.workspace import artifact_dir as _ad
 
         out_dir = _ad("exports")
         out_dir.mkdir(parents=True, exist_ok=True)
@@ -145,7 +145,7 @@ def build_bundle(
             add_file(red_kg, "kg/red.json")
         else:
             try:
-                from suijin.modules.redteam.lib.intel import knowledge_graph as red_kg_api
+                from suijin.server.redteam.lib.intel import knowledge_graph as red_kg_api
 
                 snap = {}
                 for t in red_kg_api.get_all_targets():

@@ -27,7 +27,7 @@ def _vault_path():
     v = globals().get("VAULT_PATH")
     if v is not None:
         return v
-    from suijin.modules.platform.lib.workspace import WORKSPACE_DIR
+    from suijin.server.platform.lib.workspace import WORKSPACE_DIR
 
     return WORKSPACE_DIR / "credentials.vault.json"
 
@@ -36,13 +36,13 @@ def _legacy_path():
     v = globals().get("LEGACY_PATH")
     if v is not None:
         return v
-    from suijin.modules.platform.lib.workspace import WORKSPACE_DIR
+    from suijin.server.platform.lib.workspace import WORKSPACE_DIR
 
     return WORKSPACE_DIR / "credentials.json"
 
 
 def _ws():
-    from suijin.modules.platform.lib import workspace
+    from suijin.server.platform.lib import workspace
 
     return workspace
 
@@ -172,7 +172,7 @@ def export_credentials(passphrase: str, out_path: Path | None = None, redact: bo
     entries = load_vault(passphrase)
     if redact:
         entries = [{**c, "value": "***redacted***"} for c in entries]
-    from suijin.modules.platform.lib.workspace import artifact_dir as _ad
+    from suijin.server.platform.lib.workspace import artifact_dir as _ad
 
     out = Path(out_path) if out_path else _ad("reports") / "vault_export.json"
     out.parent.mkdir(parents=True, exist_ok=True)

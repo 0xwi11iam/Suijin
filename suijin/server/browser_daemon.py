@@ -36,6 +36,7 @@ import threading
 import time
 from collections import OrderedDict
 from pathlib import Path
+from suijin.server.platform.lib.swallow import best_effort
 
 PORT_FILE_NAME = "browser-daemon.port"
 
@@ -58,7 +59,7 @@ def read_port() -> int | None:
 
 def _max_contexts() -> int:
     with contextlib.suppress(Exception):
-        from suijin.modules.platform.lib.config_loader import load_config
+        from suijin.server.platform.lib.config_loader import load_config
 
         return max(1, int((load_config() or {}).get("browser", {}).get("max_contexts", 8)))
     return 8
@@ -239,7 +240,7 @@ def serve(host: str = "127.0.0.1", poll: float = 0.05) -> None:
 
     def _sig(_s, _f):
         stop["flag"] = True
-        with contextlib.suppress(Exception):
+        with best_effort('browser_daemon.py:243 port_file().unlink()'):
             port_file().unlink()
 
     signal.signal(signal.SIGTERM, _sig)
@@ -297,7 +298,7 @@ def serve(host: str = "127.0.0.1", poll: float = 0.05) -> None:
         t = threading.Thread(target=_serve_client, args=(conn,), daemon=True)
         t.start()
         workers.append(t)
-    with contextlib.suppress(Exception):
+    with best_effort('browser_daemon.py:301 port_file().unlink(missing_ok=True)'):
         port_file().unlink(missing_ok=True)
 
 
@@ -356,7 +357,7 @@ def stop_daemon() -> bool:
     pids = subprocess.run(["pgrep", "-f", "browser_daemon"], capture_output=True, text=True).stdout.split()
     mine = [int(p) for p in pids if _pid_is_browser_daemon(int(p))]
     for pid in mine:
-        with contextlib.suppress(Exception):
+        with best_effort('browser_daemon.py:360 os.kill(pid, signal.SIGTERM)'):
             os.kill(pid, signal.SIGTERM)
     deadline = time.time() + 8
     while time.time() < deadline:
@@ -364,9 +365,9 @@ def stop_daemon() -> bool:
             return True
         time.sleep(0.3)
     for pid in mine:
-        with contextlib.suppress(Exception):
+        with best_effort('browser_daemon.py:368 os.kill(pid, signal.SIGKILL)'):
             os.kill(pid, signal.SIGKILL)
-    with contextlib.suppress(Exception):
+    with best_effort('browser_daemon.py:370 port_file().unlink(missing_ok=True)'):
         port_file().unlink(missing_ok=True)
     return True
 

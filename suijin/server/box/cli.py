@@ -13,6 +13,7 @@ suijin box stop / destroy
 from __future__ import annotations
 
 import contextlib
+from suijin.server.platform.lib.swallow import best_effort
 
 
 def _print(msg: str = "") -> None:
@@ -110,7 +111,7 @@ def cmd_enter(args=None) -> int:
     d = compute_drift()
     action = "shell"
     with contextlib.suppress(Exception):
-        from suijin.modules.platform.lib.config_loader import load_config
+        from suijin.server.platform.lib.config_loader import load_config
 
         action = str((load_config() or {}).get("container", {}).get("enter_action") or "suijin")
     if d["changed"] or d["missing_tools"]:
@@ -225,14 +226,14 @@ def archive_box(log=None) -> bool:
         rc = pull.wait(timeout=60)
         if rc != 0 or wrote == 0:
             say(f"  archive failed (rc={rc}, {wrote} bytes) — removing the partial file")
-            with contextlib.suppress(OSError):
+            with best_effort('cli.py:229 os.unlink(dest)'):
                 os.unlink(dest)
             return False
         say(f"  archive complete: {dest} ({wrote >> 20} mb)")
         return True
     except Exception as e:  # noqa: BLE001
         say(f"  archive error: {e}")
-        with contextlib.suppress(OSError):
+        with best_effort('cli.py:236 os.unlink(dest)'):
             os.unlink(dest)
         return False
 
@@ -330,11 +331,11 @@ def cmd_unadopt(args=None) -> int:
 
 def _persist_container_key(key: str, value: str) -> None:
     """Write container.<key> into config.json (engine pick, adopted name)."""
-    with contextlib.suppress(Exception):
+    with best_effort("cli.py:334 p.write_text(json.dumps(cfg, indent=2), encoding='utf-8')"):
         import json
         from pathlib import Path
 
-        from suijin.modules.platform.lib.config_loader import CONFIG_PATH
+        from suijin.server.platform.lib.config_loader import CONFIG_PATH
 
         p = Path(CONFIG_PATH)
         cfg = {}

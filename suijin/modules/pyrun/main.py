@@ -25,7 +25,7 @@ def python_eval(code: str = "") -> str:
 def script_run(path: str = "", args: str = "") -> str:
     if not path:
         return "Error: path required"
-    from suijin.modules.platform.lib.workspace import WORKSPACE_DIR, resolve_workspace_path
+    from suijin.server.platform.lib.workspace import WORKSPACE_DIR, resolve_workspace_path
 
     p = Path(path)
     script = p if p.is_absolute() else resolve_workspace_path(str(p))

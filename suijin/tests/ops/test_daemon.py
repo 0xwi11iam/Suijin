@@ -18,7 +18,7 @@ from pathlib import Path
 
 import pytest
 
-from suijin.modules.ops.lib import daemon
+from suijin.server.ops.lib import daemon
 
 REPO = Path(__file__).resolve().parents[3]
 
@@ -28,7 +28,7 @@ def home(tmp_path, monkeypatch):
     """A hermetic workspace + engagement pin reset (daemon records live
     at <workspace>/daemon). v7.2: WORKSPACE_DIR=<tmp>/config so the
     base (engagements root) IS <tmp>."""
-    from suijin.modules.platform.lib import workspace as ws
+    from suijin.server.platform.lib import workspace as ws
 
     (tmp_path / "config").mkdir(parents=True, exist_ok=True)
     monkeypatch.setattr(ws, "WORKSPACE_DIR", tmp_path / "config")
@@ -236,8 +236,8 @@ _STUB_CHILD = """
 import json, os, signal, sys, time
 from pathlib import Path
 sys.path.insert(0, {repo!r})
-from suijin.modules.ops.lib import daemon
-from suijin.modules.agent.lib.event_log import EventLog
+from suijin.server.ops.lib import daemon
+from suijin.server.agent.lib.event_log import EventLog
 
 rid = sys.argv[1]
 d = daemon.daemon_dir()
@@ -380,7 +380,7 @@ class TestChildLifecycle:
             lambda config, objective, resume_ref: {"completion_reason": "objective_complete", "current_iteration": 7},
         )
         # simulate a saved bundle on the CrashSaver
-        import suijin.modules.tools.lib.engagement_bundle as eb
+        import suijin.server.tools.lib.engagement_bundle as eb
 
         monkeypatch.setattr(eb.CRASH_SAVER, "last_path", home / "eng" / "state" / "b.sje")
         rc = daemon.run_daemon_child(rid)
@@ -428,7 +428,7 @@ class TestChildLifecycle:
         assert daemon.run_daemon_child("d_missing") == 2
 
     def test_load_run_config_merges_cfg_file(self, home, monkeypatch):
-        from suijin.modules.platform.lib import config_loader
+        from suijin.server.platform.lib import config_loader
 
         monkeypatch.setattr(config_loader, "load_config", lambda: {"provider": "zai", "max_iterations": 5})
         rid = daemon.new_id("cfg")
@@ -440,14 +440,14 @@ class TestChildLifecycle:
         """The operator's config.json pins `autonomy: ""` (present but
         disabled) — a daemon must still run unattended, or SIGTERM/stop
         would skip the clean stop-with-full-save path."""
-        from suijin.modules.platform.lib import config_loader
+        from suijin.server.platform.lib import config_loader
 
         monkeypatch.setattr(config_loader, "load_config", lambda: {"autonomy": "", "provider": "zai"})
         rid = daemon.new_id("auto-default")
         assert daemon.load_run_config(rid)["autonomy"] == "full"
 
     def test_explicit_autonomy_wins_over_daemon_default(self, home, monkeypatch):
-        from suijin.modules.platform.lib import config_loader
+        from suijin.server.platform.lib import config_loader
 
         monkeypatch.setattr(config_loader, "load_config", lambda: {"autonomy": ""})
         rid = daemon.new_id("auto-explicit")
@@ -599,7 +599,7 @@ class TestResumeResolution:
         assert daemon.resolve_resume("") == (None, "", "")
 
     def test_resolve_resume_bundle_carries_source_objective(self, home, monkeypatch):
-        import suijin.modules.tools.lib.engagement_bundle as eb
+        import suijin.server.tools.lib.engagement_bundle as eb
 
         path = eb.save_engagement(
             "t",
@@ -681,7 +681,7 @@ class TestResumeResolution:
     def test_preflight_refuses_empty_bundle(self, home, monkeypatch):
         """A crash backstop that wrote an empty graph_state has nothing to
         continue — resuming would silently start a blank engagement."""
-        import suijin.modules.tools.lib.engagement_bundle as eb
+        import suijin.server.tools.lib.engagement_bundle as eb
 
         path = eb.save_engagement("t", "empty crash", {}, {})
         assert "no state to resume" in daemon.preflight_resume(str(path))
@@ -716,7 +716,7 @@ class TestRealEntryPoint:
         (stub / "sitecustomize.py").write_text(
             "import sys\n"
             f"sys.path.insert(0, {str(REPO)!r})\n"
-            "import suijin.modules.ops.lib.daemon as d\n"
+            "import suijin.server.ops.lib.daemon as d\n"
             "assert hasattr(d, 'run_engagement')\n"
             "d.run_engagement = lambda config, objective, resume_ref='': {\n"
             "    'completion_reason': 'objective_complete', 'current_iteration': 12,\n"
@@ -759,7 +759,7 @@ class TestRealEntryPoint:
         stub = home / "stub"
         stub.mkdir(exist_ok=True)
         (stub / "sitecustomize.py").write_text(
-            f"import sys\nsys.path.insert(0, {str(REPO)!r})\nimport suijin.modules.ops.lib.daemon as d\n" + body
+            f"import sys\nsys.path.insert(0, {str(REPO)!r})\nimport suijin.server.ops.lib.daemon as d\n" + body
         )
         return str(stub)
 
@@ -773,7 +773,7 @@ class TestRealEntryPoint:
             home,
             "import signal, time\n"
             "def _fake(config, objective, resume_ref=''):\n"
-            "    from suijin.modules.platform.lib.workspace import set_engagement\n"
+            "    from suijin.server.platform.lib.workspace import set_engagement\n"
             "    set_engagement(objective)  # the real runner scopes the run first\n"
             "    def _bye(sig, frame):\n"
             "        raise KeyboardInterrupt\n"
@@ -880,7 +880,7 @@ class TestPanicReachesDaemons:
     daemon seam (SIGTERM → full save), never a bare kill."""
 
     def test_panic_stops_live_daemon_with_full_save(self, home, monkeypatch, capsys):
-        from suijin.modules.ops.lib import panic as pk
+        from suijin.server.ops.lib import panic as pk
 
         monkeypatch.setenv("SUIJIN_WORKSPACE", str(home / "config"))
         stub = home / "stub"
@@ -907,7 +907,7 @@ class TestPanicReachesDaemons:
         assert final["status"] == "stopped"  # graceful, full-save record
 
     def test_panic_dry_run_reports_without_signalling(self, home, monkeypatch):
-        from suijin.modules.ops.lib import panic as pk
+        from suijin.server.ops.lib import panic as pk
 
         monkeypatch.setenv("SUIJIN_WORKSPACE", str(home / "config"))
         rid = "d_20260101_000000_obj"
@@ -918,7 +918,7 @@ class TestPanicReachesDaemons:
         assert daemon.is_live(daemon._read_record(rid) or {})
 
     def test_panic_reports_none_running(self, home, monkeypatch):
-        from suijin.modules.ops.lib import panic as pk
+        from suijin.server.ops.lib import panic as pk
 
         monkeypatch.setenv("SUIJIN_WORKSPACE", str(home / "config"))
         assert "daemon engagements: none running" in pk.panic(dry_run=True)
@@ -985,7 +985,7 @@ class TestConcurrencyAndRecovery:
         # the journal survived the kill → still resumable
         assert Path(booted["events"]).is_file()
         # and the recovery verb finds it
-        from suijin.modules.ops.lib.journal_resume import _is_resumable
+        from suijin.server.ops.lib.journal_resume import _is_resumable
 
         assert _is_resumable(Path(booted["events"]))
 
@@ -1048,9 +1048,9 @@ class TestFastChildKeepsItsVerdict:
         (stub / "sitecustomize.py").write_text(
             "import sys\n"
             f"sys.path.insert(0, {str(REPO)!r})\n"
-            "import suijin.modules.ops.lib.daemon as d\n"
+            "import suijin.server.ops.lib.daemon as d\n"
             "def _fake(config, objective, resume_ref=''):\n"
-            "    from suijin.modules.platform.lib.workspace import set_engagement\n"
+            "    from suijin.server.platform.lib.workspace import set_engagement\n"
             "    set_engagement(objective)\n"
             "    return {'completion_reason': 'objective_complete', 'current_iteration': 1}\n"
             "d.run_engagement = _fake\n"
@@ -1217,11 +1217,11 @@ class TestSuijindVerb:
     def test_tui_verb_runs_in_process(self, home, monkeypatch):
         """`suijin tui` = the classic in-process run (the opt-out)."""
         from suijin.modules.console.lib import cli
-        from suijin.modules.redteam.lib import redteamer
+        from suijin.server.redteam.lib import redteamer
 
         seen = {}
         monkeypatch.setattr(redteamer, "run_red_team", lambda config, obj: seen.update(obj=obj))
-        monkeypatch.setattr("suijin.modules.platform.lib.config_loader.load_config", lambda: {"provider": "zai"})
+        monkeypatch.setattr("suijin.server.platform.lib.config_loader.load_config", lambda: {"provider": "zai"})
         assert cli.run_tui_cmd(type("A", (), {"objective": "foreground obj"})()) == 0
         assert seen["obj"] == "foreground obj"
 
@@ -1243,7 +1243,7 @@ class TestDefaultIsTheRichTUI:
     """
 
     def test_no_launch_mode_setting_exists(self):
-        from suijin.modules.platform.lib.config_loader import _default_config
+        from suijin.server.platform.lib.config_loader import _default_config
 
         assert "launch_mode" not in _default_config()
         import suijin.modules.console.lib.settings_tui as st
@@ -1251,20 +1251,22 @@ class TestDefaultIsTheRichTUI:
         assert "launch_mode" not in st.ALL_FIELDS
 
     def test_objective_menu_is_the_original_three(self):
-        """No mode rows in the menu — it is exactly what it always was."""
+        """No mode rows, no resume row (operator 2026-12-20: not needed) —
+        exactly the menu it always was."""
         from pathlib import Path as _P
 
-        from suijin.modules.redteam.lib import redteamer
+        from suijin.server.redteam.lib import redteamer
 
         src = _P(redteamer.__file__).read_text()
         assert "Type manually" in src and "Upload file (.txt / .md / .rtf)" in src
         assert "[bold white]3.[/] [dim]Back[/]" in src
+        assert "Resume a saved engagement" not in src
         assert "classic live TUI" not in src  # no extra rows
 
     def test_bare_launch_runs_in_process(self, monkeypatch):
         """Typing an objective runs the TUI — the daemon is never started."""
-        from suijin.modules.ops.lib import daemon as dmod
-        from suijin.modules.redteam.lib import redteamer
+        from suijin.server.ops.lib import daemon as dmod
+        from suijin.server.redteam.lib import redteamer
 
         ran = {}
         answers = iter(["1", "a real target"])

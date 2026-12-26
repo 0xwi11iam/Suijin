@@ -17,7 +17,7 @@ from pathlib import Path
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from suijin.modules.tools.lib import audit_trail as at  # noqa: E402
+from suijin.server.tools.lib import audit_trail as at  # noqa: E402
 
 
 @pytest.fixture(autouse=True)
@@ -169,7 +169,7 @@ def test_html_and_burp_export_from_trail(tmp_path):
     at.start_audit("export probe")
     at.log_finding("critical", "sqli", "/login", "login bypass", "admin row returned")
     at.log_iteration(1, "t", "", "http_request", {"path": "/login"}, "200 admin row", True, "exploitation")
-    from suijin.modules.tools.lib.reporting import _export_burp, _export_html
+    from suijin.server.tools.lib.reporting import _export_burp, _export_html
 
     h = _export_html("export probe")
     b = _export_burp("export probe")

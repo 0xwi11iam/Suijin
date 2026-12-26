@@ -20,7 +20,7 @@ def propagate_confirmed(finding: dict, engagement_dir: str | None = None) -> Non
     finding to every live mesh peer's context. Best-effort — the mesh
     may never break cataloging."""
     with contextlib.suppress(Exception):
-        from suijin.modules.agent.lib import mesh as _mesh
+        from suijin.server.agent.lib import mesh as _mesh
 
         eid = str(finding.get("id") or "?")
         klass = str(finding.get("class") or finding.get("vuln_class") or "?")
@@ -46,7 +46,7 @@ def render_peer_findings(state: dict, limit: int = 3) -> str:
     with contextlib.suppress(Exception):
         import os
 
-        from suijin.modules.agent.lib import mesh as _mesh
+        from suijin.server.agent.lib import mesh as _mesh
 
         # read the last N lines of gc.log for PEER FINDING entries
         gc = _mesh.mesh_dir() / "gc.log"

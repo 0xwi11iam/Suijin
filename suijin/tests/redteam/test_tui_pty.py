@@ -130,18 +130,19 @@ def test_pause_chord_commands_and_resume(rig):
     time.sleep(2)
     assert "calls" in _log_text(run_dir), "/cost did not answer during pause"
 
-    # guidance queues (the LLM call is still holding)
+    # a message queues (the LLM call is still holding) — THE SWITCHBOARD:
+    # the operator's text is a message now, never "guidance"
     _send(fifo, b"focus on the login flow\r")
     time.sleep(2)
-    assert "guidance queued" in _log_text(run_dir), "guidance not consumed by the session"
+    assert "sent — resumes when the current turn ends" in _log_text(run_dir), "message not consumed by the session"
 
-    # the turn ends -> main lands -> guidance written to file -> resume
+    # the turn ends -> main lands -> the message is sent -> resume
     deadline = time.time() + 25
     while time.time() < deadline:
-        if "guidance written" in _log_text(run_dir) or "Resuming" in _log_text(run_dir):
+        if "sent — the AI reads it next turn" in _log_text(run_dir) or "Resuming" in _log_text(run_dir):
             break
         time.sleep(1)
-    assert "guidance written" in _log_text(run_dir) or "Resuming" in _log_text(run_dir), (
+    assert "sent — the AI reads it next turn" in _log_text(run_dir) or "Resuming" in _log_text(run_dir), (
         "engagement did not resume after the turn"
     )
 

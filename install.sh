@@ -17,7 +17,9 @@
 #   --tools    + common pentest   — nmap, gobuster, ffuf, sqlmap, ...
 #   --full     + heavy arsenal    — metasploit, impacket, hashcat, ...
 #
-# Windows? Do NOT use this script — run install.ps1 (Docker-based).
+# Windows? NOT SUPPORTED. macOS/Linux only; a Windows host runs Suijin
+# only inside the Box (suijin box build,
+# a sealed Linux container; see README "The Box").
 # Existing Kali container? Use kali-setup.sh instead.
 #
 # Flags:  --tools | --full | --no-tools | --dev[=PATH] | -h/--help
@@ -66,24 +68,118 @@ if [ -f "$SCRIPT_DIR/pyproject.toml" ] && [ -d "$SCRIPT_DIR/suijin" ]; then
 fi
 
 # ── output helpers ─────────────────────────────────────────────────────
-BOLD=""; CYAN=""; GREEN=""; YELLOW=""; RED=""; DIM=""; OFF=""
+# One visual language for the whole wizard: a cyan spine, dim details, and
+# a status word on every line so a long install is readable at a glance.
+BOLD=""; CYAN=""; BLUE=""; GREEN=""; YELLOW=""; RED=""; DIM=""; OFF=""; WHITE=""; SPIN=0
+FRAMES=(⠋ ⠙ ⠹ ⠸ ⠼ ⠴ ⠦ ⠧ ⠇ ⠏)
+ROW_W=56   # the spinner column: every row's text is padded to here
 if [ -t 1 ]; then
-  BOLD="\033[1m"; CYAN="\033[36m"; GREEN="\033[32m"; YELLOW="\033[33m"
-  RED="\033[31m"; DIM="\033[2m"; OFF="\033[0m"
+  BOLD="\033[1m"; CYAN="\033[36m"; BLUE="\033[38;5;75m"; GREEN="\033[32m"
+  YELLOW="\033[33m"; RED="\033[31m"; DIM="\033[2m"; OFF="\033[0m"; WHITE="\033[97m"; SPIN=1
 fi
 STEP=0; TOTAL=8; T_START=$(date +%s)
+LAST_CLASS=ok   # set by spin_row; read by callers (set -u safe from the first line)
 
-step()   { STEP=$((STEP+1)); printf "\n${BOLD}${CYAN}[ %d/%d ] %s${OFF}\n" "$STEP" "$TOTAL" "$*"; _s=$(date +%s); }
-ok()     { printf "  ${GREEN}ok${OFF}   %s ${DIM}(+%ds)${OFF}\n" "$*" "$(( $(date +%s) - _s ))"; }
-warn()   { printf "  ${YELLOW}warn${OFF} %s\n" "$*"; }
-fail()   { printf "  ${RED}fail${OFF} %s\n" "$*"; exit 1; }
-note()   { printf "      ${DIM}%s${OFF}\n" "$*"; }
+# The step rail: ── 3/8 · creating virtualenv  ───────────── (dimmed tail)
+step() {
+  STEP=$((STEP+1))
+  local head=" ${STEP}/${TOTAL} · $* "
+  local line; line=$(printf '%s' "$head" | wc -c | tr -d ' ')
+  local fill=$(( 62 - line )); [ "$fill" -lt 4 ] && fill=4
+  printf "\n${CYAN}──${BOLD}%s${OFF}${CYAN}%s${OFF}\n" "$head" "$(printf '─%.0s' $(seq 1 $fill))"
+  _s=$(date +%s)
+}
+
+# row_text LABEL PCT → the line padded so the right column starts at ROW_W.
+# The percentage is always one decimal, growing as the work progresses.
+row_text() {
+  local label="$1" pct="$2"
+  printf "%-${ROW_W}s %5.1f%%" "$label" "$pct"
+}
+
+# spin_row LABEL COMMAND...
+# Runs COMMAND while a right-aligned spinner animates beside a percentage that
+# counts up smoothly toward 99.9 (the last tenth lands with the result). The
+# row ends:
+#   ✔  green  the command succeeded
+#   ▲  yellow it exited non-zero but the work mostly happened (a warning, a
+#             skipped optional piece) - non-breaking, reported not hidden
+#   ✖  red    the command failed and its error is the last two lines
+# A command that prints WARN: lines is treated as the yellow case even on exit 0.
+spin_row() {
+  local label="$1"; shift
+  local out start i=0 pid rc pct pct_delta
+  if [ "$SPIN" = 0 ]; then
+    printf "  %-${ROW_W}s  " "$label"
+    out=$("$@" 2>&1); rc=$?   # capture FIRST: $? after an if-assignment is the if's status
+    # The row's class comes from rc AND the output: 0 + no WARN = ok, 0 + WARN
+    # or a non-fatal rc (1) = yellow, anything worse = red. The script's overall
+    # failure is decided by the caller from the CLASS, not the raw rc - a yellow
+    # row is reported, never counted as a broken install.
+    if [ "$rc" = 0 ] && ! printf '%s' "$out" | grep -q "WARN:"; then
+      printf "${GREEN}✔${OFF}\n"; LAST_CLASS=ok
+    elif [ "$rc" = 0 ] || [ "$rc" -lt 2 ]; then
+      printf "${YELLOW}▲${OFF}\n"
+      printf "${YELLOW}    %s${OFF}\n" "$(printf '%s' "$out" | grep "WARN:" | head -2)"
+      LAST_CLASS=warn
+    else
+      printf "${RED}✖${OFF}\n"
+      printf "${RED}    %s${OFF}\n" "$(printf '%s' "$out" | tail -2)"
+      LAST_CLASS=fail
+    fi
+    return 0
+  fi
+  out=$(mktemp); start=$(date +%s%N)
+  printf "\033[?25l"   # hide the cursor while animating
+  ( "$@" ) >"$out" 2>&1 &
+  pid=$!
+  pct=0.0
+  while kill -0 "$pid" 2>/dev/null; do
+    # ease toward 99.9: the step shrinks as the percentage grows
+    pct_delta=$(awk -v p="$pct" 'BEGIN { printf "%.1f", (99.9 - p) * 0.08 + 0.1 }')
+    pct=$(awk -v p="$pct" -v d="$pct_delta" 'BEGIN { q = p + d; if (q > 99.9) q = 99.9; printf "%.1f", q }')
+    printf "\r  %s  ${CYAN}%s${OFF}" "$(row_text "$label" "$pct")" "${FRAMES[$((i % ${#FRAMES[@]}))]}"
+    i=$((i+1)); sleep 0.08
+  done
+  wait "$pid"; rc=$?
+  printf "\033[?25h"
+  local secs; secs=$(awk -v a="$start" -v b="$(date +%s%N)" 'BEGIN { printf "%.1f", (b - a) / 1e9 }')
+  if [ "$rc" = 0 ] && ! grep -q "WARN:" "$out"; then
+    printf "\r  %s  ${GREEN}✔${OFF} ${DIM}(+%ss)${OFF}\n" "$(row_text "$label" 100.0)" "$secs"; LAST_CLASS=ok
+  elif [ "$rc" = 0 ] || [ "$rc" -lt 2 ]; then
+    printf "\r  %s  ${YELLOW}▲${OFF} ${DIM}(+%ss)${OFF}\n" "$(row_text "$label" 100.0)" "$secs"
+    printf "${YELLOW}    %s${OFF}\n" "$(grep "WARN:" "$out" | head -2)"
+    LAST_CLASS=warn
+  else
+    printf "\r  %s  ${RED}✖${OFF} ${DIM}(+%ss)${OFF}\n" "$(row_text "$label" 100.0)" "$secs"
+    printf "${RED}    %s${OFF}\n" "$(tail -2 "$out")"
+    LAST_CLASS=fail
+  fi
+  rm -f "$out"
+  return 0
+}
+
+# detect_row NAME COMMAND... → the pre-install check rows.
+detect_row() {
+  local name="$1"; shift
+  local ver
+  if ver=$("$@" 2>/dev/null); then
+    printf "  ${CYAN}%-14s${OFF}%-28s${GREEN}✔${OFF}\n" "$name" "$ver"
+  else
+    printf "  ${CYAN}%-14s${OFF}%-28s${RED}✖ not found${OFF}\n" "$name" ""
+  fi
+}
+ok()     { printf "  ${GREEN}✔${OFF} %s ${DIM}(+%ss)${OFF}\n" "$*" "$(( $(date +%s) - _s ))"; }
+warn()   { printf "  ${YELLOW}▲${OFF} %s\n" "$*"; }
+fail()   { printf "\n  ${RED}✖ %s${OFF}\n\n" "$*"; exit 1; }
+note()   { printf "    ${DIM}%s${OFF}\n" "$*"; }
+kv()     { printf "    ${DIM}%-12s${OFF}%s\n" "$1" "$2"; }
 
 # ask_default PROMPT DEFAULT — sets ANSWER; non-TTY runs (curl | bash)
 # take the detected default without blocking on stdin.
 ask_default() {
   if [ -t 0 ] && [ -t 1 ]; then
-    printf "  %s ${DIM}[%s]${OFF} " "$1" "$2"
+    printf "  ${BLUE}?${OFF} %s ${DIM}[%s]${OFF} ${CYAN}›${OFF} " "$1" "$2"
     read -r ANSWER || true
     ANSWER="${ANSWER:-$2}"
   else
@@ -91,33 +187,119 @@ ask_default() {
   fi
 }
 
+# ── Sui, the mascot (the operator TUI's own dragon, frame 0) ───────────
+# The art is lifted verbatim from the operator TUI so the install screen
+# shows the same Sui. It is 10 lines, at most 28 visible cells wide, block
+# glyphs only; the ANSI colors ride along untouched.
+SUI_ART=(
+'                                  OUOI            JUJ                                               '
+'                                   LUSI    GTM     IUL    JH                              VU        '
+'                                    HSUOJ  HTQF     MUPL GTSG                          WYX          '
+'                                      ISTRIJLUPFI    JRURIITM                         XXX           '
+'                                     I  ISTTRPTUJQJ IJ KSUTUTI                       XXXWW          '
+'                               HKOPOPNKOKIINTUTUTTLOMJQLJHMTUUMH                      WXXXXXYYYX    '
+'                        OKIJNTTSNQSUTNNRTRMNRSKPTTTTQIPSTPTPNTUTOHH                      WXXWWXV    '
+'                            OTUUTROPRRRQRORTSRPQUSKRTTQQSSOKQPOOOSUTJ            KL         SWWV    '
+'                   GFIRSTUUTRMTUUPTTPKPTRTTQTUNOILPQMRTUUTTUUTTTUUTUUNI J       L        SUXWWW     '
+'                   NLNPPTPQUUUUUUUTTTUUSOQTTTTTMTSONMTTPSUUUOTOSSRUUUTUQKNH     O       XXWV        '
+'                SMSTTTTLSUUTUUUTPRROKNTOJJTPTUTUSHTUPOOTUTUUUKRRTQLLLSUUURPL    MPL     VVWVVTT     '
+'              OMK MPTOTUUUUUUUUUTTTTUTTNTTTTUTRRQRROQTUTTUUUTTNKLNNOTTMSROPF       KONO    SSTVWXWV '
+'                KLTSOTUUUUUUUUTTTRRSRSSKSPSRNNPSUPSSMSUTUUUTTQLG CEKSRPRLF           PM      SWWXQ'
+'               MOTROTTTUUUUUUUTSTTSUURSRMQTTTRSRSRRNSQTUUTUUTTUTRRTROSTUSUSRTQPNPONH   IN     TUVUT '
+'              JUTTOTTTUUUUTTTRUUUUSF      GQTPMOSTTIORTTTSSSSTRQRUUUUUUUUUTPRMTUTUUQQLSNG  VWUVU '
+'             LOIOPRTTUUUUUURUUOOMJ     NMHH  GIMTTSRPPTUUQQQSGQIKLKJKMMMQRQRPLQJKTQLOJJ   WVR       '
+'           JI PLTOUTUUUUUUQQUTUH           GIQTURKKTONRTRTTUUTMNGKTNSKJF KGORRTSRQMOMK     QUWV     '
+'             ROTUOUTUUUUUUSUURSN                HG  JHKOOQNMNPSUSKQKOTPTG  I JKKKHHI   RSTWVTWU    '
+'             QTRQOTTUUUUUUQRUTPN     NON                 I     GPMTHHITTQG  HH        WTUVWVT     '
+'             OLUORRTUUTTTUSTUUUIOO         MNL               JQMHFJUJLLQSRMK J  QQRRUWW             '
+'               NRUOUUUUUUUTRTOVNOS            JNL         IPRG     GTMIOLOTNJK                          '
+'               KQTPNUUUUUUURUTUUUUSRONGH            JIIII         JKOTLOMMMMPM                         '
+'                OSPUNUUUUUTUUUTTQTUTUQTTUUTSTTTRGFFLM             IHINQTUUUSNG                        '
+'                P NSURQUUUUUUTUTTTTTRRSRSRQTUTTSNUUUUURONI           LJOLOLGI                         '
+'                   NQTQRQUUUTTUUTUUTTTUTUTTTTSQUUUUUUSUUUUQL                                        '
+'                     OMQUUPQTTUUUUUUUUUUUUUUUUUUUUTSRTUTUTUUPTNP                                    '
+'                        NSPLUTOKSUUTTTTUUUUUUUUUUUUUUUSTTTORTUUUMR                                 '
+'                JLPL  J    J KMTPNSSQONPPORUTUUUUUUUUUUTUUUUUUUTROO                                 '
+'          MLNUTRNPLUUNUSRKJI    KLMKLKLQUMMJRSOMTUUUTTUUUUSTUTTSUUTM                                '
+'       RPPSTQQPSTUUUTTPORTQSOM K         NK  LNRNSQUUTTUUUUQTUTTUUTSO                              '
+'       KTNRUUUUUUUTTTTTUUUTOTSP OI             L GURTTTTUUUUSUUTTUTTNN                              '
+'     HOORUUUUUUTTTTTTUTTUTTUTQQRRRMNH           JIRPPTTTTUUUTSOPPSRUTP             JTUOMMN          '
+'     UMTTUUTTTTTTTTTTTIRTUTUTTTTNTTPPPM M   L    RTTMTTTTUUTTTUTTTUUTQ           OUTNSPTUPN         '
+'    TNTTTUUUUTRSSUTSRTNRNSMSUUTTTTQQOURP RNL LQRQTQTQTUUTUUUTRUTUUUUNP          HRTOPTI K GH       '
+'    PTUTUUUTSTPTNLNMLQMQQRSQNTTTUUPQRPPOTSUUTSRTTSOSTTUUUUUURTTTSTSTUNF         FTSNROSTTSN       '
+'   RSUUTTTTRQTI      IOQSRTSTRQRTUTUUTTTUUTSRSSTUUUUUTUTTUTTQTTUUUTUKULD       HPTRUUSJGIJNH      '
+'   RWVUUUUSUUI       ISUOTUUUUUUUUTTUUTTUTTTUTTUUUUUUTTTTTTQRSTUTUUNRUUG     NPUUUTTI     G       '
+'    YWVVVUSUUJ        IRQUUUSUTUUUUUTUUTTRTPTUUUTTTTUOOUUTUURTUTUTSRRQUUUKMNPSUUTRTTPI             '
+'    ZXWWVVUUUK          OTUUTPJLKMMNSTUSKTKQUUUUTTUTUUUTQTUTUUUTTLMUUUURTUTURI EQUN                 '
+'     YYYYXWUVWM          OTUUTF PKRUTRQRTUUTUUUUUUUUTUUTRSUUUTRRSSKE JROSSTTSN   FRUO               '
+'         YXXYWWR          IRUUP    MNNSSSTTSQQQQQQTTUNTUUUUUSJG IGFOPOSOMI     JLL                 '
+'                       HLK HRUUI       STMNPOSTUSTUUUTPOQKFF    LJNJIIJI         HG                 '
+'                     KUTTURMQUUURNIINOQSK   VUTTRQNKN                                               '
+'                     H    LQTUUUQRSQPRPUUP                                                          '
+'                             JOVUTNLOURFHSG                                                         '
+'                                JUM GRNN H                                                          '
+'                                HNM  IQ                                                             '
+)
+WORDMARK=(
+' ____        _  _ _       '
+'/ ___| _   _(_)(_|_)_ __  '
+'\___ \| | | | || | | '\''_ \ '
+' ___) | |_| | || | | | | |'
+'|____/ \__,_|_|/ |_|_| |_|'
+)
+
+# The art is the product's own boot banner (suijin/assets/banner.txt), rendered
+# the way suijin renders it at boot: cyan everywhere, the eye mark bright white,
+# the block wordmark underneath. EYE_MARKS is the banner module's own list.
+EYE_MARKS=("NNOT" "G CEK" "RTRO")
 banner() {
-  printf "\n${BOLD}${CYAN}"
-  cat <<'EOF'
-  ┌─────────────────────────────────────────────┐
-  │   Suijin — autonomous red & blue teaming    │
-  │   native install (macOS / Linux)            │
-  └─────────────────────────────────────────────┘
-EOF
-  printf "${OFF}\n"
+  printf "\n"
+  if [ "$SPIN" = 1 ]; then
+    local line mark pre post
+    for line in "${SUI_ART[@]}"; do
+      mark=""
+      for m in "${EYE_MARKS[@]}"; do case "$line" in *"$m"*) mark="$m"; break;; esac; done
+      if [ -n "$mark" ]; then
+        pre=${line%%"$mark"*}; post=${line#*"$mark"}
+        printf "${CYAN}%s${OFF}${WHITE}%s${OFF}${CYAN}%s${OFF}\n" "$pre" "$mark" "$post"
+      else
+        printf "${CYAN}%s${OFF}\n" "${line%"${line##*[![:space:]]}"}"
+      fi
+    done
+    printf "\n"
+    for _ln in "${WORDMARK[@]}"; do printf "  ${CYAN}${BOLD}%s${OFF}\n" "$_ln"; done
+  else
+    printf "  ${DIM}(the Sui banner needs a color terminal)${OFF}\n"
+  fi
+  printf "\n  ${CYAN}autonomous red teaming & bug bounty hunting${OFF}\n"
+  printf "  ${DIM}fake install — nothing is installed · try: --fail · --plain${OFF}\n\n"
+}
+
+# The plan preview: what the next 8 steps will do, before doing it.
+plan_preview() {
+  printf "\n  ${BOLD}Your install${OFF}\n"
+  kv "mode"    "$([ "$DEV_MODE" = dev ] && echo "dev  (live symlink to $DEV_SOURCE)" || echo "normal  (released source)")"
+  kv "system"  "$CHOSEN_OS · $ARCH · packages via $PKG"
+  kv "python"  "$PIP_BIN · venv at $INSTALL_DIR/venv"
+  kv "tools"   "$TIER tier$([ "$TIER" = core ] && echo "  (python-only; --tools/--full adds the arsenal)")"
+  kv "home"    "$INSTALL_DIR  ·  launchers in $BIN_DIR"
 }
 
 summary() {
   local mins=$(( ($(date +%s) - T_START) / 60 ))
   local secs=$(( ($(date +%s) - T_START) % 60 ))
-  printf "\n${BOLD}${CYAN}"
+  printf "\n${GREEN}${BOLD}"
   cat <<EOF
-  ┌───────────────────────────────────────────────┐
-  │   install complete — ${TIER} tier             │
-  │   elapsed: ${mins}m ${secs}s                  │
-  ├───────────────────────────────────────────────┤
-  │   start:      suijin                          │
-  │   verify:     suijin doctor                   │
-  │   workspace:  $INSTALL_DIR/workspace (reinstall-safe)│
-  │   more tools: re-run with --tools or --full.  │
-  └───────────────────────────────────────────────┘
+   ┌──────────────────────────────────────────────────────────┐
+   │   ✔  install complete · ${TIER} tier · ${mins}m ${secs}s
+   └──────────────────────────────────────────────────────────┘
 EOF
-  printf "${OFF}\n"
+  printf "${OFF}"
+  kv "start"     "suijin"
+  kv "verify"    "suijin doctor"
+  kv "workspace" "$INSTALL_DIR  (reinstall-safe)"
+  kv "more"      "re-run with --tools or --full for the arsenal"
+  printf "\n"
 }
 
 # system package install helper (best effort, never aborts the install)
@@ -194,7 +376,7 @@ DETECTED_OS="$(uname -s)"
 case "$DETECTED_OS" in
   Darwin) DETECTED_LABEL="macos" ;;
   Linux)  DETECTED_LABEL="linux" ;;
-  *) fail "unsupported OS: $DETECTED_OS (macOS/Linux native; Windows uses install.ps1 + Docker)" ;;
+  *) fail "unsupported OS: $DETECTED_OS — Windows is NOT supported; run Suijin inside the Box (suijin box build, README: The Box)" ;;
 esac
 
 if [ -t 0 ] && [ -t 1 ]; then
@@ -232,6 +414,13 @@ PKG="none"
 [ "$CHOSEN_OS" = "linux" ] && PKG="apt"
 
 ok "$CHOSEN_OS ($ARCH), packages via $PKG, pip: $PIP_BIN, mode: $DEV_MODE"
+
+printf "\n  ${BOLD}This machine${OFF}\n"
+detect_row "python" python3 --version
+detect_row "pip"    "$PIP_BIN" --version
+detect_row "git"    git --version
+have node && detect_row "node/npm" node --version
+plan_preview
 
 # ── 2/8 prerequisites — fully resolved, nothing left to the user ───────
 step "resolving prerequisites (git, python3, build headers)"
@@ -352,29 +541,22 @@ fi
 
 # ── 4/8 workspace ──────────────────────────────────────────────────────
 step "preparing agent workspace (durable — survives reinstalls)"
-# The workspace lives at ~/.suijin/workspace, OUTSIDE any repo copy:
-# sessions, memory, the authorization ledger, bugscope pulls and reports
-# survive re-clones, reinstalls and dev-tree wipes. The repo-local
-# suijin_agent path symlinks to it for back-compat.
-DURABLE_WS="$INSTALL_DIR/workspace"
-mkdir -p "$DURABLE_WS"
-# migrate legacy workspace content into the durable home (merge):
-# repo-local suijin_agent, the pre-split inner suijin/suijin_agent, and the
-# Medusa-era medusa_agent (previously merged at runtime, which no longer
-# sees it now that suijin_agent is a symlink)
-for _ws in "$REPO_DIR/suijin_agent" "$REPO_DIR/suijin/suijin_agent" "$REPO_DIR/medusa_agent"; do
+# The workspace IS ~/.suijin (v7.2 layout: config/ + engagements/ + logs/
+# + cache/ under one home). Legacy content from the retired layouts (the
+# ~/.suijin/workspace dir, repo suijin_agent copies, Medusa-era dirs) is
+# folded in; no symlinks are created — the runtime retired them.
+mkdir -p "$INSTALL_DIR/config" "$INSTALL_DIR/engagements" "$INSTALL_DIR/logs" "$INSTALL_DIR/cache"
+for _ws in "$INSTALL_DIR/workspace" "$REPO_DIR/suijin_agent" "$REPO_DIR/suijin/suijin_agent" "$REPO_DIR/medusa_agent"; do
   if [ -d "$_ws" ] && [ ! -L "$_ws" ] && [ "$(ls -A "$_ws" 2>/dev/null)" ]; then
-    cp -R "$_ws/." "$DURABLE_WS/" 2>/dev/null || true
+    cp -R "$_ws/." "$INSTALL_DIR/config/" 2>/dev/null || true
   fi
 done
-rm -rf "$REPO_DIR/suijin_agent"
-ln -sfn "$DURABLE_WS" "$REPO_DIR/suijin_agent"
-if [ -d "$REPO_DIR/suijin/suijin_agent" ] && [ ! -L "$REPO_DIR/suijin/suijin_agent" ]; then
-  rm -rf "$REPO_DIR/suijin/suijin_agent"
+rm -rf "$REPO_DIR/suijin_agent" "$REPO_DIR/suijin/suijin_agent"
+# the retired workspace husk never comes back
+if [ -d "$INSTALL_DIR/workspace" ] && [ ! -L "$INSTALL_DIR/workspace" ]; then
+  mv "$INSTALL_DIR/workspace" "$INSTALL_DIR/workspace.retired-old-install" 2>/dev/null || true
 fi
-ln -sfn ../../suijin_agent "$REPO_DIR/suijin/suijin_agent" 2>/dev/null || \
-  ln -sfn "$DURABLE_WS" "$REPO_DIR/suijin/suijin_agent"
-ok "workspace ready at $DURABLE_WS (reinstall-safe)"
+ok "workspace ready at $INSTALL_DIR (reinstall-safe)"
 
 # ── 5/8 python deps (venv health check + build-header retry) ───────────
 step "creating virtualenv + installing python deps"
@@ -400,7 +582,7 @@ fi
 VENV_PYV=$("$VENV/bin/python" -c 'import sys; print("%d.%d" % sys.version_info[:2])')
 [ "$VENV_PYV" = "$PYV" ] || fail "venv is python ${VENV_PYV} but python3 is ${PYV} — remove $VENV and re-run"
 ok "venv interpreter python ${VENV_PYV}"
-"$VENV/bin/pip" install --quiet --upgrade pip
+spin_row "pip upgrade" "$VENV/bin/pip" install --quiet --upgrade pip
 if ! "$VENV/bin/pip" install --quiet -r "$REPO_DIR/suijin/requirements.txt"; then
   warn "dependency install failed — resolving build headers and retrying"
   if [ "$CHOSEN_OS" = "linux" ]; then
@@ -494,10 +676,7 @@ fi
 
 # ── 8/8 verify ─────────────────────────────────────────────────────────
 step "verifying installation (suijin doctor)"
-if "$VENV/bin/python" "$REPO_DIR/suijin/modules/console/lib/cli.py" doctor; then
-  ok "doctor passed"
-else
-  warn "doctor reported issues above — usually missing optional tools"
-fi
+spin_row "suijin doctor" "$VENV/bin/python" "$REPO_DIR/suijin/modules/console/lib/cli.py" doctor
+[ "$LAST_CLASS" = fail ] && warn "doctor reported issues above — usually missing optional tools"
 
 summary

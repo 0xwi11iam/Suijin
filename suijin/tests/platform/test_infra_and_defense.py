@@ -5,14 +5,14 @@ availability probing (all subprocesses mocked — nothing leaves the box).
 
 import pytest
 
-from suijin.modules.platform.lib.infra import output_offload as oo
-from suijin.modules.platform.lib.infra.tool_offload_policy import get_offload_mode
+from suijin.server.platform.lib.infra import output_offload as oo
+from suijin.server.platform.lib.infra.tool_offload_policy import get_offload_mode
 
 
 class TestOutputOffload:
     @pytest.fixture(autouse=True)
     def _ws(self, tmp_path, monkeypatch):
-        from suijin.modules.platform.lib import workspace as ws
+        from suijin.server.platform.lib import workspace as ws
 
         eng = tmp_path / "eng"
         (eng / "toollogs").mkdir(parents=True)
@@ -51,7 +51,7 @@ class TestOutputOffload:
 
 class TestTailFile:
     def test_yields_appended_lines(self, tmp_path):
-        from suijin.modules.ops.lib.housekeeping import tail_file
+        from suijin.server.ops.lib.housekeeping import tail_file
 
         log = tmp_path / "log.jsonl"
         log.write_text("one\ntwo\n")
@@ -59,7 +59,7 @@ class TestTailFile:
         assert [next(gen), next(gen)] == ["one", "two"]
 
     def test_truncation_resets_position(self, tmp_path):
-        from suijin.modules.ops.lib.housekeeping import tail_file
+        from suijin.server.ops.lib.housekeeping import tail_file
 
         log = tmp_path / "log.jsonl"
         log.write_text("aa\nbb\n")
@@ -69,7 +69,7 @@ class TestTailFile:
         assert next(gen) == "cc"
 
     def test_missing_file_waits_then_reads(self, tmp_path):
-        from suijin.modules.ops.lib.housekeeping import tail_file
+        from suijin.server.ops.lib.housekeeping import tail_file
 
         log = tmp_path / "late.jsonl"
         gen = tail_file(log, poll=0.01)
@@ -79,7 +79,7 @@ class TestTailFile:
 
 class TestMsfCheck:
     def test_unavailable_without_rpc_or_console(self, monkeypatch):
-        from suijin.modules.tools.lib import metasploit as msf
+        from suijin.server.tools.lib import metasploit as msf
 
         monkeypatch.setattr(msf, "_msf_rpc_connect", lambda cfg: (None, None))
 
@@ -91,7 +91,7 @@ class TestMsfCheck:
         assert "NOT detected" in out
 
     def test_console_fallback_detected(self, monkeypatch):
-        from suijin.modules.tools.lib import metasploit as msf
+        from suijin.server.tools.lib import metasploit as msf
 
         monkeypatch.setattr(msf, "_msf_rpc_connect", lambda cfg: (None, None))
 
@@ -103,7 +103,7 @@ class TestMsfCheck:
         assert "msfconsole" in out and "No RPC daemon" in out
 
     def test_rpc_connected_reports_version(self, monkeypatch):
-        from suijin.modules.tools.lib import metasploit as msf
+        from suijin.server.tools.lib import metasploit as msf
 
         class Proxy:
             class core:

@@ -9,7 +9,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", ".."))
 
 import pytest  # noqa: E402
 
-from suijin.modules.tools.lib.tester_fleet import TESTER_DOCTRINES, dispatch_testers, select_lanes  # noqa: E402
+from suijin.server.tools.lib.tester_fleet import TESTER_DOCTRINES, dispatch_testers, select_lanes  # noqa: E402
 
 
 @pytest.fixture()
@@ -18,8 +18,8 @@ def skill_lib(tmp_path, monkeypatch):
     files and a reset index. Without this the tests read the OPERATOR's
     real workspace (populated only when references/CyberStrike exists —
     gitignored, so CI failed with 'No methodologies match')."""
-    import suijin.modules.platform.lib.workspace as ws
-    from suijin.modules.tools.lib import skill_library as sl
+    import suijin.server.platform.lib.workspace as ws
+    from suijin.server.tools.lib import skill_library as sl
 
     monkeypatch.setattr(ws, "WORKSPACE_DIR", tmp_path)
     ws._reset_engagement()
@@ -60,8 +60,8 @@ class TestSkillLibrary:
         assert skill_lib.skill_load("nonexistent").startswith("Error")
 
     def test_search_empty_library_says_so(self, tmp_path, monkeypatch):
-        import suijin.modules.platform.lib.workspace as ws
-        from suijin.modules.tools.lib import skill_library as sl
+        import suijin.server.platform.lib.workspace as ws
+        from suijin.server.tools.lib import skill_library as sl
 
         monkeypatch.setattr(ws, "WORKSPACE_DIR", tmp_path)
         ws._reset_engagement()
@@ -144,7 +144,7 @@ class TestDispatch:
 
 class TestToolSurface:
     def test_all_routed(self):
-        from suijin.modules.tools.lib.dispatch import route_tool
+        from suijin.server.tools.lib.dispatch import route_tool
 
         for tool in ("skill_search", "skill_load", "dispatch_testers", "select_lanes"):
             out = route_tool(tool, {}, {})

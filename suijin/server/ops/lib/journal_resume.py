@@ -19,11 +19,11 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Iterator
 
-from suijin.modules.agent.lib.event_log import read_events, replay
+from suijin.server.agent.lib.event_log import read_events, replay
 
 
 def _engagement_dirs() -> Iterator[Path]:
-    from suijin.modules.platform.lib.workspace import engagements_root
+    from suijin.server.platform.lib.workspace import engagements_root
 
     engs = engagements_root()
     if engs.is_dir():
@@ -65,7 +65,7 @@ def resumable_engagements() -> list[dict]:
 
 def _resolve_journal(ref: str) -> Path:
     """A path to the events.jsonl, an engagement dir, or a slug."""
-    from suijin.modules.platform.lib.workspace import engagements_root
+    from suijin.server.platform.lib.workspace import engagements_root
 
     p = Path(str(ref)).expanduser()
     if p.is_file() and p.name == "events.jsonl":
@@ -107,8 +107,8 @@ def resume_from_journal(ref: str | Path | None = None) -> int:
     objective = state.get("original_objective") or evs[0].get("objective", "")
     state["completion_reason"] = None  # replayed runs run, never re-complete
 
-    from suijin.modules.platform.lib.config_loader import load_config
-    from suijin.modules.redteam.lib.redteamer import run_red_team
+    from suijin.server.platform.lib.config_loader import load_config
+    from suijin.server.redteam.lib.redteamer import run_red_team
 
     config = load_config()  # operator SETTINGS ride live config.json (current wins)
     print(

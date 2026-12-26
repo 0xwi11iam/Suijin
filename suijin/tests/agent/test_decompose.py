@@ -2,7 +2,7 @@
 
 import json
 
-from suijin.modules.agent.lib.decompose import decompose, render
+from suijin.server.agent.lib.decompose import decompose, render
 
 
 class TestDecompose:

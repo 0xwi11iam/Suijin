@@ -21,6 +21,7 @@ import contextlib
 import json
 import threading
 import time
+from suijin.server.platform.lib.swallow import best_effort
 
 # the fallback when nothing resolves: assume 1M tokens
 DEFAULT_CONTEXT_WINDOW = 1_000_000
@@ -41,7 +42,7 @@ _negative_cache = False  # True after a failed fetch inside the backoff window
 
 
 def _cache_path():
-    from suijin.modules.platform.lib.workspace import caches_dir  # function-local (boundary law)
+    from suijin.server.platform.lib.workspace import caches_dir  # function-local (boundary law)
 
     return caches_dir() / "models.dev.json"
 
@@ -72,7 +73,7 @@ def _fetch_catalog() -> dict | None:
         if not isinstance(catalog, dict):
             raise ValueError("catalog is not an object")
         payload = {"_fetched_at": time.time(), "providers": catalog}
-        with contextlib.suppress(Exception):
+        with best_effort("model_meta.py:76 _cache_path().write_text(json.dumps(payload), encoding='utf-"):
             _cache_path().parent.mkdir(parents=True, exist_ok=True)
             _cache_path().write_text(json.dumps(payload), encoding="utf-8")
         with _lock:
@@ -395,7 +396,7 @@ def resolve_pricing(provider: str, model: str, config: dict | None = None) -> tu
     # 1. operator-declared custom provider pricing (their endpoint, their
     #    word — models.dev cannot know a LAN box)
     with contextlib.suppress(Exception):
-        from suijin.modules.providers.lib.registry import active_pricing, resolve_custom_provider
+        from suijin.server.providers.lib.registry import active_pricing, resolve_custom_provider
 
         for _entry in cfg.get("custom_providers") or []:
             _name = str(_entry.get("name", "")).strip()

@@ -32,7 +32,7 @@ class FakeResp:
 
 
 def test_idle_stream_killed(monkeypatch):
-    from suijin.modules.providers import lib as prov
+    from suijin.server.providers import lib as prov
 
     prov._STREAM_IDLE_S = 3.0  # test scale
     prov._STREAM_TOTAL_S = 60.0
@@ -62,7 +62,7 @@ class _Ctx:
 
 def test_healthy_stream_unaffected(monkeypatch):
     """A stream that reaches [DONE] never trips the watchdog."""
-    from suijin.modules.providers import lib as prov
+    from suijin.server.providers import lib as prov
 
     prov._STREAM_IDLE_S = 3.0
     prov._STREAM_TOTAL_S = 60.0

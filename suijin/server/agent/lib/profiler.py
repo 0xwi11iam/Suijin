@@ -63,7 +63,7 @@ def _window_tokens(state: dict) -> int:
         cfg = state.get("_run_config") or {}
         prov = str(cfg.get("provider") or "")
         model = str(cfg.get(f"{prov}_model") or "") if prov else ""
-        from suijin.modules.providers.lib.model_meta import resolve_context_window
+        from suijin.server.providers.lib.model_meta import resolve_context_window
 
         return resolve_context_window(prov, model, cfg)
     except Exception:  # noqa: BLE001

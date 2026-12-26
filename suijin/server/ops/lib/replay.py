@@ -28,7 +28,7 @@ def _iter_audit_files() -> list[Path]:
     """Every audit trail on disk: the live engagement + all past ones
     (engagement folders stay in place at run end — history is finally
     enumerable) + the legacy root path while it still has content."""
-    from suijin.modules.platform.lib.workspace import engagement_dir, engagements_root
+    from suijin.server.platform.lib.workspace import engagement_dir, engagements_root
 
     roots = []
     with contextlib.suppress(Exception):
@@ -225,7 +225,7 @@ def pick_engagement(audit_dir: Path | None = None) -> dict | None:
     trails = list_replays(audit_dir)
     if not trails:
         console.print(
-            "[yellow]No replayable engagements — audit trails with iterations live in suijin_agent/audit_trails/.[/]"
+            "[yellow]No replayable engagements — audit trails live in the engagement folder's audit_trails/.[/]"
         )
         return None
     for i, t in enumerate(trails, 1):

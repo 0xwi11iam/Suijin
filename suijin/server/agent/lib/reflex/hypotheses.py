@@ -34,7 +34,7 @@ def generate_from_model(state: dict, config: dict | None = None) -> list[dict]:
     with contextlib.suppress(Exception):
         import asyncio
 
-        from suijin.modules.redteam.lib.red.llm_client import generate_async
+        from suijin.server.redteam.lib.red.llm_client import generate_async
 
         evidence = []
         for ep in endpoints[:15]:
@@ -178,7 +178,7 @@ def auto_clear_from_trace(state: dict, window: int = 8) -> int:
     trace = list((state or {}).get("execution_trace") or [])[-window:]
     ledger: dict = {}
     with contextlib.suppress(Exception):
-        from suijin.modules.tools.lib.coverage import _load
+        from suijin.server.tools.lib.coverage import _load
 
         ledger = {k: c.get("status") for k, c in (_load().get("cells") or {}).items()}
     cleared = 0

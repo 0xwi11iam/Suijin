@@ -5,7 +5,7 @@ import json
 
 import pytest
 
-from suijin.modules.ops.lib.bench import (
+from suijin.server.ops.lib.bench import (
     LAB_FLAGS,
     LAB_PORTS,
     _extract_flags,
@@ -85,13 +85,13 @@ class TestBenchUnit:
         assert asyncio.run(gen(msgs, {})) == ""  # exhausted
 
     def test_history_roundtrip(self, tmp_path, monkeypatch):
-        from suijin.modules.platform.lib import workspace as ws
+        from suijin.server.platform.lib import workspace as ws
 
         monkeypatch.setattr(ws, "WORKSPACE_DIR", tmp_path)
         ws._reset_engagement()  # hermetic: no engagement pinned from another test
         assert bench_history() == []
         assert "No bench runs" in render_history()
-        from suijin.modules.ops.lib.bench import _append_history
+        from suijin.server.ops.lib.bench import _append_history
 
         _append_history(
             {
@@ -119,7 +119,7 @@ class TestBenchMockEndToEnd:
 
     @pytest.mark.parametrize("lab,expected_calls", [("northbridge", 4)])
     def test_full_capture(self, lab, expected_calls, tmp_path, monkeypatch):
-        from suijin.modules.platform.lib import workspace as ws
+        from suijin.server.platform.lib import workspace as ws
 
         monkeypatch.setattr(ws, "WORKSPACE_DIR", tmp_path)
         s = run_bench(lab, mock=True)

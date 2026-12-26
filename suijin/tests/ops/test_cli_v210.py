@@ -108,7 +108,7 @@ class TestPullCve:
 
 class TestCreds:
     def test_list_without_vault(self, monkeypatch):
-        from suijin.modules.ops.lib import credential_vault as vault
+        from suijin.server.ops.lib import credential_vault as vault
 
         monkeypatch.setattr(vault, "VAULT_PATH", type("P", (), {"exists": lambda s: False})())
         code, out = run_cli(["creds", "list"])
@@ -118,7 +118,7 @@ class TestCreds:
     def test_init_list_get_roundtrip(self, monkeypatch, tmp_path):
         import getpass
 
-        from suijin.modules.ops.lib import credential_vault as vault
+        from suijin.server.ops.lib import credential_vault as vault
 
         monkeypatch.setattr(vault, "VAULT_PATH", tmp_path / "v.json")
         monkeypatch.setattr(vault, "LEGACY_PATH", tmp_path / "legacy.json")
@@ -140,7 +140,7 @@ class TestCreds:
     def test_export_redacted(self, monkeypatch, tmp_path):
         import getpass
 
-        from suijin.modules.ops.lib import credential_vault as vault
+        from suijin.server.ops.lib import credential_vault as vault
 
         monkeypatch.setattr(vault, "VAULT_PATH", tmp_path / "v.json")
         monkeypatch.setattr(vault, "LEGACY_PATH", tmp_path / "legacy.json")
@@ -156,14 +156,14 @@ class TestCreds:
 
 class TestRulesPolicy:
     def test_rules_no_file(self, monkeypatch, tmp_path):
-        from suijin.modules.ops.lib import governance as gov
+        from suijin.server.ops.lib import governance as gov
 
         monkeypatch.setattr(gov, "RULES_PATH", tmp_path / "rules.json")
         code, out = run_cli(["rules", "validate"])
         assert code == 0 and "no rules file" in out
 
     def test_rules_bad_regex_exits_1(self, monkeypatch, tmp_path):
-        from suijin.modules.ops.lib import governance as gov
+        from suijin.server.ops.lib import governance as gov
 
         rf = tmp_path / "rules.json"
         rf.write_text(json.dumps([{"name": "x", "pattern": "(bad"}]))
@@ -172,7 +172,7 @@ class TestRulesPolicy:
         assert code == 1 and "bad regex" in out
 
     def test_rules_list(self, monkeypatch, tmp_path):
-        from suijin.modules.ops.lib import governance as gov
+        from suijin.server.ops.lib import governance as gov
 
         rf = tmp_path / "rules.json"
         rf.write_text(json.dumps([{"name": "probe", "pattern": "/x", "field": "path", "weight": 4}]))
@@ -181,14 +181,14 @@ class TestRulesPolicy:
         assert code == 0 and "probe" in out
 
     def test_policy_no_file_hints(self, monkeypatch, tmp_path):
-        from suijin.modules.ops.lib import governance as gov
+        from suijin.server.ops.lib import governance as gov
 
         monkeypatch.setattr(gov, "POLICY_PATH", tmp_path / "policy.json")
         code, out = run_cli(["policy", "check"])
         assert code == 0 and "no policy file" in out
 
     def test_policy_show_and_check(self, monkeypatch, tmp_path):
-        from suijin.modules.ops.lib import governance as gov
+        from suijin.server.ops.lib import governance as gov
 
         pf = tmp_path / "policy.json"
         pf.write_text(json.dumps({"allowed_target_scopes": ["127.0.0.1"]}))
@@ -202,7 +202,7 @@ class TestRulesPolicy:
 class TestProvidersProbe:
     def test_skip_without_key(self, monkeypatch):
 
-        from suijin.modules.redteam.lib.red import config_loader
+        from suijin.server.redteam.lib.red import config_loader
 
         monkeypatch.setattr(config_loader, "load_config", lambda: {"provider": "zai"})
         monkeypatch.delenv("ZAI_API_KEY", raising=False)
@@ -211,8 +211,8 @@ class TestProvidersProbe:
 
     def test_ok_with_mocked_generate(self, monkeypatch):
 
-        from suijin.modules.providers import lib as providers
-        from suijin.modules.redteam.lib.red import config_loader
+        from suijin.server.providers import lib as providers
+        from suijin.server.redteam.lib.red import config_loader
 
         monkeypatch.setattr(config_loader, "load_config", lambda: {"provider": "zai"})
         monkeypatch.setenv("ZAI_API_KEY", "k")
@@ -222,8 +222,8 @@ class TestProvidersProbe:
 
     def test_failure_reported(self, monkeypatch):
 
-        from suijin.modules.providers import lib as providers
-        from suijin.modules.redteam.lib.red import config_loader
+        from suijin.server.providers import lib as providers
+        from suijin.server.redteam.lib.red import config_loader
 
         monkeypatch.setattr(config_loader, "load_config", lambda: {"provider": "zai"})
         monkeypatch.setenv("ZAI_API_KEY", "k")
@@ -234,7 +234,7 @@ class TestProvidersProbe:
 
 class TestModuleNotify:
     def test_module_init_and_validate(self, monkeypatch, tmp_path):
-        from suijin.modules.tools.lib import module_sdk
+        from suijin.server.tools.lib import module_sdk
 
         monkeypatch.setattr(module_sdk, "MODULES_ROOT", tmp_path)
         code, out = run_cli(["module", "init", "smoke_pack"])
@@ -244,7 +244,7 @@ class TestModuleNotify:
         assert code == 0 and "valid" in out
 
     def test_module_init_rejects_duplicate(self, monkeypatch, tmp_path):
-        from suijin.modules.tools.lib import module_sdk
+        from suijin.server.tools.lib import module_sdk
 
         monkeypatch.setattr(module_sdk, "MODULES_ROOT", tmp_path)
         run_cli(["module", "init", "dup"])
@@ -252,7 +252,7 @@ class TestModuleNotify:
         assert code == 1 and "error" in out
 
     def test_notify_send_file_channel(self, monkeypatch, tmp_path):
-        from suijin.modules.ops.lib import notify
+        from suijin.server.ops.lib import notify
 
         monkeypatch.setattr(notify, "load_config", lambda: {"file": str(tmp_path / "n.log")})
         code, out = run_cli(["notify", "send", "engagement", "done"])
@@ -265,7 +265,7 @@ class TestModuleNotify:
         assert ei.value.code == 2
 
     def test_notify_test_with_example_config(self, monkeypatch, tmp_path):
-        from suijin.modules.ops.lib import notify
+        from suijin.server.ops.lib import notify
 
         monkeypatch.setattr(notify, "load_config", lambda: {})
         monkeypatch.setattr(notify, "CONFIG_PATH", tmp_path / "notify.json")

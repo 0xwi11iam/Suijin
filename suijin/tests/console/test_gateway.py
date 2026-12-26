@@ -16,7 +16,7 @@ from suijin.modules.console.lib.gateway import create_app
 
 @pytest.fixture()
 def client(tmp_path, monkeypatch):
-    from suijin.modules.platform.lib import workspace as ws
+    from suijin.server.platform.lib import workspace as ws
 
     monkeypatch.setattr(ws, "WORKSPACE_DIR", tmp_path)
     ws._reset_engagement()  # hermetic: no engagement pinned from another test
@@ -66,7 +66,7 @@ class TestHitlRoundTrip:
     def _seed(self, tmp_path):
         # v5.1: the gateway reads/writes the REAL agent store (ops approvals
         # module). Seed it through the same API the agent uses.
-        from suijin.modules.ops.lib import approvals as ap
+        from suijin.server.ops.lib import approvals as ap
 
         ap.APPROVALS_PATH = tmp_path / "approvals.json"
         ap.record_pending("nmap", {"cmd": "nmap -sS 10.0.0.0/8"})
@@ -84,14 +84,14 @@ class TestHitlRoundTrip:
         d = r.json()
         assert d["status"] == "denied" and d["note"] == "too broad"
         # persisted in the REAL store the agent polls
-        from suijin.modules.ops.lib import approvals as ap
+        from suijin.server.ops.lib import approvals as ap
 
         disk = ap.list_approvals()
         assert [x["status"] for x in sorted(disk, key=lambda i: i["id"])] == ["approved", "denied"]
         assert ap.decision_for("nmap") == "approved"
 
     def test_decide_missing_404(self, client, tmp_path):
-        from suijin.modules.ops.lib import approvals as ap
+        from suijin.server.ops.lib import approvals as ap
 
         ap.APPROVALS_PATH = tmp_path / "empty.json"
         c, h = client
@@ -134,7 +134,7 @@ class TestWorkspaceAnchoring:
         directory must not scatter outputs/audit_trails/payloads/reports
         there (this exact bug left junk at the repo root)."""
 
-        from suijin.modules.platform.lib import workspace as ws
+        from suijin.server.platform.lib import workspace as ws
 
         scratch = tmp_path / "scratch-cwd"
         scratch.mkdir()
@@ -233,11 +233,11 @@ class TestCostFrameTokens:
         """The right-side token counter (desktop topbar + TUI) reads the
         'cost' WS frame; the pump builds it from get_usage() — this pins
         that every field the UI needs is present in the usage dict."""
-        from suijin.modules.providers.lib import _record_usage, reset_usage
+        from suijin.server.providers.lib import _record_usage, reset_usage
 
         reset_usage()
         _record_usage("test", "test-model", 1000, 500)
-        from suijin.modules.providers.lib import get_usage
+        from suijin.server.providers.lib import get_usage
 
         u = get_usage()
         tok = int(u.get("input_tokens", 0)) + int(u.get("output_tokens", 0))
@@ -262,13 +262,13 @@ class TestTUICounterFormat:
     def test_iteration_line_with_counter(self, capsys):
         """The TUI iteration line carries a right-aligned tok+cost counter."""
 
-        from suijin.modules.providers.lib import _record_usage, reset_usage
+        from suijin.server.providers.lib import _record_usage, reset_usage
 
         reset_usage()
         _record_usage("test", "m", 2500, 700)
 
         providers = type("P", (), {"USAGE": {}})
-        from suijin.modules.providers.lib import get_usage
+        from suijin.server.providers.lib import get_usage
 
         providers.USAGE = get_usage()
         _in = int(providers.USAGE.get("input_tokens", 0))

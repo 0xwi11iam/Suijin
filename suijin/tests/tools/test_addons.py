@@ -92,7 +92,7 @@ class TestBootGate:
         # kernel surface
         assert ctx.call_tool("echo", {"text": "hi"}) == "echo:hi"
         # agent router (dispatch)
-        from suijin.modules.tools.lib import dispatch
+        from suijin.server.tools.lib import dispatch
 
         routes = dispatch._build_routes(None)
         assert "echo" in routes
@@ -104,7 +104,7 @@ class TestBootGate:
 
 class TestAdopt:
     def test_adopt_creates_bootable_pack(self, tmp_path):
-        from suijin.modules.tools.lib.module_sdk import adopt_addon
+        from suijin.server.tools.lib.module_sdk import adopt_addon
 
         _write_addon(tmp_path, "grad", 'def tool_a(x: str = "") -> str:\n    """Does A."""\n    return f"a:{x}"\n')
         dest = adopt_addon("grad", addon_root=tmp_path, dest_root=tmp_path / "packs")

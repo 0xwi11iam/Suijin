@@ -36,6 +36,7 @@ import subprocess
 import threading
 import time
 from pathlib import Path
+
 from suijin.server.platform.lib.swallow import best_effort
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent.parent
@@ -177,7 +178,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 WORKDIR /app
 COPY . /app
 RUN pip3 install --break-system-packages .
-ENTRYPOINT ["python3", "-u", "-m", "suijin.server.swarm.agent"]
+ENTRYPOINT ["sleep", "infinity"]
 """
 
 
@@ -335,7 +336,7 @@ def sandbox_spec(name: str, coordinator: str, identity: str, engagement: str = "
     # THE SWARM ID REACHES THE AGENT (operator 2026-12-15): without it the
     # boxed agent runs as swarm "default" and its mesh mail, mission and
     # journal rows land outside the swarm that spawned it.
-    argv = ["--coordinator", coordinator, "--identity", identity, "--swarm", engagement]
+    argv: list[str] = []
     if mission:
         env["SUIJIN_MISSION"] = mission  # the engagement title — followed when the queue runs dry
         argv += ["--mission", mission]
@@ -563,7 +564,7 @@ def sandbox_ls() -> list[dict]:
     )
     rows = []
     if rc == 0:
-        from suijin.server.web.box_status import classify
+        from suijin.server.box.box_status import classify
 
         for line in out.splitlines():
             parts = line.split("\t")

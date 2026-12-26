@@ -6,9 +6,9 @@ import time
 from pathlib import Path
 
 try:
-    from suijin.modules.platform.lib.workspace import WORKSPACE_DIR
+    from suijin.server.platform.lib.workspace import WORKSPACE_DIR
 except Exception:  # loaded outside the suijin process — same layout by convention
-    WORKSPACE_DIR = Path(__file__).resolve().parent.parent.parent.parent / "suijin_agent"
+    WORKSPACE_DIR = Path(__file__).resolve().parent.parent.parent.parent  # the workspace by convention
 
 STORE_PATH = WORKSPACE_DIR / "credentials.json"
 

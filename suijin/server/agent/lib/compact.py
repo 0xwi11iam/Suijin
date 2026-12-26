@@ -94,7 +94,7 @@ def resolve_window(config: dict | None) -> int:
     """The model's REAL context window in tokens (the one ask; used for
     both the embed budget and the model-switch check)."""
     try:
-        from suijin.modules.providers.lib.model_meta import resolve_context_window
+        from suijin.server.providers.lib.model_meta import resolve_context_window
 
         cfg = config or {}
         prov = str(cfg.get("provider") or "")

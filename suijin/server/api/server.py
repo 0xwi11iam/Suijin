@@ -8,7 +8,7 @@
   header or ?key= param. The key is generated on first start and lives
   in ~/.suijin/config/api_key.json (local-only, never committed)
 - READ-ONLY: the data layer + structured/registry state. Nothing here
-  mutates the swarm. Strangers must not query the knowledge graph —
+  state. Strangers must not query the knowledge graph —
   the knowledge graph is not exposed at all.
 """
 
@@ -22,6 +22,8 @@ from pathlib import Path
 
 from fastapi import FastAPI, Header, HTTPException
 from fastapi.responses import JSONResponse
+
+from suijin.server.platform.lib.swallow import best_effort
 
 app = FastAPI(title="suijin api", docs_url=None, redoc_url=None, openapi_url=None)
 
@@ -43,7 +45,7 @@ def get_or_create_key() -> str:
         if key:
             return key
     key = secrets.token_urlsafe(32)
-    with contextlib.suppress(OSError):
+    with best_effort("server.py:47 tmp.write_text(json.dumps({'key': key, 'created': time.time("):
         f.parent.mkdir(parents=True, exist_ok=True)
         tmp = f.with_suffix(".tmp")
         tmp.write_text(json.dumps({"key": key, "created": time.time()}))
@@ -71,9 +73,7 @@ def _check_key(x_api_key: str | None, key_param: str | None) -> None:
 def health(x_api_key: str | None = Header(default=None), key: str | None = None):
     """Even health requires the key (operator spec: EVERYTHING)."""
     _check_key(x_api_key, key)
-    from suijin.server.mesh.bus import discover_bus
-
-    return {"ok": True, "service": "suijin api", "swarm_live": bool(discover_bus())}
+    return {"ok": True, "service": "suijin api", "swarm_live": False}
 
 
 @app.get("/api/state")
@@ -96,10 +96,6 @@ def data_q(q: str, x_api_key: str | None = Header(default=None), key: str | None
 @app.get("/api/structured")
 def structured(x_api_key: str | None = Header(default=None), key: str | None = None):
     _check_key(x_api_key, key)
-    with contextlib.suppress(Exception):
-        from suijin.server.swarm.structured import status_structured
-
-        return {"ok": True, "structured": status_structured()}
     return {"ok": True, "structured": []}
 
 

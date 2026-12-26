@@ -39,7 +39,7 @@ from rich.table import Table
 # path below is DEAD; the only thing it still does is the one-time
 # MIGRATION of stranded edits (see load_state).
 def _loader_config_path() -> str:
-    from suijin.modules.platform.lib.config_loader import CONFIG_PATH
+    from suijin.server.platform.lib.config_loader import CONFIG_PATH
 
     return str(CONFIG_PATH)
 
@@ -100,7 +100,7 @@ def _bespoke_provider_keys() -> list[str]:
     list, so a new bespoke provider shows up here on its own."""
     keys: list[str] = []
     with contextlib.suppress(Exception):
-        from suijin.modules.providers.lib import __file__ as prov_file
+        from suijin.server.providers.lib import __file__ as prov_file
 
         tree = ast.parse(Path(prov_file).read_text(encoding="utf-8"))
         for node in ast.walk(tree):
@@ -148,7 +148,7 @@ def provider_choices(config: dict | None = None) -> list[str]:
         # ONE SOURCE (audit 2026-12-03): the curated KEY lists lagged the
         # registry — 55 providers were advertised by the API/registry but not
         # selectable in settings. The registry is the authority.
-        from suijin.modules.providers.lib.registry import PROVIDER_REGISTRY
+        from suijin.server.providers.lib.registry import PROVIDER_REGISTRY
 
         out.extend(PROVIDER_REGISTRY.keys())
     out.extend(_bespoke_provider_keys())
@@ -315,7 +315,7 @@ def provider_api_key_env(provider: str) -> str:
     """Which env var holds this provider's key (resolved by the provider
     layer — never named in this file)."""
     with contextlib.suppress(Exception):
-        from suijin.modules.providers.lib import provider_key_env
+        from suijin.server.providers.lib import provider_key_env
 
         return str(provider_key_env(provider) or "")
     return ""
@@ -327,7 +327,7 @@ def api_key_state(config: dict) -> str:
     if not env_name:
         return "n/a — this provider needs no key"
     with contextlib.suppress(Exception):
-        from suijin.modules.providers.lib import get_provider_key
+        from suijin.server.providers.lib import get_provider_key
 
         return (
             f"set in {env_name}  (••••••••)"
@@ -453,7 +453,7 @@ def model_display_label(key: str, config: dict) -> str:
 def _default_model_hint(provider: str) -> str:
     """The provider's registry default model (a hint in the prompt)."""
     with contextlib.suppress(Exception):
-        from suijin.modules.providers.lib.registry import PROVIDER_REGISTRY
+        from suijin.server.providers.lib.registry import PROVIDER_REGISTRY
 
         spec = PROVIDER_REGISTRY.get(str(provider or ""))
         if spec is not None:
@@ -495,7 +495,7 @@ def _http_get_json(url: str, headers: dict, timeout: float) -> dict:
 def _provider_spec(provider: str):
     """The registry spec for a provider key, or None (local/custom)."""
     try:
-        from suijin.modules.providers.lib.registry import PROVIDER_REGISTRY
+        from suijin.server.providers.lib.registry import PROVIDER_REGISTRY
 
         return PROVIDER_REGISTRY.get(str(provider or ""))
     except Exception:  # noqa: BLE001
@@ -515,7 +515,7 @@ def fetch_model_ids(provider: str, config: dict | None = None) -> tuple[list[str
     """
     config = dict(config or {})
     try:
-        from suijin.modules.providers.lib import provider_models_endpoint
+        from suijin.server.providers.lib import provider_models_endpoint
 
         base, headers = provider_models_endpoint(provider, config)
     except Exception as e:  # noqa: BLE001 — the layer may be mid-import
@@ -686,7 +686,7 @@ def human_value(key: str, config: dict) -> str:
         # the engine row doubles as the live model-status line
         eng = str(raw or "laya-mlx")
         try:
-            from suijin.modules.agent.lib.reflex.core.client import laya_status
+            from suijin.server.agent.lib.reflex.core.client import laya_status
 
             st = laya_status(config.get("decision_model_path") or "~/laya-mlx")
             return f"{eng}  [{st}]"
@@ -848,7 +848,7 @@ def _fmt_plain(key: str, value) -> str:
         # path from the config being edited, when present)
         eng = str(value or "laya-mlx")
         try:
-            from suijin.modules.agent.lib.reflex.core.client import laya_status
+            from suijin.server.agent.lib.reflex.core.client import laya_status
 
             cfg = load_config()
             st = laya_status((cfg.get("decision") or {}).get("model_path") or "~/laya-mlx")
@@ -936,7 +936,7 @@ def model_meta_line(config: dict) -> str:
     if not prov:
         return ""
     with contextlib.suppress(Exception):
-        from suijin.modules.providers.lib import model_meta as _mm
+        from suijin.server.providers.lib import model_meta as _mm
 
         price = _mm.resolve_pricing(prov, model, config)
         win = _mm.resolve_context_window(prov, model, config)
@@ -956,7 +956,7 @@ def model_meta_line(config: dict) -> str:
 def provider_key_status(provider: str, config: dict) -> str:
     """✓ key on file / ✗ no key — checked live (env + .env)."""
     with contextlib.suppress(Exception):
-        from suijin.modules.providers.lib import get_provider_key
+        from suijin.server.providers.lib import get_provider_key
 
         return "✓ key on file" if get_provider_key(provider) else "✗ no key"
     return "key: unknown"
@@ -970,8 +970,8 @@ def visible_provider_note(config: dict) -> str:
     provider = str(config.get("provider") or "")
     sysone = ""
     with contextlib.suppress(Exception):
-        from suijin.modules.agent.lib.reflex.core.client import decision_config as _dc
-        from suijin.modules.agent.lib.reflex.core.client import laya_status
+        from suijin.server.agent.lib.reflex.core.client import decision_config as _dc
+        from suijin.server.agent.lib.reflex.core.client import laya_status
 
         _d = _dc(config)
         # in the editor, the block is UNPACKED to flat keys — the flat
@@ -987,7 +987,7 @@ def visible_provider_note(config: dict) -> str:
     if not provider:
         return (f"no provider selected{sysone}").strip(" ·")
     with contextlib.suppress(Exception):
-        from suijin.modules.providers.lib import provider_models_endpoint
+        from suijin.server.providers.lib import provider_models_endpoint
 
         base, headers = provider_models_endpoint(provider, config)
         if not base:
@@ -1361,7 +1361,7 @@ def edit_api_key_curses(stdscr, config: dict) -> tuple[str, bool]:
     """Enter a provider API key. MASKED while typing, written to the .env
     file by the provider layer, and never displayed again — the row only
     ever says whether a key is on file."""
-    from suijin.modules.providers.lib import set_provider_key
+    from suijin.server.providers.lib import set_provider_key
 
     provider = str(config.get("provider") or "")
     raw = _prompt(stdscr, f"{provider} API key (hidden)", default="", secret=True)
@@ -1528,7 +1528,7 @@ def pick_model_screen(stdscr, config: dict, key: str) -> str:
 
 def pick_provider_screen(stdscr, config: dict) -> str:
     """The provider picker as a full-frame screen with key status."""
-    from suijin.modules.providers.lib.registry import PROVIDER_REGISTRY
+    from suijin.server.providers.lib.registry import PROVIDER_REGISTRY
 
     cur = active_provider(config)
     entries = list(PROVIDER_REGISTRY.items())
@@ -1555,7 +1555,7 @@ def pick_effort_screen(stdscr, config: dict) -> str:
     model = str(config.get(f"{prov}_model") or "")
     tiers = ["low", "medium", "high", "max"]
     with contextlib.suppress(Exception):
-        from suijin.modules.providers.lib.model_meta import supported_effort_levels
+        from suijin.server.providers.lib.model_meta import supported_effort_levels
 
         supported = [str(v).lower() for v in supported_effort_levels(prov, model) or []]
         if supported:
@@ -1624,7 +1624,7 @@ def _provider_onboarding_curses(stdscr) -> str:
     Returns a status note for the editor's status line. Custom
     providers defer to the CLI flow — their multi-field setup stays
     outside curses by design."""
-    from suijin.modules.platform.lib.config_loader import ENV_PATH, _write_config, load_config
+    from suijin.server.platform.lib.config_loader import ENV_PATH, _write_config, load_config
 
     options = [
         ("Z.ai (GLM)", "zai", "ZAI_API_KEY"),
@@ -1698,7 +1698,7 @@ def _curses_loop(stdscr):
         # an arrow-navigable popup — the CLI wizard's Rich prints and
         # blocking input() used to land on top of the curses screen and
         # garble everything. With .env present this is a silent load.
-        from suijin.modules.platform.lib.config_loader import ENV_PATH, load_env
+        from suijin.server.platform.lib.config_loader import ENV_PATH, load_env
 
         if not ENV_PATH.exists() and sys.stdin.isatty():
             note = _provider_onboarding_curses(stdscr)
@@ -1786,7 +1786,7 @@ def pick_provider(console: Console, config: dict) -> str | None:
     """The provider picker (2026-11-01): numbered, with live key status —
     replacing free-text entry for the most consequential field. Returns
     the chosen provider id or None."""
-    from suijin.modules.providers.lib.registry import PROVIDER_REGISTRY
+    from suijin.server.providers.lib.registry import PROVIDER_REGISTRY
 
     entries = [(pid, spec) for pid, spec in PROVIDER_REGISTRY.items()]
     lines = []
@@ -1819,7 +1819,7 @@ def pick_model(console: Console, config: dict, field_key: str) -> str | None:
     if not ids:
         console.print(f"[yellow]no live ids[/yellow] — {fetch_note}")
         return None
-    from suijin.modules.providers.lib import model_meta as _mm
+    from suijin.server.providers.lib import model_meta as _mm
 
     console.print(f"[bold]model for {prov}[/bold] — pick a number (blank = cancel):")
     cur = str(config.get(field_key) or "")

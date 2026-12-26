@@ -18,7 +18,7 @@ MAX_TOTAL_BYTES = 64 * 1024
 
 
 def _artifact_dir(name):
-    from suijin.modules.platform.lib.workspace import artifact_dir
+    from suijin.server.platform.lib.workspace import artifact_dir
 
     return artifact_dir(name)
 

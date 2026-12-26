@@ -16,7 +16,7 @@ from pathlib import Path
 
 import pytest
 
-from suijin.modules.tools.lib.availability import (
+from suijin.server.tools.lib.availability import (
     _IMPORT_ALIASES,
     _INSTALL,
     _WHICH_ALIASES,

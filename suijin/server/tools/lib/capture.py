@@ -18,7 +18,7 @@ import re
 import threading
 from urllib.parse import urlsplit
 
-from suijin.modules.tools.lib.web_session import record_send
+from suijin.server.tools.lib.web_session import record_send
 
 
 def proxy_capture(port: int = 0, target_host: str = "", target_port: int = 0) -> str:

@@ -288,7 +288,7 @@ def check_policy(tool: str, args: dict, policy: dict | None = None) -> tuple[boo
     # pulled the scope; the agent must not test past it
     if host and tool not in _SCOPE_EXEMPT:
         with contextlib.suppress(Exception):
-            from suijin.modules.ops.lib.authorizations import match_scope_bindings
+            from suijin.server.ops.lib.authorizations import match_scope_bindings
 
             for b in match_scope_bindings(host):
                 out = [str(a).lower().lstrip("*.") for a in (b.get("out_of_scope") or [])]

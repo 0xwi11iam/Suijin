@@ -1,6 +1,6 @@
 """Genuine token counting — API-reported vs estimated, never silent zero."""
 
-from suijin.modules.providers.lib import USAGE, estimate_tokens, record_missing_usage, reset_usage
+from suijin.server.providers.lib import USAGE, estimate_tokens, record_missing_usage, reset_usage
 
 
 class TestEstimator:
@@ -34,7 +34,7 @@ class TestAttribution:
         assert u["by_provider"]["deepseek"]["calls"] == 1
 
     def test_reported_usage_attributed(self):
-        from suijin.modules.providers.lib import _record_usage
+        from suijin.server.providers.lib import _record_usage
 
         reset_usage()
         _record_usage("zai", "glm-4.7", 100, 50)

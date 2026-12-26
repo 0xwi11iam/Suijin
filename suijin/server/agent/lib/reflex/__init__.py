@@ -33,8 +33,8 @@ today's behavior. Silence is the DEFAULT outcome on healthy traces —
 that is the whole point.
 """
 
-from suijin.modules.agent.lib.reflex.core.client import DecisionClient, decide
-from suijin.modules.agent.lib.reflex.core.questions import QSET_VERSION, Question, questions
-from suijin.modules.agent.lib.reflex.core.shadow import shadow_log
+from suijin.server.agent.lib.reflex.core.client import DecisionClient, decide
+from suijin.server.agent.lib.reflex.core.questions import QSET_VERSION, Question, questions
+from suijin.server.agent.lib.reflex.core.shadow import shadow_log
 
 __all__ = ["DecisionClient", "decide", "QSET_VERSION", "Question", "questions", "shadow_log"]

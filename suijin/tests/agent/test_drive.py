@@ -10,7 +10,7 @@ from __future__ import annotations
 
 class TestEpistemic:
     def test_surprise_spawns_a_question(self):
-        from suijin.modules.agent.lib import epistemic
+        from suijin.server.agent.lib import epistemic
 
         st = {"_epistemic": epistemic.blank(), "_footholds": [], "execution_trace": []}
         epi = epistemic.observe(
@@ -22,7 +22,7 @@ class TestEpistemic:
         assert qs[0]["source"] == "surprise"
 
     def test_leaked_names_become_reachability_questions(self):
-        from suijin.modules.agent.lib import epistemic
+        from suijin.server.agent.lib import epistemic
 
         st = {"_epistemic": epistemic.blank()}
         epi = epistemic.observe(st, "read_file", "internal service svc-graphql-auth referenced in config", 2)
@@ -30,7 +30,7 @@ class TestEpistemic:
         assert any("svc-graphql-auth" in q for q in qs)
 
     def test_confirmed_resolves_overlapping_questions(self):
-        from suijin.modules.agent.lib import epistemic
+        from suijin.server.agent.lib import epistemic
 
         st = {"_epistemic": epistemic.blank()}
         epi = epistemic.observe(st, "http_replay", "anomaly unexplained at https://example.com/api/render", 2)
@@ -42,7 +42,7 @@ class TestEpistemic:
         assert not qs
 
     def test_dead_end_kills_surface_questions(self):
-        from suijin.modules.agent.lib import epistemic
+        from suijin.server.agent.lib import epistemic
 
         st = {"_epistemic": epistemic.blank()}
         epi = epistemic.observe(st, "x", "anomaly unexpected at https://example.com/old-path", 1)
@@ -50,7 +50,7 @@ class TestEpistemic:
         assert not epistemic.open_questions(epi)
 
     def test_dedup_and_caps(self):
-        from suijin.modules.agent.lib import epistemic
+        from suijin.server.agent.lib import epistemic
 
         st = {"_epistemic": epistemic.blank()}
         epi = epistemic.observe(st, "x", "anomaly surprising at /same/place", 1)
@@ -62,7 +62,7 @@ class TestEpistemic:
         assert len(epi["surprises"]) <= epistemic.MAX_SURPRISES
 
     def test_capability_unlock_questions(self):
-        from suijin.modules.agent.lib import epistemic
+        from suijin.server.agent.lib import epistemic
 
         st = {
             "_footholds": [
@@ -81,7 +81,7 @@ class TestEpistemic:
         assert any("/admin" in q and "EXP-1" in q for q in qs)
 
     def test_unfinished_business_roundtrip(self):
-        from suijin.modules.agent.lib import epistemic
+        from suijin.server.agent.lib import epistemic
 
         st = {"_epistemic": epistemic.blank()}
         epi = epistemic.observe(st, "x", "anomaly at /x unexpected", 2)
@@ -93,7 +93,7 @@ class TestEpistemic:
         assert any(q["source"] == "inherited" for q in inherited)
 
     def test_staleness_flags(self):
-        from suijin.modules.agent.lib import epistemic
+        from suijin.server.agent.lib import epistemic
 
         st = {"_epistemic": epistemic.blank()}
         epi = epistemic.observe(st, "x", "anomaly at /old unexpected", 1)
@@ -103,7 +103,7 @@ class TestEpistemic:
 
 class TestDrive:
     def _state(self, surprises=0, holds_age=None, streak_surface=None, iteration=10):
-        from suijin.modules.agent.lib import epistemic as _epi
+        from suijin.server.agent.lib import epistemic as _epi
 
         epi = _epi.blank()
         for i in range(surprises):
@@ -144,7 +144,7 @@ class TestDrive:
         return {"_epistemic": epi, "_footholds": footholds, "execution_trace": trace}
 
     def test_interest_from_surprise(self):
-        from suijin.modules.agent.lib import drive
+        from suijin.server.agent.lib import drive
 
         st = self._state(surprises=2)
         d = drive.update(st, st["_epistemic"], 10)  # first tick: momentum builds
@@ -154,14 +154,14 @@ class TestDrive:
         assert d["interest"] >= 0.6
 
     def test_ambition_from_aging_capability(self):
-        from suijin.modules.agent.lib import drive
+        from suijin.server.agent.lib import drive
 
         st = self._state(holds_age=6)
         d = drive.update(st, st["_epistemic"], 10)
         assert d["ambition"] >= 0.15  # building
 
     def test_boredom_needs_streak_and_no_growth(self):
-        from suijin.modules.agent.lib import drive
+        from suijin.server.agent.lib import drive
 
         st = self._state(streak_surface="/grind")
         d = drive.update(st, st["_epistemic"], 10)
@@ -171,7 +171,7 @@ class TestDrive:
         assert d2["boredom"] < 0.2
 
     def test_decay_without_reinforcement(self):
-        from suijin.modules.agent.lib import drive
+        from suijin.server.agent.lib import drive
 
         st = self._state(surprises=3)
         d = drive.update(st, st["_epistemic"], 10)
@@ -187,7 +187,7 @@ class TestDrive:
         assert d2["interest"] < d["interest"]
 
     def test_render_is_state_phrasing(self):
-        from suijin.modules.agent.lib import drive
+        from suijin.server.agent.lib import drive
 
         st = self._state(surprises=1, holds_age=8)
         d = drive.update(st, st["_epistemic"], 10)
@@ -197,7 +197,7 @@ class TestDrive:
         assert "must" not in block.lower() and "should" not in block.lower()  # zero imperatives
 
     def test_energy_composite(self):
-        from suijin.modules.agent.lib import drive
+        from suijin.server.agent.lib import drive
 
         assert drive.energy({"interest": 1.0, "ambition": 1.0}) == 1.0
         assert drive.energy({"interest": 0.0, "ambition": 0.0}) == 0.0
@@ -207,7 +207,7 @@ class TestWiring:
     def test_drive_section_rides_the_order(self):
         import inspect
 
-        from suijin.modules.agent.lib.nodes import think_node
+        from suijin.server.agent.lib.nodes import think_node
 
         src = inspect.getsource(think_node)
         assert '"DRIVE"' in src and "epistemic" in src
@@ -216,7 +216,7 @@ class TestWiring:
     def test_drive_positions_after_you_hold(self):
         import inspect
 
-        from suijin.modules.agent.lib.nodes import think_node
+        from suijin.server.agent.lib.nodes import think_node
 
         src = inspect.getsource(think_node)
         exp = src[src.index('"exploitation":') : src.index("}", src.index('"exploitation":'))]
@@ -232,9 +232,9 @@ class TestDriveSectionFunctional:
         system prompt the LLM received."""
         import asyncio
 
-        from suijin.modules.agent.lib import drive as _drive
-        from suijin.modules.agent.lib import epistemic as _epi
-        from suijin.modules.agent.lib.nodes import think_node as tn
+        from suijin.server.agent.lib import drive as _drive
+        from suijin.server.agent.lib import epistemic as _epi
+        from suijin.server.agent.lib.nodes import think_node as tn
 
         captured = {}
 
@@ -276,7 +276,7 @@ class TestDriveSectionFunctional:
 
 class TestReflexActions:
     def _driven(self, url="https://example.com/api/render"):
-        from suijin.modules.agent.lib import epistemic as _epi
+        from suijin.server.agent.lib import epistemic as _epi
 
         epi = _epi.blank()
         epi["surprises"].append(
@@ -292,7 +292,7 @@ class TestReflexActions:
         return epi, d
 
     def test_surprise_triggers_a_read_only_probe(self):
-        from suijin.modules.agent.lib import drive
+        from suijin.server.agent.lib import drive
 
         epi, d = self._driven()
         calls = []
@@ -307,7 +307,7 @@ class TestReflexActions:
         assert "Status: 500" in msg
 
     def test_rate_limit_and_cooldown(self):
-        from suijin.modules.agent.lib import drive
+        from suijin.server.agent.lib import drive
 
         epi, d = self._driven()
         route = lambda t, a, c: "Status: 200"  # noqa: E731
@@ -319,21 +319,21 @@ class TestReflexActions:
         assert drive.reflex_probe({}, epi, d, 14, route) is not None
 
     def test_max_per_engagement(self):
-        from suijin.modules.agent.lib import drive
+        from suijin.server.agent.lib import drive
 
         epi, d = self._driven()
         d["_reflex"]["count"] = drive.REFLEX_MAX_PER_ENGAGEMENT
         assert drive.reflex_probe({}, epi, d, 99, lambda *a: "x") is None
 
     def test_low_interest_stays_silent(self):
-        from suijin.modules.agent.lib import drive
+        from suijin.server.agent.lib import drive
 
         epi, d = self._driven()
         d["interest"] = 0.2
         assert drive.reflex_probe({}, epi, d, 6, lambda *a: "x") is None
 
     def test_never_raises_on_route_failure(self):
-        from suijin.modules.agent.lib import drive
+        from suijin.server.agent.lib import drive
 
         epi, d = self._driven()
 
@@ -346,7 +346,7 @@ class TestReflexActions:
 
 class TestTemperatureCoupling:
     def test_interest_raises_diversity_capped(self):
-        from suijin.modules.agent.lib import drive
+        from suijin.server.agent.lib import drive
 
         assert drive.temperature_offset({"interest": 0.8}, 0.7) == 0.9
         assert drive.temperature_offset({"interest": 0.1, "boredom": 0.1}, 0.7) == 0.5
@@ -356,7 +356,7 @@ class TestTemperatureCoupling:
 
 class TestContinuation:
     def test_high_energy_with_threads_defers(self):
-        from suijin.modules.agent.lib import drive, epistemic
+        from suijin.server.agent.lib import drive, epistemic
 
         epi = epistemic.blank()
         epi["surprises"].append({"iter": 3, "last_seen": 3, "what": "x", "surface": "/x", "status": "live"})
@@ -364,7 +364,7 @@ class TestContinuation:
         assert drive.should_continue(d, epi) is True
 
     def test_low_energy_lets_it_end(self):
-        from suijin.modules.agent.lib import drive, epistemic
+        from suijin.server.agent.lib import drive, epistemic
 
         d = {"interest": 0.1, "ambition": 0.1, "boredom": 0, "urgency": 0}
         assert drive.should_continue(d, epistemic.blank()) is False
@@ -372,7 +372,7 @@ class TestContinuation:
 
 class TestSelfModel:
     def test_wins_become_identity(self):
-        from suijin.modules.agent.lib import drive
+        from suijin.server.agent.lib import drive
 
         sm = drive.selfmodel_record_win({}, "EXP-1 CONFIRMED — GraphQL leak")
         assert "GraphQL leak" in sm["line"]
@@ -381,7 +381,7 @@ class TestSelfModel:
         assert "Chaining is what you do" in sm["line"]
 
     def test_render_empty_when_no_wins(self):
-        from suijin.modules.agent.lib import drive
+        from suijin.server.agent.lib import drive
 
         assert drive.selfmodel_render({}) == ""
 
@@ -390,7 +390,7 @@ class TestControllerWiring:
     def test_all_five_surfaces_wired(self):
         import inspect
 
-        from suijin.modules.agent.lib.nodes import think_node
+        from suijin.server.agent.lib.nodes import think_node
 
         src = inspect.getsource(think_node)
         assert "temperature_offset" in src, "2c not wired"
@@ -402,9 +402,9 @@ class TestControllerWiring:
     def test_reflex_fires_in_a_real_think(self):
         import asyncio
 
-        from suijin.modules.agent.lib import drive as _drive
-        from suijin.modules.agent.lib import epistemic as _epi
-        from suijin.modules.agent.lib.nodes import think_node as tn
+        from suijin.server.agent.lib import drive as _drive
+        from suijin.server.agent.lib import epistemic as _epi
+        from suijin.server.agent.lib.nodes import think_node as tn
 
         captured = {}
 
@@ -454,7 +454,7 @@ class TestControllerWiring:
 
 class TestBandit:
     def test_persistence_roundtrip(self, tmp_path, monkeypatch):
-        from suijin.modules.agent.lib import drive_bandit as db
+        from suijin.server.agent.lib import drive_bandit as db
 
         monkeypatch.setattr(db, "_policy_path", lambda: tmp_path / "p.json")
         p = db.load()
@@ -464,7 +464,7 @@ class TestBandit:
         assert p2["arms"]["surprise_probe:api"]["wins"] >= 1.0
 
     def test_winner_floats_up_given_trials(self, tmp_path, monkeypatch):
-        from suijin.modules.agent.lib import drive_bandit as db
+        from suijin.server.agent.lib import drive_bandit as db
 
         monkeypatch.setattr(db, "_policy_path", lambda: tmp_path / "p.json")
         p = db.load()
@@ -478,21 +478,21 @@ class TestBandit:
         assert db.order(p, "api")[0] == "surprise_probe"
 
     def test_only_confirmed_pays(self):
-        from suijin.modules.agent.lib import drive_bandit as db
+        from suijin.server.agent.lib import drive_bandit as db
 
         p = db.load()
         a = db.record(p, "amplify", "web", paid=False)
         assert a["arms"]["amplify:web"]["wins"] == 0.0
 
     def test_target_class(self):
-        from suijin.modules.agent.lib import drive_bandit as db
+        from suijin.server.agent.lib import drive_bandit as db
 
         assert db.target_class("hack the graphql API") == "api"
         assert db.target_class("a wordpress blog") == "cms"
         assert db.target_class("some site") == "web"
 
     def test_attribution_conservative(self):
-        from suijin.modules.agent.lib import drive_bandit as db
+        from suijin.server.agent.lib import drive_bandit as db
 
         trace = [
             {"tool_name": "http_request", "thought": "DRIVE ACTION probe", "tool_args": "", "tool_output": ""},
@@ -503,7 +503,7 @@ class TestBandit:
         assert db.attribution("surprise_probe", [trace[-1]], confirmed_at=2) is False
 
     def test_on_confirmed_credits_and_persists(self, tmp_path, monkeypatch):
-        from suijin.modules.agent.lib import drive_bandit as db
+        from suijin.server.agent.lib import drive_bandit as db
 
         monkeypatch.setattr(db, "_policy_path", lambda: tmp_path / "p.json")
         state = {
@@ -519,7 +519,7 @@ class TestBandit:
         assert any(v["wins"] > 0 for v in p2["arms"].values())
 
     def test_bandit_never_blocks_unseen_arms(self):
-        from suijin.modules.agent.lib import drive_bandit as db
+        from suijin.server.agent.lib import drive_bandit as db
 
         p = db.load()
         assert db.score(p, "surprise_probe", "never-seen") > 0  # ordering only
@@ -527,7 +527,7 @@ class TestBandit:
     def test_wired_into_think(self):
         import inspect
 
-        from suijin.modules.agent.lib.nodes import think_node
+        from suijin.server.agent.lib.nodes import think_node
 
         assert "drive_bandit" in inspect.getsource(think_node)
 
@@ -536,7 +536,7 @@ class TestDriveOffSwitch:
     def test_master_flag_disables_the_whole_system(self):
         import asyncio
 
-        from suijin.modules.agent.lib.nodes import think_node as tn
+        from suijin.server.agent.lib.nodes import think_node as tn
 
         captured = {}
 
@@ -565,7 +565,7 @@ class TestDriveOffSwitch:
     def test_bench_reports_drive_stats(self):
         import inspect
 
-        from suijin.modules.ops.lib import bench
+        from suijin.server.ops.lib import bench
 
         src = inspect.getsource(bench)
         assert '"drive": {' in src and "reflex_probes" in src and "surprises_live" in src

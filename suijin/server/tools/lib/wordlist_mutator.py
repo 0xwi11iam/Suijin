@@ -16,7 +16,7 @@ def _ws_dir():
     v = globals().get("WORKSPACE_DIR")
     if v is not None:
         return v
-    from suijin.modules.platform.lib.workspace import WORKSPACE_DIR
+    from suijin.server.platform.lib.workspace import WORKSPACE_DIR
 
     return WORKSPACE_DIR
 
@@ -25,7 +25,7 @@ def _resolve(path):
     fn = globals().get("resolve_workspace_path")
     if fn is not None:
         return fn(path)
-    from suijin.modules.platform.lib.workspace import resolve_workspace_path
+    from suijin.server.platform.lib.workspace import resolve_workspace_path
 
     return resolve_workspace_path(path)
 
@@ -55,7 +55,7 @@ def mutate_wordlist(
     suffixes: bool = True,
     max_words: int = _MAX_OUTPUT,
 ) -> str:
-    """Expand seed words into a mutated wordlist at suijin_agent/<out>."""
+    """Expand seed words into a mutated wordlist at <workspace>/<out>."""
     seeds = [str(s).strip() for s in (seeds or []) if str(s).strip()]
     if not seeds:
         return "Error: seeds required (e.g. ['field-target', 'DF', 'support@example.com' local-part])."
@@ -120,7 +120,7 @@ def cewl_words(url: str, out: str | None = None, min_len: int = 3, max_len: int 
         return "Error: url required."
     req = session
     if req is None:
-        from suijin.modules.platform.lib.runtime import global_session
+        from suijin.server.platform.lib.runtime import global_session
 
         req = global_session
     try:

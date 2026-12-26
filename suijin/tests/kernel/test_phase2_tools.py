@@ -40,7 +40,7 @@ class TestToolsModule:
         ctx.shutdown()
 
     def test_ctx_call_tool_routes_to_real_tool(self, tmp_path, monkeypatch):
-        from suijin.modules.tools.lib import intel
+        from suijin.server.tools.lib import intel
 
         from suijin.kernel import controller
 

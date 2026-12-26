@@ -77,7 +77,7 @@ class TestMainDispatchGate:
         monkeypatch.setattr(cli, "main", _boom)
         # abort the TUI path right after the gate proves dispatch was skipped
         monkeypatch.setattr(
-            "suijin.modules.platform.lib.runtime.init_runtime",
+            "suijin.server.platform.lib.runtime.init_runtime",
             mock.Mock(side_effect=Sentinel("reached TUI path — correct")),
         )
         with pytest.raises(Sentinel):

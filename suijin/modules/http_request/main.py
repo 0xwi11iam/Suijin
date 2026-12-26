@@ -3,7 +3,7 @@ import importlib.util, os, json
 
 def _stealth_ua() -> str:
     try:
-        from suijin.modules.platform.lib.stealth import user_agent
+        from suijin.server.platform.lib.stealth import user_agent
 
         return user_agent()
     except Exception:  # standalone fallback
@@ -19,7 +19,7 @@ def _get_tools():
         # CANONICAL import — the old spec_from_file_location force-load
         # created a SECOND dispatch module instance (independent
         # repeat-guard ledgers, drift hazard) shadowing core routes
-        from suijin.modules.tools.lib import dispatch as _dispatch_mod
+        from suijin.server.tools.lib import dispatch as _dispatch_mod
 
         _tools = _dispatch_mod
     return _tools

@@ -12,8 +12,8 @@ import pytest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", ".."))
 
-from suijin.modules.tools.lib.http_replay import _BUDGET  # noqa: E402
-from suijin.modules.tools.lib.inject_probe import inject_probe  # noqa: E402
+from suijin.server.tools.lib.http_replay import _BUDGET  # noqa: E402
+from suijin.server.tools.lib.inject_probe import inject_probe  # noqa: E402
 
 PUB = 5983
 BASE = f"http://127.0.0.1:{PUB}"
@@ -90,7 +90,7 @@ class TestSSTI:
         assert "product-present" in f["note"]
 
     def test_true_evaluation_via_admin(self, citadel):
-        from suijin.modules.tools.lib.http_replay import http_replay
+        from suijin.server.tools.lib.http_replay import http_replay
 
         http_replay(
             method="POST",
@@ -151,7 +151,7 @@ class TestCMD:
 
 class TestDispatch:
     def test_route_tool_reaches_probe(self, citadel):
-        from suijin.modules.tools.lib.dispatch import route_tool
+        from suijin.server.tools.lib.dispatch import route_tool
 
         out = route_tool(
             "inject_probe",

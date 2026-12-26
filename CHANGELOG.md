@@ -6,6 +6,31 @@ All notable changes to Suijin.
 > Entries below were written under the Medusa name at the time; command and
 > path examples have been updated to the new names.
 
+## v7.3.2 — The One Truth Release
+
+- one module namespace: 417 backend files + 9 manifests import the canonical
+  `suijin.server.*` path (2,574 call sites); the shim packages survive only
+  under the unifier's own tests
+- 119 state-changing silent suppressions now log through the shared
+  `best_effort()` span; hunt-clock save and swarm-delete registry warn
+- metasploit drops `shell=True`; the code harness closes stdin
+- agent-facing `suijin_agent/` labels fixed everywhere (the folder the
+  runtime retired in v7.2); skill-history + notify paths repointed; the
+  unrouted `home` tool contract deleted
+- tool contracts match the code: record_finding, http_request,
+  surface_expand, execute_terminal
+- the installer wizard: the real boot-banner dragon + block wordmark,
+  animated rows with decimal progress and ✔/▲/✖ classes, detection rows,
+  console build, the v7.2 workspace layout with legacy fold-in, and ZERO
+  Windows support stated everywhere (`fake-install.sh` tries it on dummy
+  data)
+- the stale docs/scripts audit (109 findings): verify-ci.sh mirrors CI,
+  dead files/scripts/lockfile removed, CONTRIBUTING/ARCHITECTURE/
+  DEVELOPERS/SECURITY/driving/streaming/exploit-catalog/sjpkg/arsenal/
+  README/context rewritten to measured facts
+- e2e migration test runs the new installer against a fake machine and
+  asserts the v7.2 layout
+
 ## v7.3.1
 
 - the box tui survives headless terminals: a missing or dumb TERM

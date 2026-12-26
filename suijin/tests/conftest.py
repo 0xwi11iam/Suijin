@@ -88,7 +88,7 @@ def _no_live_keys():
 
     names: set[str] = set()
     with contextlib.suppress(Exception):
-        from suijin.modules.providers.lib.registry import PROVIDER_REGISTRY
+        from suijin.server.providers.lib.registry import PROVIDER_REGISTRY
 
         for spec in PROVIDER_REGISTRY.values():
             names.update(spec.key_envs)
@@ -102,7 +102,7 @@ def _runtime_once():
     """The test suite is an entry point: initialize the runtime explicitly
     (Phase 0 contract — importing platform runtime no longer discovers module
     packs / migrates the workspace as an import side effect)."""
-    from suijin.modules.platform.lib.runtime import init_runtime
+    from suijin.server.platform.lib.runtime import init_runtime
 
     init_runtime()
 
@@ -123,11 +123,11 @@ def reset_module_singletons():
 
     def _reset():
         with contextlib.suppress(Exception):
-            from suijin.modules.platform.lib import workspace as ws
+            from suijin.server.platform.lib import workspace as ws
 
             ws._reset_engagement()
         with contextlib.suppress(Exception):
-            from suijin.modules.tools.lib import job_registry as jr
+            from suijin.server.tools.lib import job_registry as jr
 
             jr.cancel_all(reason="test hygiene")
             jr._jobs.clear()

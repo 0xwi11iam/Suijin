@@ -59,7 +59,7 @@ class PackModule(Module):
             ctx.register_tool(
                 tool_name,
                 _bridge,
-                description="Read and write files scoped to suijin_agent/ workspace by default. Absolute paths allowed.",
+                description="Read and write files scoped to the workspace (~/.suijin) by default. Absolute paths allowed.",
                 owner="fileio",
                 params=params,
             )

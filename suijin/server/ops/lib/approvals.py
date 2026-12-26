@@ -1,7 +1,7 @@
 """HITL approvals — the operator console for human-in-the-loop mode.
 
 When mode_hitl blocks a tool call, the blocked action is recorded as
-PENDING in suijin_agent/approvals.json. The operator reviews with
+PENDING in the workspace approvals store. The operator reviews with
 `suijin approvals list` and either approves (the tool becomes allowed
 for this session via approved_tools.json, consulted by modes.py) or
 denies (harder block). Deliberately file-based and TTL-free: state is
@@ -22,7 +22,7 @@ def _approvals_path():
     if v is not None:
         return v
 
-    from suijin.modules.platform.lib.workspace import engagement_dir
+    from suijin.server.platform.lib.workspace import engagement_dir
 
     d = engagement_dir()
     d.mkdir(parents=True, exist_ok=True)
@@ -33,7 +33,7 @@ def _session_path():
     v = globals().get("SESSION_PATH")
     if v is not None:
         return v
-    from suijin.modules.platform.lib.workspace import WORKSPACE_DIR
+    from suijin.server.platform.lib.workspace import WORKSPACE_DIR
 
     return WORKSPACE_DIR / "approved_tools.json"
 

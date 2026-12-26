@@ -7,7 +7,7 @@ Nothing else. The repo-level suijin_agent symlink is RETIRED —
 ensure_workspace_layout removes stale ones and never creates them.
 """
 
-from suijin.modules.platform.lib import workspace as ws
+from suijin.server.platform.lib import workspace as ws
 
 
 def _make(tmp_path):
@@ -123,7 +123,7 @@ class TestCanonicalLayout:
         assert (tmp_path / "engagements").is_dir(), "base/engagements"
 
     def test_tool_dirs_anchored_to_engagement_or_base(self, tmp_path, monkeypatch):
-        from suijin.modules.tools.lib import audit_trail, report_exporter, session_replay
+        from suijin.server.tools.lib import audit_trail, report_exporter, session_replay
 
         monkeypatch.setattr(ws, "WORKSPACE_DIR", tmp_path / "config")
         monkeypatch.setenv("SUIJIN_WORKSPACE", str(tmp_path / "config"))

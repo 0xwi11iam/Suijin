@@ -110,7 +110,7 @@ def render(
             import contextlib
 
             with contextlib.suppress(Exception):  # mapping is best-effort
-                from suijin.modules.ops.lib import compliance as _comp
+                from suijin.server.ops.lib import compliance as _comp
 
                 cwe, owasp, attack = _comp.classify_finding(str(f.get("type", "")), str(f.get("evidence", "")))
             head.append(f"| {i} | {f.get('severity', '?')} | {f.get('type', '?')} | {cwe} | {owasp} | {attack} |")

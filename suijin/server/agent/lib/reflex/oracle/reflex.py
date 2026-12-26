@@ -21,9 +21,9 @@ from __future__ import annotations
 
 import contextlib
 
-from suijin.modules.agent.lib.reflex.core.client import decide
-from suijin.modules.agent.lib.reflex.core.features import adjudicate_features, triage_features
-from suijin.modules.agent.lib.reflex.core.questions import ABSTAIN
+from suijin.server.agent.lib.reflex.core.client import decide
+from suijin.server.agent.lib.reflex.core.features import adjudicate_features, triage_features
+from suijin.server.agent.lib.reflex.core.questions import ABSTAIN
 
 
 def triage(tool_output: str, status_code: int = 200, elapsed_ms: float = 0.0, config: dict | None = None) -> dict:
@@ -56,7 +56,7 @@ def _distill_dead_battery(hypothesis: dict, feats: dict) -> None:
     """A high-confidence deny is transferable knowledge: record it in
     the cheatsheet (best-effort — the loop closes, never blocks)."""
     with contextlib.suppress(Exception):
-        from suijin.modules.agent.lib import cheatsheet
+        from suijin.server.agent.lib import cheatsheet
 
         cheatsheet.add(
             f"hyp class {feats.get('hypothesis_class', '?')}: control delta "

@@ -350,7 +350,7 @@ def smart_fetch(url: str, method: str = "GET", body: str = "", headers: dict | N
                 curl_parts.append(f"-d '{body[:500]}'")
             curl_parts.append(f"'{url}'")
 
-            from suijin.modules.tools.lib.terminal import execute_terminal
+            from suijin.server.tools.lib.terminal import execute_terminal
 
             curl_out = execute_terminal(" ".join(curl_parts), timeout=15)
             return f"(CORS fallback to curl)\n{curl_out}"
@@ -430,7 +430,7 @@ def response_diff(
     """Fetch two URLs (or the same URL with different bodies/headers) and
     diff the responses. Shows: status difference, header differences,
     body differences. The A/B testing tool."""
-    from suijin.modules.tools.lib.terminal import execute_terminal
+    from suijin.server.tools.lib.terminal import execute_terminal
 
     headers = headers or {}
     header_args = " ".join(f"-H '{k}: {v}'" for k, v in headers.items())
@@ -502,7 +502,7 @@ def collect_all() -> str:
     parts = []
 
     # finished jobs
-    from suijin.modules.tools.lib import job_registry as jr
+    from suijin.server.tools.lib import job_registry as jr
 
     try:
         for msg in jr.collect_finished_jobs(max_results=10):
@@ -512,7 +512,7 @@ def collect_all() -> str:
 
     # fireteam results
     try:
-        from suijin.modules.agent.lib.nodes.subagent_node import collect_finished_teams
+        from suijin.server.agent.lib.nodes.subagent_node import collect_finished_teams
 
         for msg in collect_finished_teams():
             parts.append(f"TEAM: {msg}")
@@ -521,7 +521,7 @@ def collect_all() -> str:
 
     # mesh notifications (drain asks)
     try:
-        from suijin.modules.agent.lib import mesh
+        from suijin.server.agent.lib import mesh
 
         asks = mesh.drain_asks()
         for ask in asks:

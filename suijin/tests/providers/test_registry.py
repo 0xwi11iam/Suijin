@@ -11,7 +11,7 @@ import pytest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", ".."))
 
-from suijin.modules.providers.lib.registry import (  # noqa: E402
+from suijin.server.providers.lib.registry import (  # noqa: E402
     CLOUD_KEYS,
     LOCAL_KEYS,
     PROVIDER_REGISTRY,
@@ -119,7 +119,7 @@ class TestRegistryIntegrity:
             assert s.base_url.startswith("http://")
 
     def test_env_map_covers_registry(self):
-        from suijin.modules.providers.lib.registry import KEY_ENV_BY_PROVIDER
+        from suijin.server.providers.lib.registry import KEY_ENV_BY_PROVIDER
 
         for k in CLOUD_KEYS:
             assert KEY_ENV_BY_PROVIDER[k].endswith("_API_KEY") or KEY_ENV_BY_PROVIDER[k] == "HF_TOKEN"
@@ -127,8 +127,8 @@ class TestRegistryIntegrity:
 
 class TestCompatEngine:
     def test_streaming_success(self, fake_server, monkeypatch):
-        import suijin.modules.providers.lib.registry as reg
-        from suijin.modules.providers.lib import generate
+        import suijin.server.providers.lib.registry as reg
+        from suijin.server.providers.lib import generate
 
         monkeypatch.setenv("FAKEPROV_API_KEY", "test-key-123")
         spec = _spec_on_fake(f"http://127.0.0.1:{fake_server.server_port}/v1")
@@ -137,8 +137,8 @@ class TestCompatEngine:
         assert out == "hello"
 
     def test_missing_key_clean_error(self, monkeypatch):
-        import suijin.modules.providers.lib.registry as reg
-        from suijin.modules.providers.lib import generate
+        import suijin.server.providers.lib.registry as reg
+        from suijin.server.providers.lib import generate
 
         monkeypatch.delenv("FAKEPROV_API_KEY", raising=False)
         spec = _spec_on_fake("https://fake.example/v1")
@@ -150,8 +150,8 @@ class TestCompatEngine:
     def test_invalid_key_401(self, fake_server, monkeypatch):
         # MESSAGE POLICY (operator 2026-12-13): the provider's own response text is the
         # error, verbatim — the fake server's 401 body says {"error": {"message": "bad key"}}.
-        import suijin.modules.providers.lib.registry as reg
-        from suijin.modules.providers.lib import generate
+        import suijin.server.providers.lib.registry as reg
+        from suijin.server.providers.lib import generate
 
         monkeypatch.setenv("FAKEPROV_API_KEY", "wrong-key")
         spec = _spec_on_fake(f"http://127.0.0.1:{fake_server.server_port}/v1")
@@ -160,8 +160,8 @@ class TestCompatEngine:
         assert out == "Error: bad key"  # verbatim JSON error-message under the Error: marker
 
     def test_local_keyless_and_model_from_config(self, fake_server, monkeypatch):
-        import suijin.modules.providers.lib.registry as reg
-        from suijin.modules.providers.lib import generate
+        import suijin.server.providers.lib.registry as reg
+        from suijin.server.providers.lib import generate
 
         spec = ProviderSpec(
             key="fakelocal",
@@ -178,8 +178,8 @@ class TestCompatEngine:
         assert out == "hello"
 
     def test_no_model_guidance(self, monkeypatch):
-        import suijin.modules.providers.lib.registry as reg
-        from suijin.modules.providers.lib import generate
+        import suijin.server.providers.lib.registry as reg
+        from suijin.server.providers.lib import generate
 
         spec = ProviderSpec(key="bare", label="Bare", base_url="http://127.0.0.1:1/v1", key_envs=(), default_model="")
         monkeypatch.setitem(reg.PROVIDER_REGISTRY, "bare", spec)
@@ -203,7 +203,7 @@ class TestCustomProviders:
         assert resolve_custom_provider("nope", cfg) is None
 
     def test_generate_routes_custom(self, fake_server, monkeypatch):
-        from suijin.modules.providers.lib import generate
+        from suijin.server.providers.lib import generate
 
         fake_server.require_key = False
         cfg = {
@@ -216,7 +216,7 @@ class TestCustomProviders:
         assert out == "hello"
 
     def test_unknown_custom_missing_entry(self):
-        from suijin.modules.providers.lib import generate
+        from suijin.server.providers.lib import generate
 
         out = generate([{"role": "user", "content": "hi"}], {"provider": "custom:ghost"})
         assert out.startswith("Error:")
@@ -241,7 +241,7 @@ class TestUnrestrictedCustomProvider:
             assert spec is not None and spec.base_url == url.rstrip("/")
 
     def test_end_to_end_weird_key_authenticates(self, fake_server):
-        import suijin.modules.providers.lib as pl
+        import suijin.server.providers.lib as pl
 
         weird = "!!! my gateway key $$"  # symbols + spaces — exact match required
         fake_server.require_key = True
@@ -265,7 +265,7 @@ class TestUnrestrictedCustomProvider:
         percent-encoded instead of dying with UnicodeEncodeError."""
         from urllib.parse import quote
 
-        import suijin.modules.providers.lib as pl
+        import suijin.server.providers.lib as pl
 
         emoji_key = "k🐟_PASS"
         fake_server.require_key = True
@@ -285,7 +285,7 @@ class TestUnrestrictedCustomProvider:
         assert not str(out).startswith("Error:") and "hello" in str(out)
 
     def test_keyless_custom_works(self, fake_server):
-        import suijin.modules.providers.lib as pl
+        import suijin.server.providers.lib as pl
 
         fake_server.require_key = False
         cfg = {
@@ -307,7 +307,7 @@ class TestCustomProviderSetup:
     """The interactive adder behind `suijin custom` and wizard option 9."""
 
     def test_add_custom_provider_writes_config(self, tmp_path, monkeypatch):
-        import suijin.modules.platform.lib.config_loader as cl
+        import suijin.server.platform.lib.config_loader as cl
 
         monkeypatch.setattr(cl, "CONFIG_PATH", tmp_path / "config.json")
         monkeypatch.setattr(cl, "ENV_PATH", tmp_path / ".env")
@@ -334,7 +334,7 @@ class TestCustomProviderSetup:
         ]
 
     def test_re_add_same_name_replaces(self, tmp_path, monkeypatch):
-        import suijin.modules.platform.lib.config_loader as cl
+        import suijin.server.platform.lib.config_loader as cl
 
         monkeypatch.setattr(cl, "CONFIG_PATH", tmp_path / "config.json")
         monkeypatch.setattr(cl, "ENV_PATH", tmp_path / ".env")
@@ -350,7 +350,7 @@ class TestCustomProviderSetup:
         assert len(entries) == 1 and entries[0]["base_url"] == "http://new:9000/v1"
 
     def test_empty_base_url_aborts(self, tmp_path, monkeypatch):
-        import suijin.modules.platform.lib.config_loader as cl
+        import suijin.server.platform.lib.config_loader as cl
 
         monkeypatch.setattr(cl, "CONFIG_PATH", tmp_path / "config.json")
         monkeypatch.setattr(cl, "ENV_PATH", tmp_path / ".env")
@@ -359,7 +359,7 @@ class TestCustomProviderSetup:
         assert cl.add_custom_provider() is False
 
     def test_headless_refuses_with_instructions(self, tmp_path, monkeypatch, capsys):
-        import suijin.modules.platform.lib.config_loader as cl
+        import suijin.server.platform.lib.config_loader as cl
 
         monkeypatch.setattr(cl, "CONFIG_PATH", tmp_path / "config.json")
         monkeypatch.setattr(cl, "ENV_PATH", tmp_path / ".env")
@@ -374,7 +374,7 @@ class TestThirtyProviderExpansion:
     governor can never stop on them."""
 
     def test_thirty_new_rows_present_and_keyed(self):
-        from suijin.modules.providers.lib.registry import CHINA_KEYS, PROVIDER_REGISTRY, WESTERN_KEYS
+        from suijin.server.providers.lib.registry import CHINA_KEYS, PROVIDER_REGISTRY, WESTERN_KEYS
 
         assert len(CHINA_KEYS) == 13 and len(WESTERN_KEYS) == 17
         for k in CHINA_KEYS + WESTERN_KEYS:
@@ -385,7 +385,7 @@ class TestThirtyProviderExpansion:
             assert sp.pricing is None, f"{k} unpriced — no invented prices"
 
     def test_env_map_covers_the_new_rows(self):
-        from suijin.modules.providers.lib.registry import CHINA_KEYS, KEY_ENV_BY_PROVIDER, WESTERN_KEYS
+        from suijin.server.providers.lib.registry import CHINA_KEYS, KEY_ENV_BY_PROVIDER, WESTERN_KEYS
 
         for k in CHINA_KEYS + WESTERN_KEYS:
             assert KEY_ENV_BY_PROVIDER[k].endswith("_API_KEY")
@@ -393,7 +393,7 @@ class TestThirtyProviderExpansion:
     def test_keyless_never_blocks_a_new_row(self, fake_server, monkeypatch):
         """Endpoint-only contract: with NO key set, the error is a clean
         guidance string (never a crash, never a call)."""
-        import suijin.modules.providers.lib as pl
+        import suijin.server.providers.lib as pl
 
         monkeypatch.delenv("MOONSHOT_API_KEY", raising=False)
         cfg = {"provider": "moonshot", "moonshot_model": "kimi-k2"}
@@ -403,7 +403,7 @@ class TestThirtyProviderExpansion:
     def test_new_row_rides_the_compat_engine(self, fake_server, monkeypatch):
         """With the key present the row is just another OpenAI-compatible
         endpoint — streaming, usage, the whole generic engine."""
-        import suijin.modules.providers.lib as pl
+        import suijin.server.providers.lib as pl
 
         monkeypatch.setenv("NVIDIA_API_KEY", "nv-test-key")
         fake_server.require_key = True

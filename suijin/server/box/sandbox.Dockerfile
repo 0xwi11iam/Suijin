@@ -45,4 +45,4 @@ RUN pip3 install --break-system-packages --no-cache-dir .
 # agents announce themselves on the bus; the coordinator address is
 # injected per spawn (host.docker.internal:<port> — containers are not
 # localhost, see the plan's networking section)
-ENTRYPOINT ["python3", "-u", "-m", "suijin.server.swarm.agent"]
+ENTRYPOINT ["sleep", "infinity"]

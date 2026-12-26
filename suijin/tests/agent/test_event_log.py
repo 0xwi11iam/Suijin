@@ -12,7 +12,7 @@ import json
 
 import pytest
 
-from suijin.modules.agent.lib.event_log import EventLog, read_events, replay, tool_output_cap
+from suijin.server.agent.lib.event_log import EventLog, read_events, replay, tool_output_cap
 
 
 @pytest.fixture()

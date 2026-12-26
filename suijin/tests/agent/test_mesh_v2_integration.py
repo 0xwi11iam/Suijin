@@ -27,7 +27,7 @@ from pathlib import Path
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from suijin.modules.agent.lib import mesh  # noqa: E402
+from suijin.server.agent.lib import mesh  # noqa: E402
 
 SSHD_PORT = 2222
 HAS_SUDO = os.environ.get("CI") is None  # local rig: passwordless sudo assumed
@@ -35,7 +35,7 @@ HAS_SUDO = os.environ.get("CI") is None  # local rig: passwordless sudo assumed
 NODE_SCRIPT = """
 import sys, time, json
 sys.path.insert(0, {root!r})
-from suijin.modules.agent.lib import mesh
+from suijin.server.agent.lib import mesh
 # the REAL mesh dir: the remote-side `suijin mesh-port` (a separate
 # process, no overrides) discovers nodes through the registry — exactly
 # the production path. Keys stay tmp: never the operator's own.
@@ -153,7 +153,7 @@ def node_a(node_b):
 
 
 def _join(sshd):
-    from suijin.modules.platform.lib.workspace import WORKSPACE_DIR
+    from suijin.server.platform.lib.workspace import WORKSPACE_DIR
 
     return mesh.connect_remote(
         f"localhost:{sshd['port']}",
@@ -205,7 +205,7 @@ def test_full_remote_join_cycle(node_a, sshd):
 
 
 def test_wrong_key_refused_at_hello(node_a, sshd):
-    from suijin.modules.platform.lib.workspace import WORKSPACE_DIR
+    from suijin.server.platform.lib.workspace import WORKSPACE_DIR
 
     out = mesh.connect_remote(
         f"localhost:{sshd['port']}",

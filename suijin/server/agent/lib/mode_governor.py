@@ -173,7 +173,7 @@ def reset_verdict_ledger() -> str:
     survived: a stale ledger left in place silently excuses the next target's
     surfaces, so the caller must be able to say the reset did not happen."""
     try:
-        from suijin.modules.platform.lib.workspace import WORKSPACE_DIR
+        from suijin.server.platform.lib.workspace import WORKSPACE_DIR
 
         ledger = WORKSPACE_DIR / _VERDICT_LEDGER
         if ledger.is_file():
@@ -189,7 +189,7 @@ def _apply_surface_verdicts(queue: list) -> None:
     try:
         import json as _json
 
-        from suijin.modules.platform.lib.workspace import WORKSPACE_DIR
+        from suijin.server.platform.lib.workspace import WORKSPACE_DIR
 
         ledger = WORKSPACE_DIR / _VERDICT_LEDGER
         if not ledger.is_file():

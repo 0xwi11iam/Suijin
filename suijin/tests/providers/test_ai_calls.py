@@ -16,7 +16,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", ".."))
 
 def test_provider_routing():
     """Verify the generate() function routes to the correct provider."""
-    from suijin.modules.providers.lib import generate
+    from suijin.server.providers.lib import generate
 
     config = {"provider": "deepseek", "temperature": 0.1, "max_tokens_per_request": 100}
     messages = [{"role": "user", "content": "Say 'hello' and nothing else."}]
@@ -75,7 +75,7 @@ def test_huggingface():
         print("  ⏭  HuggingFace: no HF_TOKEN — skipped")
         return
 
-    from suijin.modules.providers.lib import generate
+    from suijin.server.providers.lib import generate
 
     config = {
         "provider": "huggingface",
@@ -97,7 +97,7 @@ def test_huggingface():
 
 def test_error_handling():
     """Test that invalid configs produce proper errors."""
-    from suijin.modules.providers.lib import generate
+    from suijin.server.providers.lib import generate
 
     # Invalid provider
     config = {"provider": "nonexistent", "temperature": 0}
@@ -120,7 +120,7 @@ def test_error_handling():
 
 def test_token_counting():
     """Verify USAGE dict is updated after calls."""
-    from suijin.modules.providers.lib import USAGE, generate, reset_usage
+    from suijin.server.providers.lib import USAGE, generate, reset_usage
 
     reset_usage()
     assert USAGE["calls"] == 0
@@ -153,7 +153,7 @@ def test_response_time():
         print("  ⏭  Response time: no key — skipped")
         return
 
-    from suijin.modules.providers.lib import generate
+    from suijin.server.providers.lib import generate
 
     config = {"provider": "deepseek", "temperature": 0, "max_tokens_per_request": 50}
     messages = [{"role": "user", "content": "Say 'pong'"}]
@@ -169,7 +169,7 @@ def test_response_time():
 
 def test_config_loading():
     """Test that config.json is loaded correctly."""
-    from suijin.modules.redteam.lib.redteamer import load_config
+    from suijin.server.redteam.lib.redteamer import load_config
 
     config = load_config()
     assert "provider" in config
@@ -189,8 +189,8 @@ def test_env_loading():
     behind the registry (it missed OPENCODE_API_KEY). The list is derived
     now, and the parse is a local read that never touches os.environ.
     """
-    from suijin.modules.providers.lib.registry import PROVIDER_REGISTRY
-    from suijin.modules.redteam.lib.redteamer import ENV_PATH
+    from suijin.server.providers.lib.registry import PROVIDER_REGISTRY
+    from suijin.server.redteam.lib.redteamer import ENV_PATH
 
     if not ENV_PATH.exists():
         print("  ⏭  No .env file — skipped")

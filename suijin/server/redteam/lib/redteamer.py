@@ -27,11 +27,13 @@ import time
 
 from rich.console import Console
 from rich.panel import Panel
-from suijin.modules.redteam.lib.red import session_control as sc
+
+from suijin.server.platform.lib.swallow import best_effort
+from suijin.server.redteam.lib.red import session_control as sc
 
 # ENV_PATH / CONFIG_PATH re-exported for callers and tests that still import
 # them from redteamer (their real home is config_loader).
-from suijin.modules.redteam.lib.red.config_loader import (  # noqa: F401 — deliberate re-exports
+from suijin.server.redteam.lib.red.config_loader import (  # noqa: F401 — deliberate re-exports
     BASE_DIR,
     CONFIG_PATH,
     ENV_PATH,
@@ -39,7 +41,7 @@ from suijin.modules.redteam.lib.red.config_loader import (  # noqa: F401 — del
     load_config,
     load_env,
 )
-from suijin.modules.redteam.lib.red.llm_client import generate_async
+from suijin.server.redteam.lib.red.llm_client import generate_async
 
 _loader_mod = __import__("suijin.modules.loader", fromlist=["discover_modules", "load_local_module"])
 discover_modules = _loader_mod.discover_modules
@@ -71,8 +73,8 @@ _LIVE_AGENT_STATE: dict = {}
 def _register_state_mirror(config: dict) -> None:
     """(Re)arm the agent_state service + reset the mirror for a fresh
     run (or restart). Idempotent; never raises into the run."""
-    with contextlib.suppress(Exception):
-        from suijin.modules.tools.lib import services as _svc
+    with best_effort("redteamer.py:75 _svc.register('agent_state', lambda: _LIVE_AGENT_STATE)"):
+        from suijin.server.tools.lib import services as _svc
 
         _LIVE_AGENT_STATE.clear()
         _LIVE_AGENT_STATE.update(
@@ -261,7 +263,7 @@ class _OperatorPauseWatch:
 
     def hit(self) -> bool:
         with contextlib.suppress(Exception):
-            from suijin.modules.agent.lib.mesh import mesh_dir
+            from suijin.server.agent.lib.mesh import mesh_dir
 
             if (mesh_dir() / "pause-operator").exists():
                 if not self._fired:
@@ -324,7 +326,7 @@ def _merge_profile_overrides(cfg: dict) -> dict:
     at engagement boot. Never raises — the profile is decoration, not a
     dependency."""
     try:
-        from suijin.modules.agent.lib.profiles import get_profile
+        from suijin.server.agent.lib.profiles import get_profile
 
         p = get_profile(cfg)
         if isinstance(p, dict) and p.get("config_overrides"):
@@ -376,22 +378,31 @@ async def run_red_team_async(config, objective, api_key=None, resume_state=None,
     # text — silenced everywhere; ONE red line below instead
     import warnings
 
-    from suijin.modules.platform.lib.config_models import CostCapWarning
+    from suijin.server.platform.lib.config_models import CostCapWarning
 
     warnings.filterwarnings("ignore", category=CostCapWarning)
     # no cost-cap console notice — the operator's cap is deliberate
 
     providers.reset_usage()
     # scope ALL per-engagement state (schema/recovery/scratchpad/approvals)
-    # to outputs/engagements/<stamp>_<slug>/ — state dies with the run
-    from suijin.modules.platform.lib.workspace import set_engagement
+    # to ~/.suijin/engagements/<stamp>_<slug>/ — state dies with the run
+    from suijin.server.platform.lib.workspace import engagement_dir as _eng_dir_now
+    from suijin.server.platform.lib.workspace import set_engagement
 
     set_engagement(objective)
+    # WEB PARITY (operator 2026-12-19, zero-difference rule): the engagement
+    # the TUI starts is the SAME backend object the GUI lists — metadata,
+    # live agent row, index. Best-effort; parity never blocks a run.
+    _parity_agent_id = ""
+    with contextlib.suppress(Exception):
+        from suijin.server.ops.lib import engagement_parity as _parity
+
+        _parity_agent_id = _parity.boot(_eng_dir_now(), objective)
     # AUTHORIZATION OF RECORD (2026-10-20): the operator's standing
     # authorization is written per-target BEFORE the agent thinks — the
     # model gets an inspectable contract instead of prose to re-litigate
     with contextlib.suppress(Exception):
-        from suijin.modules.agent.lib.authorization import ensure_authorization
+        from suijin.server.agent.lib.authorization import ensure_authorization
 
         ensure_authorization(objective)
     # stderr poisons the Live strip: provider/tool warnings wrote straight
@@ -400,7 +411,7 @@ async def run_red_team_async(config, objective, api_key=None, resume_state=None,
     try:
         import logging as _logging
 
-        from suijin.modules.platform.lib.workspace import logs_dir as _logs_dir
+        from suijin.server.platform.lib.workspace import logs_dir as _logs_dir
 
         _logd = _logs_dir()
         _logd.mkdir(parents=True, exist_ok=True)
@@ -414,12 +425,12 @@ async def run_red_team_async(config, objective, api_key=None, resume_state=None,
     # 'no memory of X yet' line was startup noise; the scratchpad carries
     # memory into the prompt where it actually matters)
     try:
-        from suijin.modules.agent.lib import memory as _mem
+        from suijin.server.agent.lib import memory as _mem
 
         # H5: recall is RENDERED, not discarded — the agent starts with its
         # prior engagements against this target (memory was pull-only and
         # nothing ever pulled)
-        from suijin.modules.agent.lib.attack_memory import target_key as _tk
+        from suijin.server.agent.lib.attack_memory import target_key as _tk
 
         _recall = _mem.recall(_tk(objective), limit=3)
         if _recall and _recall.strip():
@@ -427,14 +438,14 @@ async def run_red_team_async(config, objective, api_key=None, resume_state=None,
     except Exception:  # noqa: BLE001 — memory is best-effort
         pass
 
-    from suijin.modules.platform.lib import runtime as _runtime
+    from suijin.server.platform.lib import runtime as _runtime
 
     _runtime.reset_recon_state()
 
     # register the LIVE config dict — adjust_config mutates it in place and
     # the governor/budget guard re-read it every think turn (the seam)
     with contextlib.suppress(Exception):
-        from suijin.modules.tools.lib.self_config import set_live_config
+        from suijin.server.tools.lib.self_config import set_live_config
 
         set_live_config(config)
 
@@ -455,14 +466,14 @@ async def run_red_team_async(config, objective, api_key=None, resume_state=None,
     # classification is warm from turn 1. A failed load DEGRADES LOUDLY
     # to the deterministic local classifier — never blocks the run.
     with contextlib.suppress(Exception):
-        from suijin.modules.agent.lib.reflex.core.client import DEFAULTS as _RD
-        from suijin.modules.agent.lib.reflex.core.client import decision_config as _rdcfg
+        from suijin.server.agent.lib.reflex.core.client import DEFAULTS as _RD
+        from suijin.server.agent.lib.reflex.core.client import decision_config as _rdcfg
 
         _d = _rdcfg(config)
         if _d.get("enabled"):
             _eng = str(_d.get("engine") or "laya-mlx")
             if _eng == "laya-mlx":
-                from suijin.modules.agent.lib.reflex.core.client import _laya, laya_status
+                from suijin.server.agent.lib.reflex.core.client import _laya, laya_status
 
                 t0 = time.time()
                 _agent = _laya(str(_d.get("model_path") or _RD["model_path"]))
@@ -492,7 +503,7 @@ async def run_red_team_async(config, objective, api_key=None, resume_state=None,
     # subagents inherit the same generate_fn (their deltas interleave in
     # the box — cosmetic, tail-capped).
     _stream_ui = {"sink": None}
-    from suijin.modules.redteam.lib.red.console_ui import UI_STATE as _UI_STATE
+    from suijin.server.redteam.lib.red.console_ui import UI_STATE as _UI_STATE
 
     with contextlib.suppress(Exception):
         _prov = str(config.get("provider", "?"))
@@ -538,11 +549,11 @@ async def run_red_team_async(config, objective, api_key=None, resume_state=None,
         # render 'unknown', never a fabricated denominator.
         if _is_primary:
             with contextlib.suppress(Exception):
-                from suijin.modules.providers.lib.model_meta import resolve_context_window
+                from suijin.server.providers.lib.model_meta import resolve_context_window
 
                 _prov2 = str(cfg.get("provider") or "")
                 _win = resolve_context_window(_prov2, str(cfg.get(f"{_prov2}_model") or ""), cfg) or 0
-            from suijin.modules.providers.lib import estimate_tokens as _est_tokens_fn
+            from suijin.server.providers.lib import estimate_tokens as _est_tokens_fn
 
             _est_tok = _est_tokens_fn("\n".join(str(m.get("content", "")) for m in (messages or [])))
             _UI_STATE["ctx_pct"] = round(100.0 * _est_tok / max(1, _win), 1) if _win else None
@@ -551,7 +562,7 @@ async def run_red_team_async(config, objective, api_key=None, resume_state=None,
         _pre_in = 0
         if _is_primary:
             with contextlib.suppress(Exception):
-                from suijin.modules.providers.lib import get_usage
+                from suijin.server.providers.lib import get_usage
 
                 _pre_in = int(get_usage().get("input_tokens") or 0)
         try:
@@ -559,7 +570,7 @@ async def run_red_team_async(config, objective, api_key=None, resume_state=None,
         finally:
             if _is_primary:
                 with contextlib.suppress(Exception):
-                    from suijin.modules.providers.lib import get_usage
+                    from suijin.server.providers.lib import get_usage
 
                     _u = get_usage()
                     # CUMULATIVE DIFF FIRST (race-proof): last_request can be
@@ -590,12 +601,12 @@ async def run_red_team_async(config, objective, api_key=None, resume_state=None,
     # declared in the file outrank the hardcoded gates (completion gate,
     # guardrails). Fails soft: any error falls back to the generated core.
     try:
-        from suijin.modules.agent.lib.prompts import prompt_file as _pf
+        from suijin.server.agent.lib.prompts import prompt_file as _pf
 
         _pbase = _pf.boot(config)
         config["_prompt_user_base"] = _pbase
         config["_operator_overrides"] = _pf.collect_overrides(_pf.user_zone())
-        from suijin.modules.tools.lib import guardrails as _gr
+        from suijin.server.tools.lib import guardrails as _gr
 
         _gr.set_operator_override("guardrails" in config["_operator_overrides"])
         console.print(
@@ -612,7 +623,7 @@ async def run_red_team_async(config, objective, api_key=None, resume_state=None,
     # an uncaught exception anywhere (setup included), and interpreter
     # exit (atexit). The lambda is late-bound: the provider-restart path
     # below rebinds agent/thread_id and the saver follows automatically.
-    from suijin.modules.tools.lib.engagement_bundle import CRASH_SAVER
+    from suijin.server.tools.lib.engagement_bundle import CRASH_SAVER
 
     CRASH_SAVER.arm(
         thread_id,
@@ -624,8 +635,8 @@ async def run_red_team_async(config, objective, api_key=None, resume_state=None,
 
     # EVENT LOG — append-only, records only; THE truth for replay. Every
     # record lands BEFORE the in-process consumers act on it.
-    from suijin.modules.agent.lib.event_log import EventLog, tool_output_cap
-    from suijin.modules.platform.lib.workspace import engagement_dir as _ed_for_events
+    from suijin.server.agent.lib.event_log import EventLog, tool_output_cap
+    from suijin.server.platform.lib.workspace import engagement_dir as _ed_for_events
 
     _events = EventLog(_ed_for_events() / "events.jsonl")
     # journal = truth: the crash-saver's bundle is a DERIVED export of the
@@ -654,7 +665,7 @@ async def run_red_team_async(config, objective, api_key=None, resume_state=None,
         provider=str(config.get("provider") or ""),
         model=str(active_model(config)),
     )
-    with contextlib.suppress(Exception):
+    with best_effort('redteamer.py:658 atexit.register(_events.close)'):
         atexit.register(_events.close)
 
     provider_name = config.get("provider", "unknown")
@@ -705,14 +716,14 @@ async def run_red_team_async(config, objective, api_key=None, resume_state=None,
             # CONTAMINATION SCRUB (2026-10-18): dead credentials from the
             # previous run ride in messages/trace as raw text — the model
             # sees them as fresh discoveries. Scrub them before seeding.
-            from suijin.modules.agent.lib.contamination_scrub import scrub_state
+            from suijin.server.agent.lib.contamination_scrub import scrub_state
 
             resume_state = scrub_state(resume_state)
             # engagement memory travels IN the state but is NOT graph state:
             # pop it before seeding, write it into the NEW engagement dir
             _resume_ledger = resume_state.pop("_librarian_ledger", None)
             _resume_scratchpad = resume_state.pop("_scratchpad_text", None)
-            from suijin.modules.platform.lib.workspace import state_dir as _sdir2
+            from suijin.server.platform.lib.workspace import state_dir as _sdir2
 
             if _resume_ledger is not None:
                 (_sdir2() / "librarian.json").write_text(json.dumps(_resume_ledger), encoding="utf-8")
@@ -743,7 +754,7 @@ async def run_red_team_async(config, objective, api_key=None, resume_state=None,
     # Start audit trail (best-effort: a trail failure never stops the run,
     # but it is logged with its traceback instead of dying in silence)
     try:
-        from suijin.modules.tools.lib.audit_trail import start_audit
+        from suijin.server.tools.lib.audit_trail import start_audit
 
         start_audit(objective[:80])
     except Exception:  # noqa: BLE001
@@ -775,7 +786,7 @@ async def run_red_team_async(config, objective, api_key=None, resume_state=None,
     _signal._suijin_sigterm = False
 
     # Live command box — /state /note /kb /pause … usable WHILE the agent runs
-    from suijin.modules.tools.lib.run_commands import HINT, RunBox
+    from suijin.server.tools.lib.run_commands import HINT, RunBox
 
     run_box = RunBox(
         get_state=lambda: agent.get_state(thread_id) or {},
@@ -791,7 +802,7 @@ async def run_red_team_async(config, objective, api_key=None, resume_state=None,
         run_box._set_state = lambda k, v: agent._graph.update_state(langgraph_config, {k: v})
 
     # Engagement console UI — transcript + pinned strip (Rich only)
-    from suijin.modules.redteam.lib.red.console_ui import EngagementUI, toggle_reasoning
+    from suijin.server.redteam.lib.red.console_ui import EngagementUI, toggle_reasoning
 
     ui = EngagementUI(console, objective=objective)
     # the suggestion bar's command registry (2026-09-17): the RunBox's live
@@ -801,20 +812,45 @@ async def run_red_team_async(config, objective, api_key=None, resume_state=None,
         ui.set_suggestion_registry(_sugg)
     ui.start()
     _stream_ui["sink"] = ui.reasoning_delta  # the flexing box goes live
+
+    # THE SWITCHBOARD handle (operator 2026-12-20): this run registers its
+    # delivery doors so ANY surface — GUI click, wire signal — drives the
+    # SAME verbs. Wire pause = the exact Ctrl+C interrupt; wire say/answer
+    # = the RunBox queue the reader and ask flow already consume.
+    with contextlib.suppress(Exception):
+        from suijin.server.ops.lib import run_control as _rc_reg
+
+        def _wire_pause_trigger():
+            import _thread as _thread_i
+            import signal as _sig_i
+
+            _sig_i._suijin_interrupted = True
+            _thread_i.interrupt_main()
+
+        _rc_reg.register_handle(
+            _rc_reg.RunHandle(
+                session=_eng_dir_now().name,
+                pause_trigger=_wire_pause_trigger,
+                say_delivery=lambda text: run_box.inject_line(text),
+                answer_put=lambda text: run_box.inject_line(text),
+                agent_id=_parity_agent_id,
+            )
+        )
+        _rc_reg.start_wire_listener(_eng_dir_now().name)
     # catalog_exploit verifier → the TUI: RUNNING POC takeover + per-command
     # transcript (the tools layer never imports the UI — sink injection only)
-    from suijin.modules.tools.lib import exploit_catalog as _ec
+    from suijin.server.tools.lib import exploit_catalog as _ec
 
     _ec.set_poc_sink(ui.poc_event)
     # THE LIBRARIAN — engagement memory (operator contract: cool things
     # found early must surface the moment they matter). Daemon thread,
     # pattern-first extraction + rare LLM digest; ledger persists in the
     # engagement dir; recall rides the think context + memory_recall tool.
-    from suijin.modules.agent.lib import librarian as _lb
-    from suijin.modules.platform.lib.workspace import engagement_dir as _engdir
+    from suijin.server.agent.lib import librarian as _lb
+    from suijin.server.platform.lib.workspace import engagement_dir as _engdir
 
     with contextlib.suppress(Exception):
-        from suijin.modules.providers.lib import get_usage as _gu
+        from suijin.server.providers.lib import get_usage as _gu
 
         _UI_STATE["plan_billing"] = bool(_gu().get("plan_billing"))
     _UI_STATE["librarian"] = 0
@@ -823,25 +859,25 @@ async def run_red_team_async(config, objective, api_key=None, resume_state=None,
     # state (coverage ledger, repeat-guard counters, supervisor cooldowns,
     # surface-verdict ledger) — a previous engagement's leftovers read as
     # phantom progress, false repeats and cleared-but-untested surfaces.
-    from suijin.modules.redteam.lib.red.console_ui import reset_gauges as _reset_gauges
+    from suijin.server.redteam.lib.red.console_ui import reset_gauges as _reset_gauges
 
     _reset_gauges()
     with contextlib.suppress(Exception):
-        from suijin.modules.tools.lib.coverage import reset as _cov_reset
+        from suijin.server.tools.lib.coverage import reset as _cov_reset
 
         _cov_reset()
     with contextlib.suppress(Exception):
-        from suijin.modules.tools.lib.dispatch import reset_repeat_state as _rrs
+        from suijin.server.tools.lib.dispatch import reset_repeat_state as _rrs
 
         _rrs()
     with contextlib.suppress(Exception):
-        from suijin.modules.tools.lib.dispatch import reset_fetched_auth_pages as _raf
+        from suijin.server.tools.lib.dispatch import reset_fetched_auth_pages as _raf
 
         _raf()
     # supervisor reset_cooldowns call removed 2026-12-07: the coach sweep it
     # cooled was retired (no production callers since the reflex assessor).
     with contextlib.suppress(Exception):
-        from suijin.modules.agent.lib.mode_governor import reset_verdict_ledger as _vl_reset
+        from suijin.server.agent.lib.mode_governor import reset_verdict_ledger as _vl_reset
 
         _vl_reset()
     _lb.set_ui_publish(lambda n: _UI_STATE.__setitem__("librarian", int(n)))
@@ -891,7 +927,7 @@ async def run_red_team_async(config, objective, api_key=None, resume_state=None,
     if sys.stdin.isatty():
         import queue as _qmod
 
-        from suijin.modules.redteam.lib.red.console_input import RedInputReader
+        from suijin.server.redteam.lib.red.console_input import RedInputReader
 
         _pause_q = _qmod.Queue()
 
@@ -914,6 +950,12 @@ async def run_red_team_async(config, objective, api_key=None, resume_state=None,
             _pause_session["guidance"] = None
             _pause_session["stop"] = False
             _pause_session["done"].clear()
+            # THE SWITCHBOARD: a pause writes NOTHING and tells the AI
+            # nothing — it flips the state and the roster truth only.
+            with contextlib.suppress(Exception):
+                from suijin.server.ops.lib import run_control as _rc_p
+
+                _rc_p.pause(_eng_dir_now().name, source="tui")
             ui.paused_visual(True)
             console.print(sc.PAUSE_BANNER)
 
@@ -932,9 +974,11 @@ async def run_red_team_async(config, objective, api_key=None, resume_state=None,
                     _pause_session["stop"] = True
                     _pause_session["done"].set()
                 return
-            extras = [g for g in getattr(ctx, "guidance_extra", []) if g]
-            _pause_session["guidance"] = " ".join(extras + ([line] if line else [])) or "Continue what you were doing."
-            console.print("[dim]guidance queued — resumes when the current turn ends[/dim]")
+            # THE SWITCHBOARD: a typed line is the operator's message — it
+            # rides as user.message when the loop resumes; an EMPTY Enter
+            # is a silent resume (nothing told to the AI).
+            _pause_session["guidance"] = (line or "").strip()
+            console.print("[dim]sent — resumes when the current turn ends[/dim]")
             _pause_session["done"].set()
 
         def _esc_pause():
@@ -950,7 +994,7 @@ async def run_red_team_async(config, objective, api_key=None, resume_state=None,
             """Plain prompt -> live_guidance.md (the file the think node
             reads at the TOP of its prompt every turn — atomic, no LangGraph
             state mutation, cannot fail)."""
-            from suijin.modules.agent.lib.live_guidance import write_guidance
+            from suijin.server.agent.lib.live_guidance import write_guidance
 
             with contextlib.suppress(Exception):
                 mode = str(_input_reader.mode or "recon").upper()
@@ -974,7 +1018,7 @@ async def run_red_team_async(config, objective, api_key=None, resume_state=None,
         # PauseContext up front: the reader-side session must answer /state
         # /cost /quit the INSTANT ESC ESC fires — the main thread may be
         # stuck in an LLM call for seconds yet. Live values ride a holder.
-        from suijin.modules.redteam.lib.red.console_ui import UI_STATE as _UI_LOOT
+        from suijin.server.redteam.lib.red.console_ui import UI_STATE as _UI_LOOT
 
         _pause_live = {"agent": agent, "thread_id": thread_id, "final_state": {}, "objective": objective}
 
@@ -1008,7 +1052,7 @@ async def run_red_team_async(config, objective, api_key=None, resume_state=None,
     else:
         run_box.start()
 
-    from suijin.modules.redteam.lib.red.console_ui import ask_operator_answer as _ask_op
+    from suijin.server.redteam.lib.red.console_ui import ask_operator_answer as _ask_op
 
     def _reader_alive() -> bool:
         """The keystroke reader's liveness — a dead reader must never turn
@@ -1034,10 +1078,9 @@ async def run_red_team_async(config, objective, api_key=None, resume_state=None,
                 except (KeyboardInterrupt, EOFError):
                     return ""
             q = _qmod.Queue()
-            # the question renders as a Rich Panel (2026-09-17): fixed at the
-            # bottom, the input box stays live right below it — the
-            # agent-initiated pause look. No weird functionality: the same
-            # queue, the same reader, just a proper visual.
+            # THE YELLOW ROW (operator 2026-12-20): the question renders as
+            # the waiting row above the LIVE input box — type in the box,
+            # Enter sends instantly (the queue is unchanged).
             with contextlib.suppress(Exception):
                 from rich.panel import Panel as _AskPanel
                 from rich.text import Text as _AskText
@@ -1045,8 +1088,9 @@ async def run_red_team_async(config, objective, api_key=None, resume_state=None,
                 console.print(
                     _AskPanel(
                         _AskText.assemble(
-                            (str(label or "").strip()[:50_000] or "Operator input needed.", "bold white"),
-                            ("\n\nType your answer in the input box below...", "dim"),
+                            ("agent is waiting for answer: ", "bold yellow"),
+                            (str(label or "").strip()[:50_000] or "(no question)", "yellow"),
+                            ("\n\ntype in the input box below and press Enter — it sends instantly", "dim"),
                         ),
                         title=" agent question ",
                         title_align="left",
@@ -1119,9 +1163,16 @@ async def run_red_team_async(config, objective, api_key=None, resume_state=None,
 
         while not _gauge_stop.is_set():
             with contextlib.suppress(Exception):
-                from suijin.modules.agent.lib import mesh as _mesh
+                from suijin.server.agent.lib import mesh as _mesh
 
                 _mesh.refresh_runtime_block()
+            # WEB PARITY heartbeat: the GUI's live-agent list reads this row
+            # (swarm.db agents.last_heartbeat) — the same liveness signal a
+            # spawned agent emits, zero difference.
+            with contextlib.suppress(Exception):
+                from suijin.server.ops.lib import engagement_parity as _parity_hb
+
+                _parity_hb.heartbeat(_parity_agent_id)
             _time.sleep(0.5)
 
     _gauge_thread = _threading.Thread(target=_runtime_publisher, daemon=True, name="runtime-gauge-pub")
@@ -1136,7 +1187,7 @@ async def run_red_team_async(config, objective, api_key=None, resume_state=None,
     # engagement at the gate forever. Name it at boot so the operator
     # sees WHY the run is holding, the moment it starts holding.
     with contextlib.suppress(Exception):
-        from suijin.modules.agent.lib.mesh import mesh_dir as _md
+        from suijin.server.agent.lib.mesh import mesh_dir as _md
 
         _pf = _md() / "pause-operator"
         if _pf.exists():
@@ -1172,7 +1223,7 @@ async def run_red_team_async(config, objective, api_key=None, resume_state=None,
         # Interrupts (window close, SIGTERM) still break the wait — a
         # paused engagement can never wedge the exit path.
         with contextlib.suppress(Exception):
-            from suijin.modules.agent.lib.mesh import mesh_dir as _mesh_dir_fn
+            from suijin.server.agent.lib.mesh import mesh_dir as _mesh_dir_fn
 
             _op_pause = _mesh_dir_fn() / "pause-operator"
             if _op_pause.exists():
@@ -1311,7 +1362,7 @@ async def run_red_team_async(config, objective, api_key=None, resume_state=None,
                 # check the context manifest for guidance consumed this turn
                 if node_name == "think":
                     with contextlib.suppress(Exception):
-                        from suijin.modules.agent.lib.live_guidance import context_path
+                        from suijin.server.agent.lib.live_guidance import context_path
 
                         cp = context_path()
                         if cp.is_file():
@@ -1346,7 +1397,7 @@ async def run_red_team_async(config, objective, api_key=None, resume_state=None,
                         # 'verifiable evidence' despite a VERIFIED record)
                         _ledger_line = None
                         try:
-                            from suijin.modules.ops.lib.authorizations import authorization_line
+                            from suijin.server.ops.lib.authorizations import authorization_line
 
                             _ledger_line = authorization_line(objective)
                         except Exception:  # noqa: BLE001
@@ -1435,8 +1486,8 @@ async def run_red_team_async(config, objective, api_key=None, resume_state=None,
                         # jar on stop. Run it BEFORE the answer is pinned, so
                         # the agent reads what actually happened.
                         _browser_note = ""
-                        with contextlib.suppress(Exception):
-                            from suijin.modules.agent.lib import ask as _ask_mod
+                        with best_effort('redteamer.py:1439 ui.stop()'):
+                            from suijin.server.agent.lib import ask as _ask_mod
 
                             _pick = _ask_mod.parse_auth_choice(answer)
                             if _pick.kind == "browser":
@@ -1470,7 +1521,7 @@ async def run_red_team_async(config, objective, api_key=None, resume_state=None,
                         _names_target = _page_url is not None or bool(_ANSWER_TARGET_RE.search(answer))
                         if _page_url:
                             try:
-                                from suijin.modules.ops.lib.authorizations import set_page
+                                from suijin.server.ops.lib.authorizations import set_page
 
                                 _sp = set_page(objective, _page_url.group(0))
                                 if "error" not in _sp:
@@ -1492,7 +1543,7 @@ async def run_red_team_async(config, objective, api_key=None, resume_state=None,
                             )
                         elif _looks_like_scope_confirmation(answer):
                             try:
-                                from suijin.modules.agent.lib import memory as _mem
+                                from suijin.server.agent.lib import memory as _mem
 
                                 _mem.note(objective, f"operator confirmed scope/authorization: {answer[:200]}")
                             except Exception:  # noqa: BLE001 — memory is best-effort
@@ -1517,6 +1568,17 @@ async def run_red_team_async(config, objective, api_key=None, resume_state=None,
                                     "_objective": _confirmed_obj,
                                 },
                             )
+                            # WEB PARITY: the GUI matches findings by the
+                            # engagement's target — record it the moment the
+                            # operator settles scope (the chat path fills the
+                            # same field from its own flow).
+                            with contextlib.suppress(Exception):
+                                from suijin.server.ops.lib import engagement_parity as _parity_t
+
+                                _tm = _ANSWER_TARGET_RE.search(answer)
+                                _t = (_tm.group(0) if _tm else "") or (_page_url.group(0) if _page_url else "")
+                                if _t:
+                                    _parity_t.set_target(_t)
                             objective = _confirmed_obj
                         agent._graph.update_state(
                             langgraph_config,
@@ -1535,9 +1597,9 @@ async def run_red_team_async(config, objective, api_key=None, resume_state=None,
                     # old think-side log raced ahead of execution and logged
                     # every observation empty.
                     try:
-                        from suijin.modules.providers.lib import get_usage as _gu
-                        from suijin.modules.tools.lib.audit_trail import flush as _trail_flush
-                        from suijin.modules.tools.lib.audit_trail import log_iteration
+                        from suijin.server.providers.lib import get_usage as _gu
+                        from suijin.server.tools.lib.audit_trail import flush as _trail_flush
+                        from suijin.server.tools.lib.audit_trail import log_iteration
 
                         log_iteration(
                             iteration=step.get("iteration", 0),
@@ -1592,8 +1654,8 @@ async def run_red_team_async(config, objective, api_key=None, resume_state=None,
                         # reach execute_tool, so they log here.
                         if not tool_name:
                             try:
-                                from suijin.modules.providers.lib import get_usage as _gu
-                                from suijin.modules.tools.lib.audit_trail import log_iteration
+                                from suijin.server.providers.lib import get_usage as _gu
+                                from suijin.server.tools.lib.audit_trail import log_iteration
 
                                 log_iteration(
                                     iteration=iteration,
@@ -1617,7 +1679,7 @@ async def run_red_team_async(config, objective, api_key=None, resume_state=None,
                             n=int(node_output.get("current_iteration") or 0),
                             phase=str(node_output.get("current_phase") or "informational"),
                         )
-                        from suijin.modules.agent.lib.event_log import RESUME_SNAPSHOT_KEYS as _snap_keys
+                        from suijin.server.agent.lib.event_log import RESUME_SNAPSHOT_KEYS as _snap_keys
 
                         _snap = {k: node_output.get(k) for k in _snap_keys if node_output.get(k) is not None}
                         if _snap:
@@ -1878,6 +1940,10 @@ async def run_red_team_async(config, objective, api_key=None, resume_state=None,
             else:
                 # non-TTY: no box exists — the legacy prompt path
                 ui.stop()
+                with contextlib.suppress(Exception):
+                    from suijin.server.ops.lib import run_control as _rc_np
+
+                    _rc_np.pause(_eng_dir_now().name, source="tui")
                 try:
                     guidance = sc.pause_console(_pause_ctx, lambda label, timeout=None: _operator_input(label, timeout))
                     _pause_session["guidance"] = guidance
@@ -1906,18 +1972,26 @@ async def run_red_team_async(config, objective, api_key=None, resume_state=None,
                 break
 
             guidance = _pause_session["guidance"]
-            # Pause guidance goes to the SAME file the think node reads —
-            # one mechanism, no update_state, no silent failure
-            if guidance and guidance != "Continue what you are doing.":
-                from suijin.modules.agent.lib.live_guidance import write_guidance
+            # THE SWITCHBOARD (operator 2026-12-20): a pause message is a
+            # user.message like any other say — one record, one vocabulary.
+            # Empty resume: NOTHING is told to the AI (the old hidden
+            # "Continue what you are doing." note is retired). The
+            # guidance FILE stays as delivery plumbing only.
+            if guidance and str(guidance).strip():
+                from suijin.server.ops.lib import run_control as _rc_say
+
+                _rc_say.say(_eng_dir_now().name, guidance, source="tui-pause")
+                from suijin.server.agent.lib.live_guidance import write_guidance
 
                 guidance_error = write_guidance(guidance, mode="PAUSED")
-                with contextlib.suppress(Exception):
-                    _emit("guidance.delivered", text=str(guidance)[:4000], source="pause")
                 if guidance_error:
-                    console.print(f"[red]  guidance NOT written: {guidance_error}[/red]\n")
+                    console.print(f"[red]  message NOT delivered: {guidance_error}[/red]\n")
                 else:
-                    console.print("[dim]  guidance written — the AI reads it next turn[/dim]\n")
+                    console.print("[dim]  sent — the AI reads it next turn[/dim]\n")
+            with contextlib.suppress(Exception):
+                from suijin.server.ops.lib import run_control as _rc_res
+
+                _rc_res.resume(_eng_dir_now().name, source="tui")
             # resume: session closes, the box returns to live routing, the
             # thought stream resumes, the strip un-pauses
             _pause_session["active"] = False
@@ -1965,7 +2039,7 @@ async def run_red_team_async(config, objective, api_key=None, resume_state=None,
             )
             console.print("[dim]  press Enter to return to the menu...[/dim]")
             with contextlib.suppress(Exception):
-                from suijin.modules.tools.lib.engagement_bundle import CRASH_SAVER
+                from suijin.server.tools.lib.engagement_bundle import CRASH_SAVER
 
                 if CRASH_SAVER.last_path is not None:
                     console.print(f"[dim]  bundle saved — suijin load {CRASH_SAVER.last_path.name} resumes[/dim]")
@@ -1973,7 +2047,7 @@ async def run_red_team_async(config, objective, api_key=None, resume_state=None,
                 with contextlib.suppress(Exception):
                     input()
             try:  # field crashes must be diagnosable after the fact
-                from suijin.modules.platform.lib.workspace import logs_dir
+                from suijin.server.platform.lib.workspace import logs_dir
 
                 _d = logs_dir()
                 _d.mkdir(parents=True, exist_ok=True)
@@ -2009,7 +2083,7 @@ async def run_red_team_async(config, objective, api_key=None, resume_state=None,
 
         # End audit trail and save session
         try:
-            from suijin.modules.tools.lib.audit_trail import end_audit
+            from suijin.server.tools.lib.audit_trail import end_audit
 
             end_audit(spend)
         except Exception:
@@ -2017,7 +2091,7 @@ async def run_red_team_async(config, objective, api_key=None, resume_state=None,
 
             logging.getLogger("suijin").warning("Agent loop error", exc_info=True)
         try:
-            from suijin.modules.tools.lib.session_replay import save_session
+            from suijin.server.tools.lib.session_replay import save_session
 
             save_session(thread_id, objective, config, final_state, spend)
         except Exception as e:
@@ -2034,7 +2108,7 @@ async def run_red_team_async(config, objective, api_key=None, resume_state=None,
                 _events.flush()  # the bundle derives FROM THE JOURNAL — batched tail must be on disk
             _sje = CRASH_SAVER.save("conclusion")
             if _sje is None and CRASH_SAVER.last_path is None:
-                from suijin.modules.tools.lib.engagement_bundle import save_engagement
+                from suijin.server.tools.lib.engagement_bundle import save_engagement
 
                 _sje = save_engagement(thread_id, objective, config, final_state, spend, _events.path)
                 CRASH_SAVER.mark_saved()
@@ -2053,7 +2127,7 @@ async def run_red_team_async(config, objective, api_key=None, resume_state=None,
         # "22 failed tokens, moved on" case: the run may never have called
         # cheatsheet_note itself; the conclusion always distills.
         with contextlib.suppress(Exception):
-            from suijin.modules.agent.lib import cheatsheet as _cs
+            from suijin.server.agent.lib import cheatsheet as _cs
 
             _tail = "\n".join(
                 str(t.get("tool", "")) + " " + str(t.get("result", ""))[:120]
@@ -2062,7 +2136,7 @@ async def run_red_team_async(config, objective, api_key=None, resume_state=None,
             )
 
             def _distill_llm(msgs, cfg):
-                from suijin.modules.providers.lib import generate as _gen
+                from suijin.server.providers.lib import generate as _gen
 
                 return _gen(msgs, config, max_tokens=800)
 
@@ -2076,7 +2150,7 @@ async def run_red_team_async(config, objective, api_key=None, resume_state=None,
         # opt-in via config (archive_on_end: true) or `suijin clean`.
         try:
             if str((config or {}).get("archive_on_end", "")).strip().lower() in ("true", "1", "yes"):
-                from suijin.modules.platform.lib.workspace import archive_engagement
+                from suijin.server.platform.lib.workspace import archive_engagement
 
                 _arch = archive_engagement("ended")
                 if _arch is not None:
@@ -2091,8 +2165,8 @@ async def run_red_team_async(config, objective, api_key=None, resume_state=None,
         # H5: write the engagement to per-target memory — 361 sessions had
         # produced ZERO memory entries because this was never called
         try:
-            from suijin.modules.agent.lib import memory as _mem
-            from suijin.modules.agent.lib.attack_memory import target_key as _tk2
+            from suijin.server.agent.lib import memory as _mem
+            from suijin.server.agent.lib.attack_memory import target_key as _tk2
 
             _tk0 = _tk2(str(objective))
             _mem.record_engagement(
@@ -2126,7 +2200,7 @@ async def run_red_team_async(config, objective, api_key=None, resume_state=None,
         # independent second pass and a skeptic/judge LLM review before
         # anyone reads the report. Best-effort; never blocks completion.
         try:
-            from suijin.modules.agent.lib.verify import peer_review, verify_findings
+            from suijin.server.agent.lib.verify import peer_review, verify_findings
 
             findings = final_state.get("findings") or []
             if findings:
@@ -2144,7 +2218,7 @@ async def run_red_team_async(config, objective, api_key=None, resume_state=None,
         # Self-critique: the agent reviews its own engagement, writes a
         # report + learnings (config-gated: self_critique=true default).
         try:
-            from suijin.modules.agent.lib.critique import run_self_critique
+            from suijin.server.agent.lib.critique import run_self_critique
 
             critique = run_self_critique(
                 objective=objective, final_state=final_state, config=config, thread_id=thread_id
@@ -2170,8 +2244,8 @@ async def run_red_team_async(config, objective, api_key=None, resume_state=None,
         # sync wrapper print the panel from the sentinel.
         return {"_interrupted": True}
     finally:
-        with contextlib.suppress(Exception):
-            from suijin.modules.agent.lib.event_log import RESUME_SNAPSHOT_KEYS as _snap_keys
+        with best_effort('redteamer.py:2174 _logw.stop()'):
+            from suijin.server.agent.lib.event_log import RESUME_SNAPSHOT_KEYS as _snap_keys
 
             _snap = {k: final_state.get(k) for k in _snap_keys if final_state.get(k) is not None}
             if _snap:
@@ -2199,7 +2273,7 @@ async def run_red_team_async(config, objective, api_key=None, resume_state=None,
         # CRASH-SAVER backstop — runs on EVERY exit from the final block
         # (normal, exception, KeyboardInterrupt). Idempotent: the
         # conclusion save above already claimed the once-flag.
-        with contextlib.suppress(Exception):
+        with best_effort("redteamer.py:2203 CRASH_SAVER.save('end')"):
             with contextlib.suppress(Exception):
                 _events.flush()
             CRASH_SAVER.save("end")
@@ -2211,7 +2285,7 @@ async def run_red_team_async(config, objective, api_key=None, resume_state=None,
         # overwrites in place) — run it here unconditionally so every
         # ending produces the report of record.
         with contextlib.suppress(Exception):
-            from suijin.modules.tools.lib.audit_trail import end_audit as _end_audit
+            from suijin.server.tools.lib.audit_trail import end_audit as _end_audit
 
             _end_audit(float(providers.USAGE.get("est_cost_usd", 0) or 0))
         # REPORT ON EVERY ENDING (2026-10-14): end_audit writes
@@ -2221,12 +2295,12 @@ async def run_red_team_async(config, objective, api_key=None, resume_state=None,
         # Best-effort, idempotent (skips when the report already
         # exists), and never blocks exit.
         with contextlib.suppress(Exception):
-            from suijin.modules.platform.lib.workspace import engagement_dir as _edr
+            from suijin.server.platform.lib.workspace import engagement_dir as _edr
 
             _engd = _edr()
             if _engd.name != "_default" and not (_engd / "reports" / "final_report.md").exists():
-                from suijin.modules.tools.lib.audit_trail import current_trail, report_inputs
-                from suijin.modules.tools.lib.report_exporter import generate_report
+                from suijin.server.tools.lib.audit_trail import current_trail, report_inputs
+                from suijin.server.tools.lib.report_exporter import generate_report
 
                 _trail = current_trail()
                 if _trail and (_trail.get("iterations") or []):
@@ -2245,8 +2319,8 @@ async def run_red_team_async(config, objective, api_key=None, resume_state=None,
                     )
         # TERMINATION BANNER — one classifier, every ending, unskippable.
         # The field reports: declines and crashes read as silent failures.
-        with contextlib.suppress(Exception):
-            from suijin.modules.agent.lib import librarian as _lb
+        with best_effort('redteamer.py:2249 _lb.stop()'):
+            from suijin.server.agent.lib import librarian as _lb
 
             _lb.stop()  # flush the ledger; the digest state persists for resume
             _lb.set_ui_publish(None)  # UI is going down — never call a dead sink
@@ -2257,26 +2331,32 @@ async def run_red_team_async(config, objective, api_key=None, resume_state=None,
         # subprocesses kept scanning with nobody watching. The session
         # owns its background work; it dies here.
         with contextlib.suppress(Exception):
-            from suijin.modules.tools.lib import job_registry as _jr
+            from suijin.server.tools.lib import job_registry as _jr
 
             _jr.cancel_all("session ended")
-        with contextlib.suppress(Exception):
-            from suijin.modules.agent.lib import mesh as _mesh
+        with best_effort('redteamer.py:2264 _mesh.stop()'):
+            from suijin.server.agent.lib import mesh as _mesh
 
             _mesh.stop()
+        # WEB PARITY teardown: the agent row marks stopped (the GUI shows
+        # stopped agents honestly) and the index refreshes for the ended run.
+        with contextlib.suppress(Exception):
+            from suijin.server.ops.lib import engagement_parity as _parity_td
+
+            _parity_td.stop(_parity_agent_id)
         with contextlib.suppress(Exception):
             # restore the PRIOR sigint handler — the custom one used to
             # outlive the engagement (Ctrl+C at the menu still flipped flags).
             # None = we never owned it (non-main thread); leaving it alone.
             if _old_sigint is not None:
                 _signal.signal(_signal.SIGINT, _old_sigint)
-        with contextlib.suppress(Exception):
+        with best_effort('redteamer.py:2279 _sh.rmtree(_eng, ignore_errors=True)'):
             # HUSK PRUNE (v7.2): a launch that died before iteration 1
             # (crash, instant abort, double-launch) leaves an engagement
             # folder holding nothing but empty log/ + state/ dirs — the
             # paired-folder litter. No .sje, no events, no audit trail =
             # no run ever happened there: remove it.
-            from suijin.modules.platform.lib.workspace import engagement_dir as _ed
+            from suijin.server.platform.lib.workspace import engagement_dir as _ed
 
             _eng = _ed()
             if _eng.name != "_default":
@@ -2287,7 +2367,7 @@ async def run_red_team_async(config, objective, api_key=None, resume_state=None,
 
                     _sh.rmtree(_eng, ignore_errors=True)
         with contextlib.suppress(Exception):
-            from suijin.modules.tools.lib import exploit_catalog as _ec
+            from suijin.server.tools.lib import exploit_catalog as _ec
 
             _ec.set_poc_sink(None)  # UI is going down — never call a dead sink
         with contextlib.suppress(Exception):
@@ -2302,7 +2382,7 @@ async def run_red_team_async(config, objective, api_key=None, resume_state=None,
                 float(providers.USAGE.get("est_cost_usd", 0)),
                 str(final_state.get("completion_reason", "error before completion")),
             )
-        with contextlib.suppress(Exception):
+        with best_effort('redteamer.py:2306 ui.stop()'):
             ui.stop()
         # the run is no longer live: external surfaces (gateway live stream)
         # stop attaching new subscribers — final records already fanned out
@@ -2324,7 +2404,7 @@ async def run_red_team_async(config, objective, api_key=None, resume_state=None,
 
 def _dispatch_mod():
     """Tools dispatch module, lazily (boundary rule)."""
-    from suijin.modules.tools.lib import dispatch as _d
+    from suijin.server.tools.lib import dispatch as _d
 
     return _d
 
@@ -2334,18 +2414,18 @@ def _agent_graph_cls():
     v = globals().get("SuijinAgentGraph")
     if v is not None:
         return v
-    from suijin.modules.agent.lib.agent_graph import SuijinAgentGraph
+    from suijin.server.agent.lib.agent_graph import SuijinAgentGraph
 
     return SuijinAgentGraph
 
 
 def __getattr__(name):
     if name == "_dispatch":
-        from suijin.modules.tools.lib import dispatch as _d
+        from suijin.server.tools.lib import dispatch as _d
 
         return _d
     if name == "SuijinAgentGraph":
-        from suijin.modules.agent.lib import agent_graph
+        from suijin.server.agent.lib import agent_graph
 
         return agent_graph.SuijinAgentGraph
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
@@ -2397,7 +2477,7 @@ def _paused_safe_panel():
         )
     )
     with contextlib.suppress(Exception):
-        from suijin.modules.tools.lib.engagement_bundle import CRASH_SAVER
+        from suijin.server.tools.lib.engagement_bundle import CRASH_SAVER
 
         if CRASH_SAVER.last_path is not None:
             console.print(f"[dim]resume: suijin load {CRASH_SAVER.last_path.name}[/dim]")
@@ -2430,8 +2510,8 @@ def run_red_team(config, objective, api_key=None, resume_state=None):
         # path already saved, save() is a no-op and last_path still points
         # at that bundle, so the resume line below still appears.
         _resume = ""
-        with contextlib.suppress(Exception):
-            from suijin.modules.tools.lib.engagement_bundle import CRASH_SAVER
+        with best_effort("redteamer.py:2434 CRASH_SAVER.save('crash')"):
+            from suijin.server.tools.lib.engagement_bundle import CRASH_SAVER
 
             # No _events.flush() here: the async finally already ran on the
             # way out (exception propagation executes it first) — its
@@ -2453,7 +2533,7 @@ def run_red_team(config, objective, api_key=None, resume_state=None):
             )
         )
         try:
-            from suijin.modules.platform.lib.workspace import logs_dir
+            from suijin.server.platform.lib.workspace import logs_dir
 
             _d = logs_dir()
             _d.mkdir(parents=True, exist_ok=True)
@@ -2483,7 +2563,7 @@ def run_exploit(target: str = "", config=None):
     discover_modules()
 
     try:
-        from suijin.modules.ops.lib.authorizations import authorization_line
+        from suijin.server.ops.lib.authorizations import authorization_line
 
         _al = authorization_line(target)
         if _al:
@@ -2513,7 +2593,7 @@ def run_exploit(target: str = "", config=None):
 
 def main():
     with contextlib.suppress(Exception):  # the dragon at every red TUI boot
-        from suijin.modules.platform.lib.banner import render_boot_banner
+        from suijin.server.platform.lib.banner import render_boot_banner
 
         render_boot_banner(console)
     load_env()
@@ -2525,7 +2605,7 @@ def main():
     set_verbose(False)  # Silence for rest of run
 
     # SOUL.md — professional identity; migrate the old predator-era text
-    from suijin.modules.platform.lib.workspace import WORKSPACE_DIR
+    from suijin.server.platform.lib.workspace import WORKSPACE_DIR
 
     soul_path = WORKSPACE_DIR / "SOUL.md"
     soul_text = """# Suijin Agent — SOUL
@@ -2576,7 +2656,7 @@ over claims, reports over trophies.
         # authorization ledger hook: a match renders VERIFIED into every
         # engagement order; no match gets a one-line tip
         try:
-            from suijin.modules.ops.lib.authorizations import authorization_line
+            from suijin.server.ops.lib.authorizations import authorization_line
 
             _al = authorization_line(obj)
             if _al:

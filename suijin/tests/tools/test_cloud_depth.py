@@ -124,7 +124,7 @@ class TestReconChainDepth:
     def test_web_fingerprint_called_for_http(self):
         """whatweb runs on the first HTTP port and its output surfaces."""
         import suijin.modules.loader as loader_mod
-        from suijin.modules.tools.lib import recon
+        from suijin.server.tools.lib import recon
 
         services = [{"port": 80, "proto": "tcp", "service": "http", "banner": "nginx 1.24"}]
         fake_whatweb = mock.MagicMock(return_value="nginx, PHP, jQuery")
@@ -137,7 +137,7 @@ class TestReconChainDepth:
 
     def test_web_fingerprint_skips_non_http(self):
         import suijin.modules.loader as loader_mod
-        from suijin.modules.tools.lib import recon
+        from suijin.server.tools.lib import recon
 
         services = [{"port": 22, "proto": "tcp", "service": "ssh", "banner": "OpenSSH 9"}]
         fake_whatweb = mock.MagicMock()
@@ -152,7 +152,7 @@ class TestReconChainDepth:
         """The chain output has a Web fingerprint section when whatweb returns data."""
         import inspect
 
-        from suijin.modules.tools.lib import recon
+        from suijin.server.tools.lib import recon
 
         src = inspect.getsource(recon.recon_chain)
         assert "Web fingerprint" in src

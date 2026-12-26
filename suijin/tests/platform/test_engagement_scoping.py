@@ -6,7 +6,7 @@ objectives (pasted policy pages masquerading as objectives)."""
 
 import pytest
 
-import suijin.modules.platform.lib.workspace as ws
+import suijin.server.platform.lib.workspace as ws
 
 
 @pytest.fixture(autouse=True)
@@ -41,13 +41,13 @@ class TestEngagementDir:
 
 class TestScratchpadScoping:
     def test_scratchpad_is_per_engagement(self):
-        from suijin.modules.agent.lib import scratchpad as sp
+        from suijin.server.agent.lib import scratchpad as sp
 
         d = ws.set_engagement("pad test")
         assert sp.scratchpad_path().parent == d / "state"  # 2026-09-16: state lives in state/
 
     def test_operator_tag_becomes_guidance_memory(self):
-        from suijin.modules.agent.lib import scratchpad as sp
+        from suijin.server.agent.lib import scratchpad as sp
 
         ws.set_engagement("tag test")
         sp.append_note("found admin panel", category="operator")

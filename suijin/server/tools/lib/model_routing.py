@@ -23,6 +23,7 @@ import contextlib
 import json
 import os
 from pathlib import Path
+from suijin.server.platform.lib.swallow import best_effort
 
 
 def _routing_config() -> dict:
@@ -31,7 +32,7 @@ def _routing_config() -> dict:
       routing_worker_model / routing_planner_model /
       routing_escalate_chars → model_routing.{worker,planner,classify_threshold}"""
     with contextlib.suppress(Exception):
-        from suijin.modules.platform.lib.config_loader import load_config
+        from suijin.server.platform.lib.config_loader import load_config
 
         cfg = load_config() or {}
         nested = dict(cfg.get("model_routing") or {})
@@ -69,7 +70,7 @@ def _tier_model(tier: str) -> str | None:
         if env_model:
             return env_model
     with contextlib.suppress(Exception):
-        from suijin.modules.platform.lib.config_loader import load_config
+        from suijin.server.platform.lib.config_loader import load_config
 
         cfg = load_config() or {}
         m1 = str(cfg.get("model_1") or "")
@@ -180,7 +181,7 @@ def _owner_in_config(cfg: dict, model: str, active: str) -> str:
 
 
 def model_owners_path() -> Path:
-    from suijin.modules.platform.lib.workspace import caches_dir  # function-local (boundary law)
+    from suijin.server.platform.lib.workspace import caches_dir  # function-local (boundary law)
 
     return caches_dir() / "model-owners.json"
 
@@ -196,7 +197,7 @@ def remember_model_owners(listings: dict[str, list[str]]) -> None:
                 providers = owners.setdefault(model, [])
                 if provider not in providers:
                     providers.append(str(provider))
-    with contextlib.suppress(OSError):
+    with best_effort("model_routing.py:200 path.write_text(json.dumps(owners), encoding='utf-8')"):
         path = model_owners_path()
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(json.dumps(owners), encoding="utf-8")

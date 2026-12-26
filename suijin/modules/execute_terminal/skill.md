@@ -62,6 +62,6 @@ The tool passes commands directly to the shell. Common patterns:
 ## Security Notes
 
 - Commands like `pip install`, `sudo`, `brew install`, `apt install` require user approval
-- The command runs with `cwd = suijin_agent/` by default
+- The command runs with `cwd =` the workspace (`~/.suijin`) by default
 - Output is truncated at 8000 characters
 - PID self-preservation: refuses to kill its own process

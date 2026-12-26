@@ -234,7 +234,7 @@ def _line_runtime(line: str) -> str | None:
 
 def _raw_table() -> dict:
     with contextlib.suppress(Exception):
-        from suijin.modules.tools.lib.availability import _INSTALL
+        from suijin.server.tools.lib.availability import _INSTALL
 
         return dict(_INSTALL)
     return {}
@@ -243,7 +243,7 @@ def _raw_table() -> dict:
 def _which_aliases() -> dict[str, str]:
     """dep name -> the binary actually shipped (metasploit→msfconsole)."""
     with contextlib.suppress(Exception):
-        from suijin.modules.tools.lib.availability import _WHICH_ALIASES
+        from suijin.server.tools.lib.availability import _WHICH_ALIASES
 
         return dict(_WHICH_ALIASES)
     return {}

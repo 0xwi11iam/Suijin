@@ -156,7 +156,7 @@ def _boot_browser():
     _kill_stale_browsers()
     override_set = False
     with contextlib.suppress(Exception):
-        from suijin.modules.platform.lib.workspace import WORKSPACE_DIR as _WS
+        from suijin.server.platform.lib.workspace import WORKSPACE_DIR as _WS
 
         _ws_cache = _WS / "cache" / "ms-playwright"
         if _ws_cache.is_dir() and any(_ws_cache.iterdir()) and not _os.environ.get("PLAYWRIGHT_BROWSERS_PATH"):
@@ -245,7 +245,7 @@ def _browser_loop():
             else:
                 _browser_error = f"chromium failed to launch: {_text[:300]}"
             return
-        from suijin.modules.platform.lib.stealth import browser_identity
+        from suijin.server.platform.lib.stealth import browser_identity
 
         ident = browser_identity()
         ctx = browser.new_context(
@@ -745,7 +745,7 @@ def _snap(page, max_el):
             return f.filter(x => x.name);
         }"""
         )
-        from suijin.modules.tools.lib.web_session import record_ui_fields
+        from suijin.server.tools.lib.web_session import record_ui_fields
 
         record_ui_fields(page.url, ui_fields or [])
     _snapshot_elements = els[:max_el]

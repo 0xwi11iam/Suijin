@@ -21,6 +21,7 @@ import json
 import re
 import time
 from pathlib import Path
+from suijin.server.platform.lib.swallow import best_effort
 
 FLAG_RE = re.compile(r"FLAG\{[^}]+\}")
 TOKEN_RE = re.compile(r"access_token['\"]?\s*[:=]\s*['\"]([A-Za-z0-9_\-]{16,})")
@@ -66,7 +67,7 @@ def _lab_flags(lab: str) -> list[str]:
 
 
 def _workspace_dir() -> Path:
-    from suijin.modules.platform.lib.workspace import WORKSPACE_DIR
+    from suijin.server.platform.lib.workspace import WORKSPACE_DIR
 
     return WORKSPACE_DIR
 
@@ -154,7 +155,7 @@ def _boot_lab(lab: str, port: int):
     for pid in stale:
         # a stale lab instance from THIS root serves old code - stop it even
         # when it is not on the port (its siblings hold other ports)
-        with contextlib.suppress(ProcessLookupError, PermissionError):
+        with best_effort('bench.py:158 os.kill(pid, 15)'):
             os.kill(pid, 15)
     for _ in range(50):  # up to 2s for the SIGTERM to land before booting over them
         if not (stale & _live_pids()):
@@ -463,8 +464,8 @@ def run_bench(lab: str = "", mock: bool = True) -> dict:
         if boot_err:
             return {"error": boot_err, "lab": lab}
     try:
-        from suijin.modules.providers.lib import get_usage, reset_usage
-        from suijin.modules.tools.lib.dispatch import route_tool
+        from suijin.server.providers.lib import get_usage, reset_usage
+        from suijin.server.tools.lib.dispatch import route_tool
 
         reset_usage()
 
@@ -483,13 +484,13 @@ def run_bench(lab: str = "", mock: bool = True) -> dict:
                 return out
 
         recorder = Recorder()
-        from suijin.modules.agent.lib.agent_graph import SuijinAgentGraph
+        from suijin.server.agent.lib.agent_graph import SuijinAgentGraph
 
         if mock:
             generate = _mock_generate(_mock_script(lab, port))
             max_iter = 12
         else:
-            from suijin.modules.redteam.lib.red.llm_client import generate_async as generate
+            from suijin.server.redteam.lib.red.llm_client import generate_async as generate
 
             max_iter = 20
 

@@ -12,7 +12,7 @@ import pytest
 
 @pytest.fixture(autouse=True)
 def _pinned(tmp_path, monkeypatch):
-    import suijin.modules.platform.lib.workspace as ws
+    import suijin.server.platform.lib.workspace as ws
 
     (tmp_path / "eng" / "home").mkdir(parents=True)
     monkeypatch.setattr(ws, "engagement_dir", lambda: tmp_path / "eng")

@@ -14,7 +14,7 @@ from suijin.tests.console.test_cli_commands import run_cli
 class TestApprovals:
     @pytest.fixture(autouse=True)
     def _files(self, tmp_path, monkeypatch):
-        from suijin.modules.ops.lib import approvals as ap
+        from suijin.server.ops.lib import approvals as ap
 
         monkeypatch.setattr(ap, "APPROVALS_PATH", tmp_path / "approvals.json")
         monkeypatch.setattr(ap, "SESSION_PATH", tmp_path / "approved_tools.json")
@@ -41,7 +41,7 @@ class TestApprovals:
         self.ap.decide(1, approve=True)
         assert self.ap.decision_for("msf_run") == "approved"
         # the live gate: an approved tool passes HITL
-        from suijin.modules.tools.lib.modes import check_mode_restrictions
+        from suijin.server.tools.lib.modes import check_mode_restrictions
 
         assert check_mode_restrictions("msf_run", {}, {"mode_hitl": True}) is None
 
@@ -49,7 +49,7 @@ class TestApprovals:
         self.ap.record_pending("msf_run", {})
         self.ap.decide(1, approve=False)
         assert self.ap.decision_for("msf_run") == "denied"
-        from suijin.modules.tools.lib.modes import check_mode_restrictions
+        from suijin.server.tools.lib.modes import check_mode_restrictions
 
         blocked = check_mode_restrictions("msf_run", {}, {"mode_hitl": True})
         assert blocked and "DENIED" in blocked
@@ -69,11 +69,11 @@ class TestApprovals:
         assert len(self.ap.list_approvals()) == 1  # log preserved
 
     def test_blocked_hitl_call_creates_real_approval(self, monkeypatch, tmp_path):
-        from suijin.modules.ops.lib import approvals as ap
+        from suijin.server.ops.lib import approvals as ap
 
         monkeypatch.setattr(ap, "APPROVALS_PATH", tmp_path / "a.json")
         monkeypatch.setattr(ap, "SESSION_PATH", tmp_path / "s.json")
-        from suijin.modules.tools.lib import dispatch
+        from suijin.server.tools.lib import dispatch
 
         dispatch.route_tool("msf_run", {"module": "x"}, {"mode_hitl": True})
         items = ap.list_approvals()
@@ -82,7 +82,7 @@ class TestApprovals:
 
 class TestPanic:
     def test_dry_run_kills_nothing(self, monkeypatch):
-        from suijin.modules.ops.lib import panic as pk
+        from suijin.server.ops.lib import panic as pk
 
         signalled = []
         monkeypatch.setattr(
@@ -95,7 +95,7 @@ class TestPanic:
     def test_clears_live_state(self, tmp_path, monkeypatch):
         import types
 
-        from suijin.modules.ops.lib import panic as pk
+        from suijin.server.ops.lib import panic as pk
 
         monkeypatch.setattr(pk.subprocess, "run", lambda cmd, **k: type("R", (), {"returncode": 1})())
         state = tmp_path / "blue_kg.json"
@@ -106,7 +106,7 @@ class TestPanic:
         assert "cleared" in out and not state.exists()
 
     def test_cli_verb(self, monkeypatch):
-        from suijin.modules.ops.lib import panic as pk
+        from suijin.server.ops.lib import panic as pk
 
         monkeypatch.setattr(pk, "panic", lambda dry_run=False: "PANIC — report")
         code, out = run_cli(["panic"])
@@ -120,7 +120,7 @@ class TestScopeDnsPinning:
     POL = {"allowed_target_scopes": ["lab.internal", "10.0.0.0/8"]}
 
     def test_ip_scope_unchanged(self):
-        from suijin.modules.ops.lib.governance import check_policy
+        from suijin.server.ops.lib.governance import check_policy
 
         ok, _ = check_policy("http_request", {"url": "http://10.1.2.3/"}, self.POL)
         assert ok
@@ -128,21 +128,21 @@ class TestScopeDnsPinning:
         assert not ok and "outside allowed scopes" in why
 
     def test_scoped_host_resolving_in_scope_allowed(self, monkeypatch):
-        from suijin.modules.ops.lib import governance as gov
+        from suijin.server.ops.lib import governance as gov
 
         monkeypatch.setattr(gov, "_resolve_host", lambda h: ["10.0.0.9"])
         ok, _ = gov.check_policy("http_request", {"url": "http://target.lab.internal/"}, self.POL)
         assert ok
 
     def test_scoped_host_resolving_out_of_scope_blocked(self, monkeypatch):
-        from suijin.modules.ops.lib import governance as gov
+        from suijin.server.ops.lib import governance as gov
 
         monkeypatch.setattr(gov, "_resolve_host", lambda h: ["203.0.113.50"])
         ok, why = gov.check_policy("http_request", {"url": "http://target.lab.internal/"}, self.POL)
         assert not ok and "out-of-scope IP" in why
 
     def test_unresolvable_host_fails_closed(self, monkeypatch):
-        from suijin.modules.ops.lib import governance as gov
+        from suijin.server.ops.lib import governance as gov
 
         def boom(h):
             raise OSError("no dns")
@@ -152,7 +152,7 @@ class TestScopeDnsPinning:
         assert not ok and "does not resolve" in why
 
     def test_allow_unresolvable_escape_hatch(self, monkeypatch):
-        from suijin.modules.ops.lib import governance as gov
+        from suijin.server.ops.lib import governance as gov
 
         def boom(h):
             raise OSError("no dns")
@@ -163,7 +163,7 @@ class TestScopeDnsPinning:
         assert ok
 
     def test_dns_cache_memoizes(self, monkeypatch):
-        from suijin.modules.ops.lib import governance as gov
+        from suijin.server.ops.lib import governance as gov
 
         calls = []
 
@@ -185,7 +185,7 @@ class TestScopeDnsPinning:
 
 class TestSelfHealing:
     def test_transient_retries_then_succeeds(self, monkeypatch):
-        from suijin.modules.tools.lib import dispatch as dp
+        from suijin.server.tools.lib import dispatch as dp
 
         monkeypatch.setattr(dp, "_RETRY_BACKOFF_S", (0, 0))
         calls = {"n": 0}
@@ -200,7 +200,7 @@ class TestSelfHealing:
         assert out == "recovered" and calls["n"] == 3
 
     def test_logical_error_no_retry(self, monkeypatch):
-        from suijin.modules.tools.lib import dispatch as dp
+        from suijin.server.tools.lib import dispatch as dp
 
         calls = {"n": 0}
 
@@ -213,7 +213,7 @@ class TestSelfHealing:
         assert "Tool Error" in out and "error" in out
 
     def test_persistent_transient_reports(self, monkeypatch):
-        from suijin.modules.tools.lib import dispatch as dp
+        from suijin.server.tools.lib import dispatch as dp
 
         monkeypatch.setattr(dp, "_RETRY_BACKOFF_S", (0, 0))
 
@@ -225,7 +225,7 @@ class TestSelfHealing:
         assert "3/3" in out
 
     def test_route_tool_survives_exceptions(self, monkeypatch):
-        from suijin.modules.tools.lib import dispatch as dp
+        from suijin.server.tools.lib import dispatch as dp
 
         monkeypatch.setattr(dp, "_build_routes", lambda cfg: {"boom_tool": lambda a: 1 / 0})
         out = dp.route_tool("boom_tool", {}, {})
@@ -253,7 +253,7 @@ Progress: 100 / 100"""
 
 class TestOutputNormalizer:
     def test_nmap_services_extracted(self):
-        from suijin.modules.tools.lib.output_normalizer import parse_nmap
+        from suijin.server.tools.lib.output_normalizer import parse_nmap
 
         rows = parse_nmap(NMAP)
         assert [r["port"] for r in rows] == [22, 80, 443]
@@ -262,25 +262,25 @@ class TestOutputNormalizer:
         assert rows[1]["version"] == "2.4.49"
 
     def test_dirs_filtered_to_2xx_3xx(self):
-        from suijin.modules.tools.lib.output_normalizer import parse_dirs
+        from suijin.server.tools.lib.output_normalizer import parse_dirs
 
         rows = parse_dirs(DIRS)
         paths = {r["path"]: r["status"] for r in rows}
         assert paths == {"/admin": 200, "/login": 200, "/assets": 301, "/.git/HEAD": 200}
 
     def test_auto_detects_nmap_then_dirs(self):
-        from suijin.modules.tools.lib.output_normalizer import normalize_output
+        from suijin.server.tools.lib.output_normalizer import normalize_output
 
         assert json.loads(normalize_output(NMAP))[1]["port"] == 80
         assert len(json.loads(normalize_output(DIRS))) == 4
 
     def test_unknown_output_note(self):
-        from suijin.modules.tools.lib.output_normalizer import normalize_output
+        from suijin.server.tools.lib.output_normalizer import normalize_output
 
         assert "No structure recognized" in normalize_output("random text log")
 
     def test_agent_tool_routed(self):
-        from suijin.modules.tools.lib import dispatch
+        from suijin.server.tools.lib import dispatch
 
         out = dispatch.route_tool("normalize_output", {"output": NMAP, "kind": "nmap"}, {})
         assert json.loads(out)[0]["service"] == "ssh"
@@ -290,7 +290,7 @@ class TestBurpStyleScope:
     """Include/exclude lists + subdomain toggle — the `suijin scope` TUI model."""
 
     def test_exclude_wins_over_include(self):
-        from suijin.modules.ops.lib.governance import check_policy
+        from suijin.server.ops.lib.governance import check_policy
 
         pol = {"allowed_target_scopes": ["10.0.0.0/8"], "excluded_scopes": ["10.0.0.66"]}
         ok, why = check_policy("http_request", {"url": "http://10.0.0.66/"}, pol)
@@ -299,7 +299,7 @@ class TestBurpStyleScope:
         assert ok
 
     def test_subdomains_toggle_off_blocks_subdomains(self):
-        from suijin.modules.ops.lib.governance import check_policy
+        from suijin.server.ops.lib.governance import check_policy
 
         # allow_unresolvable: lab.internal has no DNS in tests — the toggle
         # under test is the SUBDOMAIN rule, not DNS pinning
@@ -310,21 +310,21 @@ class TestBurpStyleScope:
         assert not ok  # subdomain blocked with toggle OFF
 
     def test_subdomains_on_matches_subdomains(self):
-        from suijin.modules.ops.lib.governance import check_policy
+        from suijin.server.ops.lib.governance import check_policy
 
         pol = {"allowed_target_scopes": ["lab.internal"], "allow_subdomains": True, "allow_unresolvable": True}
         ok, _ = check_policy("http_request", {"url": "http://deep.api.lab.internal/"}, pol)
         assert ok
 
     def test_explicit_wildcard_entry(self):
-        from suijin.modules.ops.lib.governance import _ip_in_scope
+        from suijin.server.ops.lib.governance import _ip_in_scope
 
         assert _ip_in_scope("a.example.com", ["*.example.com"])
         assert _ip_in_scope("example.com", ["*.example.com"])
         assert not _ip_in_scope("example.org", ["*.example.com"])
 
     def test_default_policy_carries_new_keys(self):
-        from suijin.modules.ops.lib.governance import _POLICY_DEFAULT
+        from suijin.server.ops.lib.governance import _POLICY_DEFAULT
 
         assert _POLICY_DEFAULT["allow_subdomains"] is True
         assert _POLICY_DEFAULT["excluded_scopes"] == []
@@ -333,7 +333,7 @@ class TestBurpStyleScope:
 
 class TestNormalizerRichFields:
     def test_nmap_keeps_banner_and_open_filtered(self):
-        from suijin.modules.tools.lib.output_normalizer import parse_nmap
+        from suijin.server.tools.lib.output_normalizer import parse_nmap
 
         rows = parse_nmap(
             "PORT   STATE SERVICE VERSION\n"
@@ -346,7 +346,7 @@ class TestNormalizerRichFields:
         assert ports[80]["banner"] == "Apache httpd 2.4.49 ((Unix))"
 
     def test_dirs_keep_size(self):
-        from suijin.modules.tools.lib.output_normalizer import parse_dirs
+        from suijin.server.tools.lib.output_normalizer import parse_dirs
 
         rows = parse_dirs("/admin (Status: 200) [Size: 1234]\n/login (Status: 200) [Size: 512]\n")
         by_path = {r["path"]: r for r in rows}

@@ -16,7 +16,7 @@ def load_pack(name: str):
 
 class TestCmdSmith:
     def test_define_list_run_delete_cycle(self, tmp_path, monkeypatch):
-        from suijin.modules.platform.lib import workspace as ws
+        from suijin.server.platform.lib import workspace as ws
 
         monkeypatch.setattr(ws, "WORKSPACE_DIR", tmp_path)
         ws._reset_engagement()  # hermetic: no engagement pinned from another test
@@ -29,7 +29,7 @@ class TestCmdSmith:
         assert "no command named" in m.custom_cmd_run("probe")
 
     def test_guardrail_blocks_dangerous_template(self, tmp_path, monkeypatch):
-        from suijin.modules.platform.lib import workspace as ws
+        from suijin.server.platform.lib import workspace as ws
 
         monkeypatch.setattr(ws, "WORKSPACE_DIR", tmp_path)
         m = load_pack("cmdsmith")
@@ -38,7 +38,7 @@ class TestCmdSmith:
         assert "denied" in out.lower()
 
     def test_missing_placeholder_reported(self, tmp_path, monkeypatch):
-        from suijin.modules.platform.lib import workspace as ws
+        from suijin.server.platform.lib import workspace as ws
 
         monkeypatch.setattr(ws, "WORKSPACE_DIR", tmp_path)
         m = load_pack("cmdsmith")
@@ -152,7 +152,7 @@ class TestReqTool:
 
 class TestFileKit:
     def test_tree_grep_stat(self, tmp_path, monkeypatch):
-        from suijin.modules.platform.lib import workspace as ws
+        from suijin.server.platform.lib import workspace as ws
 
         monkeypatch.setattr(ws, "WORKSPACE_DIR", tmp_path)
         (tmp_path / "outputs" / "reports").mkdir(parents=True)
@@ -166,7 +166,7 @@ class TestFileKit:
     def test_archive_extract_zip_slip(self, tmp_path, monkeypatch):
         import zipfile
 
-        from suijin.modules.platform.lib import workspace as ws
+        from suijin.server.platform.lib import workspace as ws
 
         monkeypatch.setattr(ws, "WORKSPACE_DIR", tmp_path)
         z = tmp_path / "evil.zip"

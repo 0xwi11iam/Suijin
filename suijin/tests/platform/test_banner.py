@@ -2,7 +2,7 @@
 
 import sys
 
-from suijin.modules.platform.lib.banner import (
+from suijin.server.platform.lib.banner import (
     EYE_MARKS,
     WORDMARK,
     _lines,
@@ -34,7 +34,7 @@ class _TtyShim:
 
 
 def _render(width=110, tty=True):
-    from suijin.modules.platform.lib import banner as _b
+    from suijin.server.platform.lib import banner as _b
 
     shim = _TtyShim(width, tty)
     old, old_w = sys.stdout, _b._terminal_width

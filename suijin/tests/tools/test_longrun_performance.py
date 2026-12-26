@@ -30,7 +30,7 @@ import pytest
 
 @pytest.fixture()
 def trail(tmp_path, monkeypatch):
-    import suijin.modules.tools.lib.audit_trail as at
+    import suijin.server.tools.lib.audit_trail as at
 
     at.reset_all()
     at.set_audit_dir(tmp_path, key="test")
@@ -94,10 +94,10 @@ class TestDaemonChildBoot:
         """The detached child went straight into the engagement, skipping
         every init_runtime boot semantic — most visibly urllib3 warning
         suppression, which flooded the run log the operator follows."""
-        from suijin.modules.ops.lib import daemon as dmod
+        from suijin.server.ops.lib import daemon as dmod
 
         called = []
-        monkeypatch.setattr("suijin.modules.platform.lib.runtime.init_runtime", lambda *a, **k: called.append(1))
+        monkeypatch.setattr("suijin.server.platform.lib.runtime.init_runtime", lambda *a, **k: called.append(1))
         monkeypatch.setattr(dmod, "_read_record", lambda rid: {})
         assert dmod.run_daemon_child("nope") == 2  # unknown record: exits clean
         assert called, "init_runtime was never called on the daemon path"
@@ -113,7 +113,7 @@ class TestWarningSuppressionAtTheHttpLayer:
 
         code = (
             "import warnings, urllib3.exceptions as ex;"
-            "from suijin.modules.tools.lib import http_tools;"  # noqa: F841 — import is the act
+            "from suijin.server.tools.lib import http_tools;"  # noqa: F841 — import is the act
             "print(any(f[0]=='ignore' and f[2] is ex.InsecureRequestWarning for f in warnings.filters))"
         )
         out = subprocess.run(
@@ -131,7 +131,7 @@ class TestWarningSuppressionAtTheHttpLayer:
 
 class TestMemoryNote:
     def test_note_is_deduped_and_compact(self, tmp_path, monkeypatch):
-        from suijin.modules.agent.lib import memory as mem
+        from suijin.server.agent.lib import memory as mem
 
         monkeypatch.setattr(mem, "_mem_dir", lambda: tmp_path)
         mem.note("example.com", "operator confirmed scope")
@@ -142,7 +142,7 @@ class TestMemoryNote:
         assert "\n" not in f.read_text()  # compact, not indent=2
 
     def test_distinct_notes_all_kept(self, tmp_path, monkeypatch):
-        from suijin.modules.agent.lib import memory as mem
+        from suijin.server.agent.lib import memory as mem
 
         monkeypatch.setattr(mem, "_mem_dir", lambda: tmp_path)
         mem.note("example.com", "first")

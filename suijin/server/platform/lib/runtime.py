@@ -21,7 +21,7 @@ from pathlib import Path
 import requests
 import urllib3
 
-from suijin.modules.platform.lib.workspace import ensure_workspace_layout
+from suijin.server.platform.lib.workspace import ensure_workspace_layout
 
 BASE_DIR = Path(__file__).resolve().parents[3]
 PROJECT_DIR = BASE_DIR.parent
@@ -49,34 +49,34 @@ def init_runtime(force: bool = False) -> None:
         urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
         # Service seam (Phase 0, item 5): core capabilities registered as
         # LAZY producers — nothing imports suijin.core from tools directly.
-        from suijin.modules.tools.lib import services as _services
+        from suijin.server.tools.lib import services as _services
 
         _services.register(
             "red_config",
-            lambda: __import__("suijin.modules.redteam.lib.red.config_loader", fromlist=["load_config"]).load_config(),
+            lambda: __import__("suijin.server.redteam.lib.red.config_loader", fromlist=["load_config"]).load_config(),
         )
         _services.register(
             "red_active_model",
-            lambda: __import__("suijin.modules.redteam.lib.red.config_loader", fromlist=["active_model"]).active_model,
+            lambda: __import__("suijin.server.redteam.lib.red.config_loader", fromlist=["active_model"]).active_model,
         )
         _services.register(
             "red_audit_printer",
             lambda: (
                 __import__(
-                    "suijin.modules.redteam.lib.red.session_control", fromlist=["print_audit_trail"]
+                    "suijin.server.redteam.lib.red.session_control", fromlist=["print_audit_trail"]
                 ).print_audit_trail
             ),
         )
         _services.register(
             "red_force_report",
             lambda: (
-                __import__("suijin.modules.redteam.lib.red.session_control", fromlist=["force_report"]).force_report
+                __import__("suijin.server.redteam.lib.red.session_control", fromlist=["force_report"]).force_report
             ),
         )
         _services.register(
             "red_list_sessions",
             lambda: (
-                __import__("suijin.modules.redteam.lib.red.session_control", fromlist=["list_sessions"]).list_sessions
+                __import__("suijin.server.redteam.lib.red.session_control", fromlist=["list_sessions"]).list_sessions
             ),
         )
         # Workspace layout: merge any legacy suijin/suijin_agent real dir
@@ -85,7 +85,7 @@ def init_runtime(force: bool = False) -> None:
         # v7.2 clean layout: config/{profiles,skills,packs} +
         # base/{engagements,logs,cache} — ensure_global_layout owns the
         # whole skeleton (and folds any legacy workspace in, once).
-        import suijin.modules.platform.lib.workspace as _ws
+        import suijin.server.platform.lib.workspace as _ws
 
         _ws.ensure_global_layout()
         _initialized = True

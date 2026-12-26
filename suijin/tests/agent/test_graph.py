@@ -16,7 +16,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspa
 
 class TestStateMachine:
     def test_state_models(self):
-        from suijin.modules.agent.lib.state import ExecutionStep, TodoItem, new_agent_state
+        from suijin.server.agent.lib.state import ExecutionStep, TodoItem, new_agent_state
 
         state = new_agent_state(original_objective="test objective")
         assert state["original_objective"] == "test objective"
@@ -26,14 +26,14 @@ class TestStateMachine:
         assert item.status == "pending" and step.iteration == 1
 
     def test_state_defaults(self):
-        from suijin.modules.agent.lib.state import new_agent_state
+        from suijin.server.agent.lib.state import new_agent_state
 
         state = new_agent_state(original_objective="o")
         assert isinstance(state, dict) and state["original_objective"] == "o"
         assert state.get("current_iteration", 0) == 0
 
     def test_agent_graph_imports(self):
-        from suijin.modules.agent.lib.agent_graph import SuijinAgentGraph
+        from suijin.server.agent.lib.agent_graph import SuijinAgentGraph
 
         assert SuijinAgentGraph is not None
 
@@ -46,7 +46,7 @@ class TestThinkNode:
         """think_node with a mocked LLM returning a valid decision."""
         import json as _json
 
-        from suijin.modules.agent.lib.nodes.think_node import think_node
+        from suijin.server.agent.lib.nodes.think_node import think_node
 
         async def fake_generate(messages, config=None, **kw):
             return _json.dumps(
@@ -62,7 +62,7 @@ class TestThinkNode:
         """Unparseable LLM output must surface as a NON-TERMINAL corrective
         turn (never raise, never kill the engagement — the no-progress
         breaker in agent_graph bounds true garbage)."""
-        from suijin.modules.agent.lib.nodes.think_node import think_node
+        from suijin.server.agent.lib.nodes.think_node import think_node
 
         async def fake_generate(messages, config=None, **kw):
             return "this is not json at all"
@@ -74,21 +74,21 @@ class TestThinkNode:
         assert not out.get("_current_step", {}).get("tool_name")
 
     def test_subagent_node_imports(self):
-        from suijin.modules.agent.lib.nodes.subagent_node import spawn_and_collect
+        from suijin.server.agent.lib.nodes.subagent_node import spawn_and_collect
 
         assert spawn_and_collect is not None
 
 
 class TestErrorHandler:
     def test_error_handler_imports(self):
-        from suijin.modules.platform.lib.error_handler import GracefulFallback, safe_call
+        from suijin.server.platform.lib.error_handler import GracefulFallback, safe_call
 
         assert safe_call is not None
         assert GracefulFallback is not None
 
     def test_classify_error_class_contract(self):
         """The real error taxonomy entry point (was classify_error)."""
-        from suijin.modules.platform.lib.helpers.error_class import classify_error_class
+        from suijin.server.platform.lib.helpers.error_class import classify_error_class
 
         out = classify_error_class(
             success=False,
@@ -101,7 +101,7 @@ class TestErrorHandler:
 
     def test_hard_guardrail_contract(self):
         """The real guardrail entry point (was check_guardrail)."""
-        from suijin.modules.platform.lib.helpers.hard_guardrail import is_hard_blocked
+        from suijin.server.platform.lib.helpers.hard_guardrail import is_hard_blocked
 
         blocked, reason = is_hard_blocked("root@localhost")
         assert isinstance(blocked, bool) and isinstance(reason, str)

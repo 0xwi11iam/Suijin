@@ -8,7 +8,7 @@ single-quoted classes) plus the legacy form.
 
 import pytest
 
-from suijin.modules.tools.lib.web_search import web_search
+from suijin.server.tools.lib.web_search import web_search
 
 
 def _legacy_html() -> str:
@@ -34,7 +34,7 @@ def _current_html() -> str:
 
 @pytest.fixture()
 def _offline(monkeypatch):
-    import suijin.modules.tools.lib.web_search as ws
+    import suijin.server.tools.lib.web_search as ws
 
     def fake_post(url, headers=None, data=None, timeout=None):
         class R:
@@ -61,7 +61,7 @@ def test_parses_legacy_double_quote_class_first_shape(_offline):
 
 
 def test_no_results_message(monkeypatch):
-    import suijin.modules.tools.lib.web_search as ws
+    import suijin.server.tools.lib.web_search as ws
 
     def empty_post(url, headers=None, data=None, timeout=None):
         class R:

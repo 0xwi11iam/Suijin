@@ -26,7 +26,7 @@ def _shadow_path() -> Path:
     global _PATH
     if _PATH is not None:
         return _PATH
-    from suijin.modules.platform.lib.workspace import WORKSPACE_DIR
+    from suijin.server.platform.lib.workspace import WORKSPACE_DIR
 
     _PATH = Path(WORKSPACE_DIR) / "reflex-shadow.jsonl"
     return _PATH

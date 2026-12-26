@@ -5,11 +5,11 @@ import sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", ".."))
 
-from suijin.modules.tools.lib.code_harness import code_harness  # noqa: E402
+from suijin.server.tools.lib.code_harness import code_harness  # noqa: E402
 
 
 def test_pass_on_success_regex(tmp_path, monkeypatch):
-    monkeypatch.setattr("suijin.modules.tools.lib.code_harness._sandbox_dir", lambda tag: tmp_path)
+    monkeypatch.setattr("suijin.server.tools.lib.code_harness._sandbox_dir", lambda tag: tmp_path)
     out = code_harness(
         goal="proof test",
         language="python",
@@ -21,7 +21,7 @@ def test_pass_on_success_regex(tmp_path, monkeypatch):
 
 
 def test_fail_when_regex_missing(tmp_path, monkeypatch):
-    monkeypatch.setattr("suijin.modules.tools.lib.code_harness._sandbox_dir", lambda tag: tmp_path)
+    monkeypatch.setattr("suijin.server.tools.lib.code_harness._sandbox_dir", lambda tag: tmp_path)
     out = code_harness(
         goal="no match",
         language="python",
@@ -33,7 +33,7 @@ def test_fail_when_regex_missing(tmp_path, monkeypatch):
 
 
 def test_fail_regex_beats_success(tmp_path, monkeypatch):
-    monkeypatch.setattr("suijin.modules.tools.lib.code_harness._sandbox_dir", lambda tag: tmp_path)
+    monkeypatch.setattr("suijin.server.tools.lib.code_harness._sandbox_dir", lambda tag: tmp_path)
     out = code_harness(
         goal="fail guard",
         language="python",
@@ -46,7 +46,7 @@ def test_fail_regex_beats_success(tmp_path, monkeypatch):
 
 
 def test_timeout_kills(tmp_path, monkeypatch):
-    monkeypatch.setattr("suijin.modules.tools.lib.code_harness._sandbox_dir", lambda tag: tmp_path)
+    monkeypatch.setattr("suijin.server.tools.lib.code_harness._sandbox_dir", lambda tag: tmp_path)
     out = code_harness(
         goal="hang test",
         language="python",
@@ -59,14 +59,14 @@ def test_timeout_kills(tmp_path, monkeypatch):
 
 
 def test_python_syntax_error_is_triaged_not_looped(tmp_path, monkeypatch):
-    monkeypatch.setattr("suijin.modules.tools.lib.code_harness._sandbox_dir", lambda tag: tmp_path)
+    monkeypatch.setattr("suijin.server.tools.lib.code_harness._sandbox_dir", lambda tag: tmp_path)
     out = code_harness(goal="syntax", language="python", code="def broken(:", max_cycles=3)
     assert "SyntaxError" in out
     assert "VERDICT: FAIL" in out
 
 
 def test_bash_language(tmp_path, monkeypatch):
-    monkeypatch.setattr("suijin.modules.tools.lib.code_harness._sandbox_dir", lambda tag: tmp_path)
+    monkeypatch.setattr("suijin.server.tools.lib.code_harness._sandbox_dir", lambda tag: tmp_path)
     out = code_harness(
         goal="bash",
         language="bash",
@@ -77,7 +77,7 @@ def test_bash_language(tmp_path, monkeypatch):
 
 
 def test_custom_run_cmd(tmp_path, monkeypatch):
-    monkeypatch.setattr("suijin.modules.tools.lib.code_harness._sandbox_dir", lambda tag: tmp_path)
+    monkeypatch.setattr("suijin.server.tools.lib.code_harness._sandbox_dir", lambda tag: tmp_path)
     out = code_harness(
         goal="runcmd",
         language="python",
@@ -102,14 +102,14 @@ def test_sandbox_filename_traversal_neutralized(tmp_path, monkeypatch):
             written[str(other)] = True
             return tmp_path / str(other).replace("/", "_").replace("..", "_")
 
-    monkeypatch.setattr("suijin.modules.tools.lib.code_harness._sandbox_dir", lambda tag: tmp_path)
+    monkeypatch.setattr("suijin.server.tools.lib.code_harness._sandbox_dir", lambda tag: tmp_path)
     out = code_harness(goal="traverse", language="python", code="print(1)", filename="../../etc/passwd", max_cycles=1)
     assert "VERDICT:" in out  # ran safely
     assert not (tmp_path / "../../etc/passwd").exists()
 
 
 def test_dispatch_routes_harness():
-    from suijin.modules.tools.lib.dispatch import route_tool
+    from suijin.server.tools.lib.dispatch import route_tool
 
     out = route_tool("code_harness", {"goal": "probe", "code": "print('HI')", "success_regex": "HI"}, {})
     assert "VERDICT: PASS" in str(out)

@@ -77,7 +77,7 @@ def kb_env(tmp_path, monkeypatch):
     monkeypatch.setattr(kb_tools, "CACHE_DIR", cache)
     # v4.1: kb_tools resolves workspace access lazily via platform —
     # patch the single source, not a copy
-    import suijin.modules.platform.lib.workspace as pws
+    import suijin.server.platform.lib.workspace as pws
 
     monkeypatch.setattr(pws, "WORKSPACE_DIR", ws)
     monkeypatch.setattr(
@@ -262,14 +262,14 @@ class TestPhraseQueries:
     """Quoted spans in search_kb keywords become ordered FTS5 phrases."""
 
     def test_expr_phrases(self):
-        from suijin.modules.tools.lib.intel import _fts_match_expr
+        from suijin.server.tools.lib.intel import _fts_match_expr
 
         assert _fts_match_expr('sql "union select" bypass') == '"sql" "union select" "bypass"'
         assert _fts_match_expr('"union select"') == '"union select"'
         assert _fts_match_expr("union select") == '"union" "select"'  # old behavior intact
 
     def test_phrase_requires_adjacency(self, kb_env, monkeypatch):
-        from suijin.modules.tools.lib import intel
+        from suijin.server.tools.lib import intel
 
         monkeypatch.setattr(intel, "DB_PATH", kb_env["db"])
         # adjacent words match the phrase

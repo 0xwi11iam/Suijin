@@ -8,7 +8,7 @@ fatal: LLM failure, parse failure, or config-off all return None.
 
 import json
 
-from suijin.modules.agent.lib.critique import run_self_critique
+from suijin.server.agent.lib.critique import run_self_critique
 
 
 def _state(trace=None):
@@ -43,13 +43,13 @@ def _good_llm(payload=None):
 
 class TestCritique:
     def test_full_pass_writes_report_and_kg(self, tmp_path, monkeypatch):
-        from suijin.modules.platform.lib import workspace as ws
+        from suijin.server.platform.lib import workspace as ws
 
         monkeypatch.setattr(ws, "WORKSPACE_DIR", tmp_path)
         ws._reset_engagement()  # hermetic: no engagement pinned from another test
         recorded = []
 
-        from suijin.modules.redteam.lib.intel import knowledge_graph as kg
+        from suijin.server.redteam.lib.intel import knowledge_graph as kg
 
         monkeypatch.setattr(kg, "add_constraint", lambda *a, **k: recorded.append((a, k)))
 

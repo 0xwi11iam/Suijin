@@ -413,7 +413,7 @@ def test_pack(name: str, root: Path | None = None) -> tuple[bool, list[str]]:
             from suijin.modules.loader import discover_modules
 
             discover_modules()
-            from suijin.modules.tools.lib import dispatch
+            from suijin.server.tools.lib import dispatch
 
             catalog = dispatch.get_tool_catalog()
             invisible = [t for t in declared if t not in catalog]

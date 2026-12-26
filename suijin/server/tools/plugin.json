@@ -4,7 +4,7 @@
   "tier": "core",
   "requires": ["platform"],
   "provides": ["tools"],
-  "entry": "suijin.modules.tools:ToolsModule",
+  "entry": "suijin.server.tools:ToolsModule",
   "permissions": ["shell", "network", "filesystem"],
   "description": "The tool registry — bridges every core + pack tool onto the kernel Context"
 }

@@ -8,8 +8,8 @@ engagements are refused — a replayed run MUST run.
 
 import pytest
 
-from suijin.modules.agent.lib.event_log import EventLog
-from suijin.modules.ops.lib import journal_resume as jr
+from suijin.server.agent.lib.event_log import EventLog
+from suijin.server.ops.lib import journal_resume as jr
 
 
 @pytest.fixture()
@@ -66,7 +66,7 @@ def test_resume_launches_with_reconstructed_state(journal, monkeypatch):
         calls.update(resume_state or {})
         return 7
 
-    import suijin.modules.redteam.lib.redteamer as _runner
+    import suijin.server.redteam.lib.redteamer as _runner
 
     monkeypatch.setattr(_runner, "run_red_team", fake_run)
     code = jr.resume_from_journal(str(journal))

@@ -18,7 +18,7 @@ from pathlib import Path
 def generate_report(engagement_dir: Path | str) -> str:
     """Generate the markdown report from the engagement's stored data."""
     eng = Path(engagement_dir)
-    from suijin.modules.platform.lib.workspace import WORKSPACE_DIR
+    from suijin.server.platform.lib.workspace import WORKSPACE_DIR
 
     _ws = Path(WORKSPACE_DIR)
     del _ws  # workspace not needed; engagement_dir is explicit

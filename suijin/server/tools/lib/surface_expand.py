@@ -69,7 +69,7 @@ def surface_expand(
     try:
         from urllib.parse import urlsplit, urlunsplit
 
-        from suijin.modules.tools.lib.http_replay import _scope_guard, _send
+        from suijin.server.tools.lib.http_replay import _scope_guard, _send
 
         if not url:
             return "Error: url required (use {name} where the sibling varies, or the parent of a known route)"

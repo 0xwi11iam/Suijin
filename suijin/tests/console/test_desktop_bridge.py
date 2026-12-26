@@ -16,12 +16,12 @@ import pytest
 
 @pytest.fixture()
 def stores(tmp_path, monkeypatch):
-    from suijin.modules.platform.lib import workspace as ws
+    from suijin.server.platform.lib import workspace as ws
 
     monkeypatch.setattr(ws, "WORKSPACE_DIR", tmp_path)
     ws._reset_engagement()  # hermetic: no engagement pinned from another test
     from suijin.modules.console.lib import gateway as gw
-    from suijin.modules.ops.lib import approvals as ap
+    from suijin.server.ops.lib import approvals as ap
 
     ap.APPROVALS_PATH = tmp_path / "approvals.json"
     return gw, ap, tmp_path

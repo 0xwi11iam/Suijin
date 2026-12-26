@@ -64,7 +64,7 @@ cfg.write_text(json.dumps({
 }))
 boot = TMP / "boot.py"
 boot.write_text(f"import sys\nsys.path.insert(0, {REPO!r})\nfrom pathlib import Path\n"
-                f"from suijin.modules.platform.lib import config_loader as cl\ncl.CONFIG_PATH = Path({str(cfg)!r})\n"
+                f"from suijin.server.platform.lib import config_loader as cl\ncl.CONFIG_PATH = Path({str(cfg)!r})\n"
                 "import suijin.main\nsuijin.main.main()\n")
 
 pid, fd = pty.fork()
@@ -101,7 +101,7 @@ def wait(probe, seconds=90):
 
 steps = []
 try:
-    if wait("Select Operational"):
+    if wait("Red Team"):
         os.write(fd, b"1\r")
         if wait("Type manually"):
             os.write(fd, b"1\r")

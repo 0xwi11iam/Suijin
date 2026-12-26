@@ -47,7 +47,7 @@ def _engagement_key() -> str:
     engagement name when no workspace engagement is set."""
     if _overridden_key is not None:
         return _overridden_key
-    from suijin.modules.platform.lib.workspace import engagement_dir
+    from suijin.server.platform.lib.workspace import engagement_dir
 
     eng = engagement_dir()
     if eng is not None and eng.parent.name != "_default":
@@ -62,7 +62,7 @@ def _audit_dir(key: str | None = None) -> _P:
     conjure a _default engagement dir out of a read-only path)."""
     if _overridden_dir is not None:
         return _overridden_dir
-    from suijin.modules.platform.lib import workspace as _ws
+    from suijin.server.platform.lib import workspace as _ws
 
     if _ws._CURRENT_ENGAGEMENT is None and _overridden_key is None:
         d = _P(_ws.WORKSPACE_DIR) / "audit"
@@ -195,7 +195,7 @@ def log_iteration(
         # (window close mid-engagement) still shows what it spent — the
         # end_audit-only write left every unclean run at $0.000.
         with contextlib.suppress(Exception):
-            from suijin.modules.providers.lib import USAGE
+            from suijin.server.providers.lib import USAGE
 
             live = float(USAGE.get("est_cost_usd") or 0)
             if live > float(trail.get("cost_usd") or 0):
@@ -290,7 +290,7 @@ def end_audit(cost_usd: float = 0.0):
     # system difficulties report from the trail. Best-effort — a report
     # failure never blocks engagement completion.
     with contextlib.suppress(Exception):
-        from suijin.modules.tools.lib.bbp_report import generate_all_reports
+        from suijin.server.tools.lib.bbp_report import generate_all_reports
 
         trail_data = trail
         eng_dir = Path(key) if Path(key).is_dir() else None
@@ -304,7 +304,7 @@ def end_audit(cost_usd: float = 0.0):
     # no logs, no traces, no system info. Just findings + POC + remediation.
     # This is what the operator pastes into HackerOne/BugCrowd.
     with contextlib.suppress(Exception):
-        from suijin.modules.tools.lib.bug_bounty_report import generate_bug_bounty_report
+        from suijin.server.tools.lib.bug_bounty_report import generate_bug_bounty_report
 
         _bbp_target = str(trail.get("engagement") or "engagement")
         generate_bug_bounty_report(
@@ -318,7 +318,7 @@ def end_audit(cost_usd: float = 0.0):
     # real findings, real thoughts, real cost. One file, conclusion-
     # stamped: reports/final_report.md. Best-effort, never blocks.
     with contextlib.suppress(Exception):
-        from suijin.modules.tools.lib.report_exporter import generate_report
+        from suijin.server.tools.lib.report_exporter import generate_report
 
         trace, findings, cost, completion = report_inputs(trail)
         generate_report(

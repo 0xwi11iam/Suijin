@@ -22,7 +22,7 @@ def _workspace_dir():
     v = globals().get("WORKSPACE_DIR")
     if v is not None:
         return v
-    from suijin.modules.platform.lib.workspace import WORKSPACE_DIR
+    from suijin.server.platform.lib.workspace import WORKSPACE_DIR
 
     return WORKSPACE_DIR
 
@@ -34,7 +34,7 @@ def _red_kg_path():
     # same workspace-first resolution as the KG itself (the legacy
     # package-path read kept engagement intel flowing into git)
     with contextlib.suppress(Exception):
-        from suijin.modules.redteam.lib.intel import knowledge_graph as _kgm
+        from suijin.server.redteam.lib.intel import knowledge_graph as _kgm
 
         return _kgm.GRAPH_PATH
     return _workspace_dir().parent / "suijin" / "modules" / "redteam" / "lib" / "intel" / "knowledge_graph.json"
@@ -81,7 +81,7 @@ def build_dossier(target: str, workspace: Path | None = None, red_kg: Path | Non
                     if isinstance(rules, list):
                         constraints[ctype] = [r.get("rule", str(r))[:120] for r in rules if isinstance(r, dict)]
         else:
-            from suijin.modules.redteam.lib.intel import knowledge_graph as red_kg_api
+            from suijin.server.redteam.lib.intel import knowledge_graph as red_kg_api
 
             for lookup in (target, target.split("//")[-1].split("/")[0]):
                 cons = red_kg_api.get_constraints(lookup)
@@ -126,7 +126,7 @@ def build_dossier(target: str, workspace: Path | None = None, red_kg: Path | Non
     # constraints forgets every technique that actually paid)
     worked: list[str] = []
     try:
-        from suijin.modules.agent.lib.attack_memory import what_worked
+        from suijin.server.agent.lib.attack_memory import what_worked
 
         worked = [str(x)[:120] for x in what_worked(target, limit=6)]
     except Exception:  # noqa: BLE001 — memory is best-effort

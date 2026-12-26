@@ -169,3 +169,9 @@ graphify-out/.graphify_build_state.json
 
 # QA screenshots are archived under ~/.suijin/qa-archive, never committed
 beta-*.png
+
+# graphify outputs: machine-local, never commit
+graphify-out/
+
+# Archived swarm + frontend code (operator request, 2026-12-26 — local-only, never committed)
+/archive/

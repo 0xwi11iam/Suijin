@@ -16,6 +16,7 @@ from __future__ import annotations
 import re
 
 import requests
+from suijin.server.platform.lib.swallow import best_effort
 
 # module-boundary rule: cross-module imports stay function-local
 
@@ -48,7 +49,7 @@ _NOISE_URL = re.compile(
 
 
 def _get(url: str, timeout: int = 20) -> requests.Response:
-    from suijin.modules.platform.lib.stealth import browser_identity
+    from suijin.server.platform.lib.stealth import browser_identity
 
     headers = browser_identity()
     headers.setdefault("Accept", "*/*")
@@ -107,7 +108,7 @@ def _dead_keys_path():
     """The engagement's dead-key registry (intel/dead_keys.json) — keys
     proven dead are logged ONCE and never re-probed (2026-11-02: the agent
     kept re-testing dead AIza keys it had already dismissed)."""
-    from suijin.modules.platform.lib.workspace import artifact_dir
+    from suijin.server.platform.lib.workspace import artifact_dir
 
     p = artifact_dir("intel") / "dead_keys.json"
     p.parent.mkdir(parents=True, exist_ok=True)
@@ -128,7 +129,7 @@ def _log_dead_key(key: str, reason: str) -> None:
     import json as _json
     import time as _time
 
-    with contextlib.suppress(Exception):
+    with best_effort('js_tools.py:132 _dead_keys_path().write_text(_json.dumps(reg, indent=1))'):
         reg = _load_dead_keys()
         fp = f"{key[:10]}…{key[-4:]}"
         if fp in reg:

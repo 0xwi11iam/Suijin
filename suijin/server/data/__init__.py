@@ -6,11 +6,7 @@ different, every bug its own. Now there is ONE aggregator and TWO
 transports:
 
   local     from suijin.server.data import query
-  over bus  BusClient.request("/data/query", {"q": "swarm"})
-            → the coordinator computes and replies (same answers for
-              boxed agents and any future remote client)
-
-Queries: swarm · boxes · sessions · engagement · system · all.
+Queries: boxes · sessions · engagement · system · all.
 Every query degrades: a dead docker engine or locked db yields honest
 partial data, never an exception into a screen.
 """
@@ -35,42 +31,12 @@ def _ws_root() -> Path:
     return Path.home() / ".suijin"
 
 
-# ── swarm ────────────────────────────────────────────────────────
+# ── swarm (archived 2026-12-26) ──────────────────────────────────
 
 
 def _q_swarm() -> dict:
-    out = {"live": False, "agents": [], "intents": {}, "findings": [], "facts_1h": 0}
-    with contextlib.suppress(Exception):
-        from suijin.server.mesh.bus import discover_bus
-
-        out["live"] = bool(discover_bus())
-    now = time.time()
-    with contextlib.suppress(Exception):
-        db = sqlite3.connect(str(_ws_root() / "swarm" / "swarm.db"), timeout=3)
-        for r in db.execute(
-            "SELECT id, current_intent, last_heartbeat FROM agents ORDER BY last_heartbeat DESC"
-        ).fetchall():
-            age = int(now - (r[2] or 0))
-            out["agents"].append({
-                "id": r[0], "lane": r[1] or "idle", "hb_age": age,
-                "boxed": "-sbx" in r[0], "dead": age > HB_DEAD_S,
-            })
-        for r in db.execute("SELECT state, COUNT(*) FROM intents GROUP BY state").fetchall():
-            out["intents"][r[0]] = r[1]
-        for r in db.execute(
-            "SELECT severity, status, title, agent_id, created_at FROM findings ORDER BY created_at DESC LIMIT 20"
-        ).fetchall():
-            out["findings"].append({
-                "severity": r[0] or "?", "status": r[1] or "?",
-                "title": (r[2] or "")[:120], "agent": r[3] or "", "age_s": int(now - (r[4] or now)),
-            })
-        out["facts_1h"] = db.execute(
-            "SELECT COUNT(*) FROM facts WHERE created_at > ?", (now - 3600,)
-        ).fetchone()[0]
-        db.close()
-    out["n_local"] = sum(1 for a in out["agents"] if not a["boxed"] and not a["dead"])
-    out["n_boxed"] = sum(1 for a in out["agents"] if a["boxed"] and not a["dead"])
-    return out
+    return {"live": False, "agents": [], "intents": {}, "findings": [], "facts_1h": 0,
+            "n_local": 0, "n_boxed": 0}
 
 
 # ── boxes ────────────────────────────────────────────────────────
@@ -143,7 +109,7 @@ def _q_system() -> dict:
         vm = psutil.virtual_memory()
         out["mem"] = f"{vm.used / (1024**3):.1f}/{vm.total / (1024**3):.1f} gb"
     with contextlib.suppress(Exception):
-        from suijin.modules.platform.lib.config_loader import load_config
+        from suijin.server.platform.lib.config_loader import load_config
 
         cfg = load_config() or {}
         out["provider"] = str(cfg.get("provider") or "")
@@ -167,21 +133,7 @@ def query(q: str, engagement: str = "_default") -> dict:
     dict, never an exception."""
     try:
         if q == "swarms":
-            rows = []
-            with contextlib.suppress(Exception):
-                db = sqlite3.connect(str(_ws_root() / "swarm" / "swarm.db"), timeout=3)
-                now = time.time()
-                names = {r[0] or "default" for r in db.execute("SELECT swarm FROM intents").fetchall()}
-                for s in sorted(names):
-                    live = db.execute(
-                        "SELECT COUNT(*) FROM agents WHERE last_heartbeat > ? AND (swarm = ? OR swarm IS NULL OR swarm = '')",
-                        (now - HB_DEAD_S, s),
-                    ).fetchone()[0]
-                    open_n = db.execute("SELECT COUNT(*) FROM intents WHERE state='open' AND swarm = ?", (s,)).fetchone()[0]
-                    run_n = db.execute("SELECT COUNT(*) FROM intents WHERE state='running' AND swarm = ?", (s,)).fetchone()[0]
-                    rows.append({"swarm": s, "agents": live, "open": open_n, "running": run_n})
-                db.close()
-            return {"ok": True, "q": "swarms", "swarms": rows}
+            return {"ok": True, "q": "swarms", "swarms": []}
         if q == "swarm":
             return {"ok": True, "q": q, **_q_swarm()}
         if q == "boxes":

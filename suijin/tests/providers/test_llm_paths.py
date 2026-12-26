@@ -19,16 +19,16 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 
 class TestProviderPricing:
     def test_exact_model(self, monkeypatch):
-        from suijin.modules.providers.lib import _price_for
-        from suijin.modules.providers.lib import model_meta as _mm
+        from suijin.server.providers.lib import _price_for
+        from suijin.server.providers.lib import model_meta as _mm
 
         monkeypatch.setattr(_mm, "_catalog", lambda: None)  # offline: the fallback table answers
 
         assert _price_for("deepseek-v4-flash") == (0.27, 1.10)
 
     def test_prefix_match(self, monkeypatch):
-        from suijin.modules.providers.lib import _price_for
-        from suijin.modules.providers.lib import model_meta as _mm
+        from suijin.server.providers.lib import _price_for
+        from suijin.server.providers.lib import model_meta as _mm
 
         monkeypatch.setattr(_mm, "_catalog", lambda: None)  # offline: the fallback table answers
 
@@ -36,7 +36,7 @@ class TestProviderPricing:
         assert price == (15.0, 75.0)
 
     def test_unknown_model_none(self):
-        from suijin.modules.providers.lib import _price_for
+        from suijin.server.providers.lib import _price_for
 
         assert _price_for("totally-unknown-model") is None
         assert _price_for(None) is None
@@ -48,8 +48,8 @@ class TestProviderUsage:
         """Cost math against the LIVE pricing seam (models.dev catalog,
         pinned here for determinism) — the hardcoded table is only the
         offline fallback and is labeled approximate."""
-        from suijin.modules.providers.lib import _record_usage, get_usage, reset_usage
-        from suijin.modules.providers.lib import model_meta as mm
+        from suijin.server.providers.lib import _record_usage, get_usage, reset_usage
+        from suijin.server.providers.lib import model_meta as mm
 
         fake = {"providers": {"deepseek": {"models": {"deepseek-v4-flash": {"cost": {"input": 0.27, "output": 1.10}}}}}}
         monkeypatch.setattr(mm, "_catalog", lambda: fake)
@@ -64,7 +64,7 @@ class TestProviderUsage:
         assert abs(usage["est_cost_usd"] - expected_cost) < 1e-9
 
     def test_unpriced_model_uses_default_rate(self):
-        from suijin.modules.providers.lib import _record_usage, get_usage, reset_usage
+        from suijin.server.providers.lib import _record_usage, get_usage, reset_usage
 
         reset_usage()
         _record_usage("unknown", "mystery-model", 1000000, 1000000)
@@ -74,7 +74,7 @@ class TestProviderUsage:
         assert abs(usage["est_cost_usd"] - expected_cost) < 1e-9
 
     def test_record_usage_never_raises(self):
-        from suijin.modules.providers.lib import _record_usage, get_usage, reset_usage
+        from suijin.server.providers.lib import _record_usage, get_usage, reset_usage
 
         reset_usage()
         # Malformed token counts must be swallowed — never crash the call
@@ -98,8 +98,8 @@ class FakeResponse:
 
 class TestGenerateDeepSeek:
     def test_success_returns_content_and_records_usage(self, monkeypatch):
-        import suijin.modules.providers.lib as p
-        from suijin.modules.providers.lib import generate, get_usage, reset_usage
+        import suijin.server.providers.lib as p
+        from suijin.server.providers.lib import generate, get_usage, reset_usage
 
         monkeypatch.setenv("DEEPSEEK_API_KEY", "test-key")
         monkeypatch.setattr(
@@ -117,8 +117,8 @@ class TestGenerateDeepSeek:
         assert usage["input_tokens"] == 100
 
     def test_missing_key_errors_before_request(self, monkeypatch):
-        import suijin.modules.providers.lib as p
-        from suijin.modules.providers.lib import generate
+        import suijin.server.providers.lib as p
+        from suijin.server.providers.lib import generate
 
         monkeypatch.delenv("DEEPSEEK_API_KEY", raising=False)
         called = []
@@ -130,8 +130,8 @@ class TestGenerateDeepSeek:
     def test_401_invalid_key(self, monkeypatch):
         # MESSAGE POLICY (operator 2026-12-13): the provider's own response text is the
         # error, verbatim — no "Invalid DeepSeek API Key" canonical rewrite.
-        import suijin.modules.providers.lib as p
-        from suijin.modules.providers.lib import generate
+        import suijin.server.providers.lib as p
+        from suijin.server.providers.lib import generate
 
         monkeypatch.setenv("DEEPSEEK_API_KEY", "bad-key")
         monkeypatch.setattr(p, "_stream_chat", lambda *a, **k: (401, "", "", None, "unauthorized"))
@@ -140,8 +140,8 @@ class TestGenerateDeepSeek:
 
     def test_402_payment_required(self, monkeypatch):
         # MESSAGE POLICY (operator 2026-12-13): the provider's own response text, verbatim.
-        import suijin.modules.providers.lib as p
-        from suijin.modules.providers.lib import generate
+        import suijin.server.providers.lib as p
+        from suijin.server.providers.lib import generate
 
         monkeypatch.setenv("DEEPSEEK_API_KEY", "k")
         monkeypatch.setattr(p, "_stream_chat", lambda *a, **k: (402, "", "", None, "billing"))
@@ -149,8 +149,8 @@ class TestGenerateDeepSeek:
         assert result == "Error: billing"  # verbatim body under the Error: protocol marker
 
     def test_stream_transport_failure_uses_nonstream_fallback(self, monkeypatch):
-        import suijin.modules.providers.lib as p
-        from suijin.modules.providers.lib import generate
+        import suijin.server.providers.lib as p
+        from suijin.server.providers.lib import generate
 
         monkeypatch.setenv("DEEPSEEK_API_KEY", "k")
         monkeypatch.setattr(p, "_stream_chat", lambda *a, **k: (0, "", "", None, "conn reset"))
@@ -170,8 +170,8 @@ class TestGenerateDeepSeek:
         assert result == "fallback ok"
 
     def test_retries_exhausted_falls_through(self, monkeypatch):
-        import suijin.modules.providers.lib as p
-        from suijin.modules.providers.lib import generate
+        import suijin.server.providers.lib as p
+        from suijin.server.providers.lib import generate
 
         monkeypatch.setenv("DEEPSEEK_API_KEY", "k")
         monkeypatch.setattr(p, "_stream_chat", lambda *a, **k: (500, "", "", None, "boom"))
@@ -181,8 +181,8 @@ class TestGenerateDeepSeek:
         assert "Error" in result
 
     def test_non_deepseek_model_remapped(self, monkeypatch):
-        import suijin.modules.providers.lib as p
-        from suijin.modules.providers.lib import generate
+        import suijin.server.providers.lib as p
+        from suijin.server.providers.lib import generate
 
         monkeypatch.setenv("DEEPSEEK_API_KEY", "k")
         sent = {}
@@ -201,7 +201,7 @@ class TestGenerateDeepSeek:
         assert sent["model"] == "deepseek-v4-flash"
 
     def test_unknown_provider(self, monkeypatch):
-        from suijin.modules.providers.lib import generate
+        from suijin.server.providers.lib import generate
 
         result = generate([{"role": "user", "content": "hi"}], {"provider": "not-a-real-provider"})
         assert "Unknown provider" in result
@@ -209,8 +209,8 @@ class TestGenerateDeepSeek:
     def test_on_delta_streams_reasoning_and_content(self, monkeypatch):
         """The streaming callback contract: reasoning and content deltas
         reach the UI live, in arrival order."""
-        import suijin.modules.providers.lib as p
-        from suijin.modules.providers.lib import generate
+        import suijin.server.providers.lib as p
+        from suijin.server.providers.lib import generate
 
         monkeypatch.setenv("DEEPSEEK_API_KEY", "k")
 
@@ -242,8 +242,8 @@ class TestGenerateAmd:
         the except target when the block ends, so every failed attempt raised NameError
         instead of sleeping and retrying; "Error: AMD API Timeout" was unreachable. An
         HTTP-class failure (500, no exception at all) hits the same line."""
-        import suijin.modules.providers.lib as p
-        from suijin.modules.providers.lib import generate
+        import suijin.server.providers.lib as p
+        from suijin.server.providers.lib import generate
 
         monkeypatch.setenv("AMD_API_KEY", "test-key")
         monkeypatch.setattr(p.time, "sleep", lambda s: None)
@@ -270,47 +270,47 @@ class TestGenerateAmd:
 
 class TestOracleDetectAnomaly:
     def test_http_500_high(self):
-        from suijin.modules.redteam.lib.intel.oracle import detect_anomaly
+        from suijin.server.redteam.lib.intel.oracle import detect_anomaly
 
         result = detect_anomaly("Internal Server Error", status_code=500)
         assert result["anomaly"] is True
         assert result["severity"] == "high"
 
     def test_http_403_waf(self):
-        from suijin.modules.redteam.lib.intel.oracle import detect_anomaly
+        from suijin.server.redteam.lib.intel.oracle import detect_anomaly
 
         result = detect_anomaly("Forbidden", status_code=403)
         assert result["anomaly"] is True
         assert result["severity"] == "medium"
 
     def test_length_delta(self):
-        from suijin.modules.redteam.lib.intel.oracle import detect_anomaly
+        from suijin.server.redteam.lib.intel.oracle import detect_anomaly
 
         result = detect_anomaly("a" * 500, baseline_len=100)
         assert result["anomaly"] is True
         assert any("body_length" in s for s in result["signals"])
 
     def test_elapsed_timeout(self):
-        from suijin.modules.redteam.lib.intel.oracle import detect_anomaly
+        from suijin.server.redteam.lib.intel.oracle import detect_anomaly
 
         result = detect_anomaly("ok", elapsed=20)
         assert result["anomaly"] is True
 
     def test_error_keywords(self):
-        from suijin.modules.redteam.lib.intel.oracle import detect_anomaly
+        from suijin.server.redteam.lib.intel.oracle import detect_anomaly
 
         result = detect_anomaly("SQL syntax error near SELECT")
         assert result["anomaly"] is True
         assert result["severity"] == "high"
 
     def test_payload_reflection(self):
-        from suijin.modules.redteam.lib.intel.oracle import detect_anomaly
+        from suijin.server.redteam.lib.intel.oracle import detect_anomaly
 
         result = detect_anomaly("echo <script>alert(1)</script>")
         assert result["anomaly"] is True
 
     def test_clean_response(self):
-        from suijin.modules.redteam.lib.intel.oracle import detect_anomaly
+        from suijin.server.redteam.lib.intel.oracle import detect_anomaly
 
         result = detect_anomaly("normal page content", status_code=200)
         assert result["anomaly"] is False
@@ -318,21 +318,21 @@ class TestOracleDetectAnomaly:
 
 class TestOraclePayloadMutations:
     def test_synonym_payload(self):
-        from suijin.modules.redteam.lib.intel.oracle import _make_synonym_payload
+        from suijin.server.redteam.lib.intel.oracle import _make_synonym_payload
 
         result = _make_synonym_payload("OR 1=1")
         assert isinstance(result, str)
         assert len(result) > 0
 
     def test_escaped_payload(self):
-        from suijin.modules.redteam.lib.intel.oracle import _make_escaped_payload
+        from suijin.server.redteam.lib.intel.oracle import _make_escaped_payload
 
         result = _make_escaped_payload("' OR 1=1")
         assert isinstance(result, str)
         assert "OR 1=1" in result
 
     def test_encoded_payload(self):
-        from suijin.modules.redteam.lib.intel.oracle import _make_encoded_payload
+        from suijin.server.redteam.lib.intel.oracle import _make_encoded_payload
 
         result = _make_encoded_payload("' OR 1=1")
         assert isinstance(result, str)
@@ -341,7 +341,7 @@ class TestOraclePayloadMutations:
 
 class TestOracleHypotheses:
     def test_heuristic_fallback_returns_three(self):
-        from suijin.modules.redteam.lib.intel.oracle import _heuristic_hypotheses
+        from suijin.server.redteam.lib.intel.oracle import _heuristic_hypotheses
 
         hyps = _heuristic_hypotheses("HTTP_500_backend_error: SQL syntax error", "' OR 1=1")
         assert isinstance(hyps, list)
@@ -351,14 +351,14 @@ class TestOracleHypotheses:
             assert "validation_payload" in h
 
     def test_generate_hypotheses_no_provider_uses_heuristic(self, monkeypatch):
-        from suijin.modules.redteam.lib.intel import oracle
+        from suijin.server.redteam.lib.intel import oracle
 
         monkeypatch.setattr(oracle, "_generate", None)
         hyps = oracle.generate_hypotheses("SQL syntax error", "payload")
         assert len(hyps) >= 1
 
     def test_generate_hypotheses_with_mocked_llm(self, monkeypatch):
-        from suijin.modules.redteam.lib.intel import oracle
+        from suijin.server.redteam.lib.intel import oracle
 
         def fake_generate(messages, config=None, **kwargs):
             return json.dumps(
@@ -381,7 +381,7 @@ class TestOracleHypotheses:
         assert hyps[0]["confidence"] == 0.8
 
     def test_generate_hypotheses_llm_error_falls_back(self, monkeypatch):
-        from suijin.modules.redteam.lib.intel import oracle
+        from suijin.server.redteam.lib.intel import oracle
 
         def fake_generate(messages, config=None, **kwargs):
             return "Error: API down"
@@ -394,7 +394,7 @@ class TestOracleHypotheses:
     # supervisor.py — verdict parsing, heuristics, evaluate loop
     # ═══════════════════════════════════════════════════════════════════════════════
     def _diag(self, exc):
-        from suijin.modules.providers.lib import _diagnose_transport
+        from suijin.server.providers.lib import _diagnose_transport
 
         return _diagnose_transport(exc)
 
@@ -427,8 +427,8 @@ class TestOracleHypotheses:
         diagnosed Error: string — the agent loop never sees a traceback."""
         import requests as rq
 
-        import suijin.modules.providers.lib as p
-        from suijin.modules.providers.lib import generate
+        import suijin.server.providers.lib as p
+        from suijin.server.providers.lib import generate
 
         monkeypatch.setenv("ZAI_API_KEY", "k")
         monkeypatch.setattr(p.time, "sleep", lambda s: None)

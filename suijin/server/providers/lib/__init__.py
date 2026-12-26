@@ -15,6 +15,7 @@ from rich.console import Console
 
 console = Console()
 import logging  # noqa: E402 — provider retry noise goes to logs, not the engagement console
+from suijin.server.platform.lib.swallow import best_effort
 
 logger = logging.getLogger("suijin.providers")
 
@@ -99,7 +100,7 @@ def _resolve_effort_tier(model: str, requested: str, provider: str = "") -> str:
     if want not in _EFFORT_LADDER:
         return ""
     with contextlib.suppress(Exception):
-        from suijin.modules.providers.lib.model_meta import supported_effort_levels
+        from suijin.server.providers.lib.model_meta import supported_effort_levels
 
         supported = [str(v).lower() for v in supported_effort_levels(provider or "zai", str(model or ""))]
         if not supported:
@@ -350,10 +351,10 @@ def _price_for(model, provider: str = ""):
     m = str(model).strip()
     # 1+2. live resolution (config first, then the catalog)
     with contextlib.suppress(Exception):
-        from suijin.modules.tools.lib.services import get as _service
+        from suijin.server.tools.lib.services import get as _service
 
         _cfg = _service("red_config") or {}
-        from suijin.modules.providers.lib.model_meta import resolve_pricing
+        from suijin.server.providers.lib.model_meta import resolve_pricing
 
         _pair = resolve_pricing(str(provider or _cfg.get("provider") or ""), m, _cfg)
         if _pair:
@@ -365,7 +366,7 @@ def _price_for(model, provider: str = ""):
         return MODEL_PRICING[m]
     # registry providers price their own default models
     with contextlib.suppress(Exception):
-        from suijin.modules.providers.lib.registry import PROVIDER_REGISTRY
+        from suijin.server.providers.lib.registry import PROVIDER_REGISTRY
 
         for _spec in PROVIDER_REGISTRY.values():
             if _spec.default_model and _spec.default_model.split("/")[-1].lower() in m.lower() and _spec.pricing:
@@ -408,7 +409,7 @@ def _flag_plan_billing():
     burn plan credits, not USD. The cost tally then carries
     plan_billing=True so displays can label dollars as PAYG-equivalent."""
     with contextlib.suppress(Exception):
-        from suijin.modules.tools.lib.services import get as _service
+        from suijin.server.tools.lib.services import get as _service
 
         _cfg = _service("red_config") or {}
         _prov = str(_cfg.get("provider") or "")
@@ -1034,7 +1035,7 @@ def provider_models_endpoint(provider, config=None):
     # boot; everything below reads the environment it finds.
     # --- registry ---
     with contextlib.suppress(Exception):
-        from suijin.modules.providers.lib.registry import PROVIDER_REGISTRY
+        from suijin.server.providers.lib.registry import PROVIDER_REGISTRY
 
         spec = PROVIDER_REGISTRY.get(provider)
         if spec is not None:
@@ -1087,7 +1088,7 @@ def provider_key_env(provider) -> str:
     if not provider:
         return ""
     with contextlib.suppress(Exception):
-        from suijin.modules.providers.lib.registry import PROVIDER_REGISTRY
+        from suijin.server.providers.lib.registry import PROVIDER_REGISTRY
 
         spec = PROVIDER_REGISTRY.get(provider)
         if spec is not None:
@@ -1095,8 +1096,8 @@ def provider_key_env(provider) -> str:
     with contextlib.suppress(Exception):
         # a connected dynamic provider's key: <NAME>_API_KEY (the Connect page
         # writes exactly this name into .env)
-        from suijin.modules.platform.lib.config_loader import load_config
-        from suijin.modules.providers.lib.registry import dynamic_provider_env_name
+        from suijin.server.platform.lib.config_loader import load_config
+        from suijin.server.providers.lib.registry import dynamic_provider_env_name
 
         if any(str(e.get("name", "")).strip() == provider for e in (load_config() or {}).get("custom_providers") or []):
             return dynamic_provider_env_name(provider)
@@ -1124,7 +1125,7 @@ def env_key(name: str) -> str:
     with contextlib.suppress(Exception):
         from pathlib import Path as _Path
 
-        from suijin.modules.platform.lib.config_loader import ENV_PATH as _ENV_PATH
+        from suijin.server.platform.lib.config_loader import ENV_PATH as _ENV_PATH
 
         for line in _Path(_ENV_PATH).read_text(encoding="utf-8").splitlines():
             line = line.strip()
@@ -1218,8 +1219,8 @@ def set_provider_key(provider, value: str) -> tuple[bool, str]:
         value = value[1:-1]
     if not value:
         return False, "no key given"
-    with contextlib.suppress(Exception):
-        from suijin.modules.platform.lib.config_loader import ENV_PATH
+    with best_effort("__init__.py:1222 ENV_PATH.write_text('\\n'.join(lines) + '\\n', encoding='utf-8"):
+        from suijin.server.platform.lib.config_loader import ENV_PATH
 
         lines = []
         replaced = False
@@ -1266,7 +1267,7 @@ def generate(
         # {"intelligence": "max"} threaded from the stream wrapper) used to
         # fall through to the deepseek default — silently spending the
         # wrong provider while the operator's config said otherwise.
-        from suijin.modules.tools.lib.services import get as _service
+        from suijin.server.tools.lib.services import get as _service
 
         _base = _service("red_config") or {}
         _merged = dict(_base)
@@ -1283,7 +1284,7 @@ def generate(
         prefix, bare = model_ref.split(":", 1)
         prefix = prefix.strip().lower()
         with contextlib.suppress(Exception):
-            from suijin.modules.providers.lib.registry import PROVIDER_REGISTRY as _PREFIX_REGISTRY
+            from suijin.server.providers.lib.registry import PROVIDER_REGISTRY as _PREFIX_REGISTRY
 
             if prefix and prefix != provider and prefix in _PREFIX_REGISTRY:
                 provider = prefix
@@ -1736,7 +1737,7 @@ def generate(
         return _run_provider_attempts(_zai_attempt, retries, _zai_exhaustion)
 
     # ---------- Registry providers (OpenAI-compatible table rows) ----------
-    from suijin.modules.providers.lib.registry import (
+    from suijin.server.providers.lib.registry import (
         PROVIDER_REGISTRY,
         ProviderSpec,
         resolve_custom_provider,
@@ -1754,7 +1755,7 @@ def generate(
         spec = resolve_dynamic_provider(provider, config)
         if spec is None:
             with contextlib.suppress(Exception):
-                from suijin.modules.platform.lib.config_loader import load_config
+                from suijin.server.platform.lib.config_loader import load_config
 
                 spec = resolve_dynamic_provider(provider, load_config() or {})
     if isinstance(spec, ProviderSpec):

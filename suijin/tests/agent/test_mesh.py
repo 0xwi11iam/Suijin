@@ -32,7 +32,7 @@ def live_peer():
 
 @pytest.fixture()
 def mesh_dir(tmp_path, monkeypatch):
-    import suijin.modules.agent.lib.mesh as mesh
+    import suijin.server.agent.lib.mesh as mesh
 
     monkeypatch.setattr(mesh, "MESH_DIR_OVERRIDE", tmp_path / "mesh")
     monkeypatch.setattr(mesh, "_node", {"me": None, "threads": []})
@@ -47,7 +47,7 @@ class TestFileLockConcurrency:
         """THE multi-window bug: unlocked read-modify-write meant last
         writer wins — findings vanished. Parallel writers under the lock
         must all land."""
-        from suijin.modules.platform.lib.filelock import atomic_write, locked
+        from suijin.server.platform.lib.filelock import atomic_write, locked
 
         p = tmp_path / "store.json"
         p.write_text(json.dumps({"n": 0}))
@@ -66,7 +66,7 @@ class TestFileLockConcurrency:
         assert json.loads(p.read_text())["n"] == N * 20
 
     def test_atomic_write_never_tears(self, tmp_path):
-        from suijin.modules.platform.lib.filelock import atomic_write
+        from suijin.server.platform.lib.filelock import atomic_write
 
         p = tmp_path / "f.json"
         big = json.dumps({"k": "x" * 50_000})
@@ -93,7 +93,7 @@ class TestFileLockConcurrency:
         assert not torn
 
     def test_kg_parallel_adds_all_land(self, tmp_path, monkeypatch):
-        import suijin.modules.redteam.lib.intel.knowledge_graph as kg
+        import suijin.server.redteam.lib.intel.knowledge_graph as kg
 
         monkeypatch.setattr(kg, "GRAPH_PATH", tmp_path / "kg.json")
         errors = []
@@ -117,7 +117,7 @@ class TestFileLockConcurrency:
 class TestMeshRegistry:
     def test_start_registers_and_peers_exclude_self(self, mesh_dir, live_peer):
         peer_pid = live_peer
-        import suijin.modules.agent.lib.mesh as mesh
+        import suijin.server.agent.lib.mesh as mesh
 
         mesh.start(summary="hunt example.com", phase="recon")
         me = json.loads((mesh_dir / f"{__import__('os').getpid()}.json").read_text())
@@ -133,7 +133,7 @@ class TestMeshRegistry:
     def test_stale_nodes_are_gc(self, mesh_dir):
         import time
 
-        import suijin.modules.agent.lib.mesh as mesh
+        import suijin.server.agent.lib.mesh as mesh
 
         (mesh_dir / "1.json").write_text(json.dumps({"pid": 1, "summary": "old", "beat": time.time() - 999}))
         assert mesh.peers(refresh_now=True) == []
@@ -141,7 +141,7 @@ class TestMeshRegistry:
     def test_stop_sweeps_chat_when_last(self, mesh_dir):
         import os
 
-        import suijin.modules.agent.lib.mesh as mesh
+        import suijin.server.agent.lib.mesh as mesh
 
         mesh.start(summary="solo")
         mesh.broadcast("hello from the only node")
@@ -153,7 +153,7 @@ class TestMeshRegistry:
 
 class TestMeshChat:
     def test_broadcast_and_render_last_ten(self, mesh_dir):
-        import suijin.modules.agent.lib.mesh as mesh
+        import suijin.server.agent.lib.mesh as mesh
 
         mesh.start(summary="a")
         for i in range(14):
@@ -169,7 +169,7 @@ class TestMeshChat:
         import os
         import time
 
-        import suijin.modules.agent.lib.mesh as mesh
+        import suijin.server.agent.lib.mesh as mesh
 
         me = os.getpid()
         peer_pid = live_peer
@@ -188,7 +188,7 @@ class TestMeshChat:
         """Mesh chat must never enter journals/trails/.sje — the runtime
         dir is the only home, and it sweeps with the last node."""
 
-        import suijin.modules.agent.lib.mesh as mesh
+        import suijin.server.agent.lib.mesh as mesh
 
         mesh.start(summary="x")
         mesh.broadcast("finding X confirmed")
@@ -198,7 +198,7 @@ class TestMeshChat:
     def test_read_peer_digest(self, mesh_dir, live_peer):
         import time
 
-        import suijin.modules.agent.lib.mesh as mesh
+        import suijin.server.agent.lib.mesh as mesh
 
         pid = live_peer
         (mesh_dir / f"{pid}.json").write_text(json.dumps({"pid": pid, "summary": "peer", "beat": time.time()}))
@@ -211,7 +211,7 @@ class TestMeshChat:
     def test_status_lists_nodes(self, mesh_dir, live_peer):
         import time
 
-        import suijin.modules.agent.lib.mesh as mesh
+        import suijin.server.agent.lib.mesh as mesh
 
         pid = live_peer
         (mesh_dir / f"{pid}.json").write_text(json.dumps({"pid": pid, "summary": "peer", "beat": time.time()}))
@@ -223,7 +223,7 @@ class TestMeshChat:
 
 class TestMeshTools:
     def test_dispatch_routes_the_four(self):
-        from suijin.modules.tools.lib.dispatch import route_tool
+        from suijin.server.tools.lib.dispatch import route_tool
 
         out = route_tool("mesh_broadcast", {"message": ""}, {})
         assert str(out).startswith("Error")  # empty message refused cleanly
@@ -235,7 +235,7 @@ class TestMeshInContext:
     def test_groupchat_rides_first_section(self, mesh_dir):
         import inspect
 
-        from suijin.modules.agent.lib.nodes import think_node
+        from suijin.server.agent.lib.nodes import think_node
 
         src = inspect.getsource(think_node)
         assert "_block_parts.insert(0, _mesh_block)" in src, "GC must be the FIRST section"
@@ -260,7 +260,7 @@ class TestMeshInContext:
             cu.UI_STATE["mesh_count"] = 0
 
     def test_doctrine_mentions_the_mesh(self):
-        from suijin.modules.agent.lib.prompts.base import engagement_order
+        from suijin.server.agent.lib.prompts.base import engagement_order
 
         order = engagement_order("hunt example.com")
         assert "MESH" in order and "mesh_broadcast" in order
@@ -276,7 +276,7 @@ class TestGhostNodes:
         ghost peer for up to 30s. The zero-signal probe settles it now."""
         import time
 
-        import suijin.modules.agent.lib.mesh as mesh
+        import suijin.server.agent.lib.mesh as mesh
 
         # pid 99999999 does not exist; beat is fresh
         (mesh_dir / "99999999.json").write_text(json.dumps({"pid": 99999999, "summary": "ghost", "beat": time.time()}))
@@ -285,7 +285,7 @@ class TestGhostNodes:
     def test_live_foreign_pid_is_visible(self, mesh_dir, live_peer):
         import time
 
-        import suijin.modules.agent.lib.mesh as mesh
+        import suijin.server.agent.lib.mesh as mesh
 
         pid = live_peer
         (mesh_dir / f"{pid}.json").write_text(json.dumps({"pid": pid, "summary": "live", "beat": time.time()}))
@@ -300,14 +300,14 @@ class TestMeshEncouragement:
     how-to, and the coach's unshared-finding fact."""
 
     def test_full_order_teaches_the_how(self):
-        from suijin.modules.agent.lib.prompts.base import engagement_order
+        from suijin.server.agent.lib.prompts.base import engagement_order
 
         order = engagement_order("hunt example.com")
         assert "mesh_status" in order and "mesh_broadcast" in order and "mesh_dm" in order and "mesh_read" in order
         assert "Communicating is part of the work" in order
 
     def test_compact_order_keeps_the_nudge(self):
-        from suijin.modules.agent.lib.prompts.base import engagement_order
+        from suijin.server.agent.lib.prompts.base import engagement_order
 
         slim = engagement_order("hunt example.com", compact=True)
         assert "MESH" in slim and "mesh_broadcast" in slim
@@ -315,7 +315,7 @@ class TestMeshEncouragement:
     def test_gc_header_explains_replying(self):
         import inspect
 
-        from suijin.modules.agent.lib.nodes import think_node
+        from suijin.server.agent.lib.nodes import think_node
 
         src = inspect.getsource(think_node)
         assert "You can reply: mesh_broadcast" in src
@@ -323,7 +323,7 @@ class TestMeshEncouragement:
     def test_join_notice_fires_once(self):
         import inspect
 
-        from suijin.modules.agent.lib.nodes import think_node
+        from suijin.server.agent.lib.nodes import think_node
 
         src = inspect.getsource(think_node)
         assert "_mesh_join_announced" in src, "no one-time join notice"

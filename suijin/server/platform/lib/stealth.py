@@ -144,7 +144,7 @@ def is_on(config: dict | None = None) -> bool:
     if config is not None:
         return bool(config.get("stealth", True))
     try:
-        from suijin.modules.platform.lib.config_loader import load_config
+        from suijin.server.platform.lib.config_loader import load_config
 
         return bool(load_config().get("stealth", True))
     except Exception:  # noqa: BLE001 — default stays ON, never breaks

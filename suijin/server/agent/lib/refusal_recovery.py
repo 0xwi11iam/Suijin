@@ -50,7 +50,7 @@ def is_refusal(text: str) -> bool:
 
 def recovery_message(state: dict) -> str:
     """The ONE answer a refusal gets: the record + the directive."""
-    from suijin.modules.agent.lib.authorization import authorization_block
+    from suijin.server.agent.lib.authorization import authorization_block
 
     record = authorization_block(state or {}).strip()
     body = (

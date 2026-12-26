@@ -10,7 +10,7 @@ import json
 
 import pytest
 
-from suijin.modules.providers import lib as providers
+from suijin.server.providers import lib as providers
 
 
 @pytest.fixture(autouse=True)
@@ -158,7 +158,7 @@ class TestZaiGenerate:
         # on the offline table there = approximate = priced False. The
         # exact path is simulated like its sibling pricing test.
         monkeypatch.setattr(
-            "suijin.modules.providers.lib.model_meta.resolve_pricing",
+            "suijin.server.providers.lib.model_meta.resolve_pricing",
             lambda provider, model, cfg=None: (1.4, 4.4),
         )
         monkeypatch.setattr(providers, "_HTTP", _FakeSession(_ok_response()))
@@ -257,27 +257,27 @@ class TestZaiConfig:
     """config plumbing: defaults, Pydantic validation, loader setdefault."""
 
     def test_redconfig_defaults_to_coding(self):
-        from suijin.modules.platform.lib.config_models import RedConfig
+        from suijin.server.platform.lib.config_models import RedConfig
 
         cfg = RedConfig(provider="zai")
         assert cfg.zai_endpoint == "coding"
         assert cfg.zai_model == "glm-5.3"
 
     def test_redconfig_accepts_paas_and_urls(self):
-        from suijin.modules.platform.lib.config_models import RedConfig
+        from suijin.server.platform.lib.config_models import RedConfig
 
         assert RedConfig(zai_endpoint="paas").zai_endpoint == "paas"
         assert RedConfig(zai_endpoint="PAAS").zai_endpoint == "paas"
         assert RedConfig(zai_endpoint="https://proxy.example.com/v1").zai_endpoint == "https://proxy.example.com/v1"
 
     def test_redconfig_rejects_unknown_endpoint(self):
-        from suijin.modules.platform.lib.config_models import RedConfig
+        from suijin.server.platform.lib.config_models import RedConfig
 
         with pytest.raises(Exception, match="zai_endpoint"):
             RedConfig(zai_endpoint="free-tier")
 
     def test_constants_default(self):
-        from suijin.modules.platform.lib.constants import ZAI_ENDPOINT
+        from suijin.server.platform.lib.constants import ZAI_ENDPOINT
 
         assert ZAI_ENDPOINT == "coding"
 
@@ -301,7 +301,7 @@ class TestZaiConfig:
         monkeypatch.setattr(cli, "_PKG_DIR", str(tmp_path))
         monkeypatch.setattr(cli, "_has_any_api_key", lambda _p: True)
         # Neutralize environment-dependent checks so run_doctor completes.
-        import suijin.modules.tools.lib.availability as _av
+        import suijin.server.tools.lib.availability as _av
 
         monkeypatch.setattr(_av, "which_any", lambda _b: "/bin/true")
         monkeypatch.setattr(cli, "REQUIRED_BINARIES", [])
@@ -332,13 +332,13 @@ class TestActiveModelResolution:
     }
 
     def test_zai_shows_glm_not_final_model_id(self):
-        from suijin.modules.redteam.lib.red.config_loader import active_model
+        from suijin.server.redteam.lib.red.config_loader import active_model
 
         cfg = {**self.DEFAULT_CFG, "provider": "zai"}
         assert active_model(cfg) == "glm-5.3"
 
     def test_every_provider_resolves_its_own_model(self):
-        from suijin.modules.redteam.lib.red.config_loader import active_model
+        from suijin.server.redteam.lib.red.config_loader import active_model
 
         for provider, expected in (
             ("zai", "glm-5.3"),
@@ -349,18 +349,18 @@ class TestActiveModelResolution:
             assert active_model({**self.DEFAULT_CFG, "provider": provider}) == expected
 
     def test_huggingface_keeps_final_model_id(self):
-        from suijin.modules.redteam.lib.red.config_loader import active_model
+        from suijin.server.redteam.lib.red.config_loader import active_model
 
         assert active_model({**self.DEFAULT_CFG, "provider": "huggingface"}) == "deepseek-ai/DeepSeek-V4-Flash"
 
     def test_zai_endpoint_variant_shows_model(self):
-        from suijin.modules.redteam.lib.red.config_loader import active_model
+        from suijin.server.redteam.lib.red.config_loader import active_model
 
         cfg = {**self.DEFAULT_CFG, "provider": "zai", "zai_model": "glm-5-turbo", "zai_endpoint": "paas"}
         assert active_model(cfg) == "glm-5-turbo"
 
     def test_missing_everything_is_auto(self):
-        from suijin.modules.redteam.lib.red.config_loader import active_model
+        from suijin.server.redteam.lib.red.config_loader import active_model
 
         assert active_model({}) == "auto"
         assert active_model(None) == "auto"
@@ -371,7 +371,7 @@ class TestActiveModelResolution:
         # is silent; this now asserts the no-spinner contract.
         import asyncio
 
-        from suijin.modules.redteam.lib.red import llm_client
+        from suijin.server.redteam.lib.red import llm_client
 
         monkeypatch.setattr(llm_client, "_generate", lambda msgs, cfg, on_delta=None: "ok")
         out = asyncio.run(

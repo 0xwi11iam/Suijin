@@ -25,6 +25,8 @@ import threading
 import time
 from pathlib import Path
 
+from suijin.server.platform.lib.swallow import best_effort
+
 GC_KEEP = 10  # messages rendered into context
 POLL_S = 5.0
 BEAT_S = 2.0
@@ -48,7 +50,7 @@ def mesh_dir() -> Path:
     v = globals().get("MESH_DIR_OVERRIDE")
     if v is not None:
         return Path(v)
-    from suijin.modules.platform.lib.workspace import runtime_root
+    from suijin.server.platform.lib.workspace import runtime_root
 
     d = runtime_root() / "mesh"
     d.mkdir(parents=True, exist_ok=True)
@@ -126,7 +128,7 @@ def _engagement_tag() -> str:
     if tag:
         return tag
     with contextlib.suppress(Exception):
-        from suijin.modules.platform.lib.workspace import current_engagement_slug
+        from suijin.server.platform.lib.workspace import current_engagement_slug
 
         return current_engagement_slug()
     return ""
@@ -153,7 +155,7 @@ def _visible_line(line: str, my_engagement: str) -> bool:
 def stop() -> None:
     """Unregister; sweep the runtime dir when the last node leaves; take
     the wire server and any tunnels down with us."""
-    with contextlib.suppress(Exception):
+    with best_effort('mesh.py:157 proc.terminate()'):
         (_node.get("stop") or threading.Event()).set()
         for proc in _node.pop("tunnels", []) or []:
             proc.terminate()
@@ -175,7 +177,7 @@ def stop() -> None:
 
 
 def _write_me(me: dict) -> None:
-    from suijin.modules.platform.lib.filelock import atomic_write
+    from suijin.server.platform.lib.filelock import atomic_write
 
     me["beat"] = time.time()
     atomic_write(_me_file(), json.dumps(me))
@@ -200,7 +202,7 @@ def set_phase(phase: str, silent: bool = False) -> None:
 def _announce_system(message: str) -> None:
     """A [system]-attributed line in the group chat — machine events
     (phase changes, confirmed exploits), not model speech."""
-    with contextlib.suppress(OSError):
+    with best_effort("mesh.py:204 f.write(f'{_stamp()}|{os.getpid()}|system|{_engagement_tag()"):
         mesh_dir().mkdir(parents=True, exist_ok=True)
         _rotate_gc()
         sys_p = _gc_log()
@@ -224,12 +226,12 @@ def refresh_runtime_block() -> None:
         return
     with contextlib.suppress(Exception):
         d = json.loads(p.read_text())
-        from suijin.modules.agent.lib.nodes.think_node import _runtime_status
+        from suijin.server.agent.lib.nodes.think_node import _runtime_status
 
         rt = _runtime_status()
         if rt:
             d["runtime"] = rt
-        from suijin.modules.platform.lib.filelock import atomic_write
+        from suijin.server.platform.lib.filelock import atomic_write
 
         atomic_write(p, json.dumps(d, default=str))
 
@@ -239,7 +241,7 @@ def publish_state(digest: dict) -> None:
     board/findings/footholds/phase — NEVER operator guidance or DMs)."""
     if _node["me"] is None:
         return
-    from suijin.modules.platform.lib.filelock import atomic_write
+    from suijin.server.platform.lib.filelock import atomic_write
 
     with contextlib.suppress(OSError):
         atomic_write(
@@ -260,11 +262,11 @@ def peers(refresh_now: bool = False) -> list[dict]:
     now = time.time()
     if refresh_now or now - _peers["at"] >= POLL_S:
         live = []
-        with contextlib.suppress(OSError):
+        with best_effort('mesh.py:264 os.kill(pid, 0)'):
             for f in mesh_dir().glob("*.json"):
                 if f.name.endswith("-state.json") or f.name == "remote-peers.json":
                     continue
-                with contextlib.suppress(Exception):
+                with best_effort('mesh.py:268 os.kill(pid, 0)'):
                     rec = json.loads(f.read_text())
                     pid = int(rec.get("pid") or 0)
                     if pid and pid != os.getpid() and now - float(rec.get("beat") or 0) < STALE_S:
@@ -320,9 +322,8 @@ def broadcast(message: str, name: str = "") -> str:
         return "Error: empty message"
 
     # publish to the bus (instant delivery to bus-connected agents)
-    _bus_publish(msg, name)
 
-    with contextlib.suppress(OSError):
+    with best_effort('mesh.py:326 f.write(f"{_stamp()}|{os.getpid()}|{name or \'agent\'}|{_engag'):
         mesh_dir().mkdir(parents=True, exist_ok=True)
         _rotate_gc()
         gc_p = _gc_log()
@@ -340,36 +341,12 @@ def broadcast(message: str, name: str = "") -> str:
     return "Error: mesh unavailable"
 
 
-_bus_client = None
-
-
-def _bus_publish(msg: str, name: str = "") -> None:
-    """Publish to the TCP bus if one is discoverable. Never raises."""
-    global _bus_client
-    with contextlib.suppress(Exception):
-        if _bus_client is None or not _bus_client.connected:
-            from suijin.server.mesh.bus import BusClient, discover_bus
-
-            addr = discover_bus()
-            if not addr:
-                return  # no coordinator running — file-only mode
-            _bus_client = BusClient()
-            if not _bus_client.connect(addr[0], addr[1], f"mesh-{os.getpid()}"):
-                _bus_client = None
-                return
-
-        _bus_client.publish(
-            f"/engagement/{_engagement_tag()}/findings",
-            {"from": name or "agent", "pid": os.getpid(), "msg": msg},
-        )
-
-
 def dm(other_pid: int, message: str, name: str = "") -> str:
     """Pairwise DM — only the pair's file; no other node reads it."""
     msg = str(message or "").strip().replace("\n", " ")[:400]
     if not msg:
         return "Error: empty message"
-    with contextlib.suppress(OSError):
+    with best_effort('mesh.py:373 f.write(f"{_stamp()}|{os.getpid()}|{name or \'agent\'}|{_engag'):
         mesh_dir().mkdir(parents=True, exist_ok=True)
         with _dm_file(int(other_pid)).open("a", encoding="utf-8") as f:
             f.write(f"{_stamp()}|{os.getpid()}|{name or 'agent'}|{_engagement_tag()}|{msg}\n")
@@ -821,7 +798,7 @@ def _register_remote(peer_id: str, record: dict) -> None:
     record = {**record, "peer_id": peer_id, "remote": True, "missed": 0, "at": time.time()}
     _remote_peers()[peer_id] = record
     with contextlib.suppress(Exception):
-        from suijin.modules.platform.lib.filelock import atomic_write
+        from suijin.server.platform.lib.filelock import atomic_write
 
         atomic_write(
             mesh_dir() / "remote-peers.json",
@@ -840,7 +817,7 @@ def _ping_remotes() -> None:
     the agent kept messaging ghosts. Now: 6 misses → SUSPECT (still
     listed, tagged); 12 misses (≈60s consecutive silence) → dropped.
     /connect again to rejoin either way."""
-    from suijin.modules.agent.lib import mesh_wire
+    from suijin.server.agent.lib import mesh_wire
 
     for peer_id, rec in list(_remote_peers().items()):
         try:
@@ -1015,7 +992,7 @@ def connect_remote(
     _node.setdefault("tunnels", []).append(proc)
 
     # wait for the forward to accept, then HELLO both directions
-    from suijin.modules.agent.lib import mesh_wire
+    from suijin.server.agent.lib import mesh_wire
 
     for _ in range(40):  # ≤8s for ssh to establish
         if proc.poll() is not None:
@@ -1069,7 +1046,7 @@ def connect_remote(
     # HELLO hit OUR OWN server — registering ourselves as the remote peer
     # (silent, corrosive). Impossible state: fail loudly instead.
     if int(their_me.get("pid") or 0) == os.getpid():
-        with contextlib.suppress(Exception):
+        with best_effort('mesh.py:1073 proc.terminate()'):
             proc.terminate()
         return "Error: HELLO was answered by THIS process — the tunnel wired into a loop (mesh bug; please report)"
     _register_remote(spec, {**their_me, "lp": lp})
@@ -1109,7 +1086,7 @@ def _handle_wire(req: dict) -> dict:
             f"{('REPLY ' + str(req.get('qid') or '')) if op == 'ASK_REPLY' else ''}"
             f"{str(req.get('text') or '')[:400]}\n"
         )
-        with contextlib.suppress(OSError):
+        with best_effort('mesh.py:1113 f.write(line)'):
             _wire_inbox().parent.mkdir(parents=True, exist_ok=True)
             with _wire_inbox().open("a", encoding="utf-8") as f:
                 f.write(line)
@@ -1124,7 +1101,7 @@ def _handle_wire(req: dict) -> dict:
             "question": str(req.get("question") or "")[:400],
             "at": time.time(),
         }
-        with contextlib.suppress(OSError):
+        with best_effort("mesh.py:1128 f.write(json.dumps(rec) + '\\n')"):
             _wire_asks().parent.mkdir(parents=True, exist_ok=True)
             with _wire_asks().open("a", encoding="utf-8") as f:
                 f.write(json.dumps(rec) + "\n")
@@ -1144,7 +1121,7 @@ def _wire_route(op: str, ref: str, **fields) -> str | None:
             break
     if rec is None:
         return None
-    from suijin.modules.agent.lib import mesh_wire
+    from suijin.server.agent.lib import mesh_wire
 
     try:
         reply = mesh_wire.request(
@@ -1161,7 +1138,7 @@ def _wire_route(op: str, ref: str, **fields) -> str | None:
 
 
 def _start_wire() -> None:
-    from suijin.modules.agent.lib.mesh_wire import MeshWireServer
+    from suijin.server.agent.lib.mesh_wire import MeshWireServer
 
     srv = MeshWireServer(mesh_key(), {"__any__": _handle_wire_dispatch})
     srv.start()
@@ -1207,7 +1184,7 @@ def ask_peer(ref: str, question: str) -> str:
         )
     import uuid
 
-    from suijin.modules.agent.lib import mesh_wire
+    from suijin.server.agent.lib import mesh_wire
 
     qid = uuid.uuid4().hex[:8]
     try:
@@ -1244,7 +1221,7 @@ def reply_to_ask(qid: str, text: str) -> str:
     rec = next((p for p in _remote_peers().values() if p.get("peer_id") == sender), None)
     if rec is None:
         return f"Error: asker {sender} is no longer connected"
-    from suijin.modules.agent.lib import mesh_wire
+    from suijin.server.agent.lib import mesh_wire
 
     try:
         mesh_wire.request(
@@ -1259,7 +1236,7 @@ def reply_to_ask(qid: str, text: str) -> str:
     except Exception as e:  # noqa: BLE001
         return f"Error: reply not delivered ({e})"
     # answered: remove from the inbox so it is not re-served
-    with contextlib.suppress(OSError):
+    with best_effort("mesh.py:1263 _wire_asks().write_text('\\n'.join(lines) + ('\\n' if lines el"):
         lines = [
             ln
             for ln in _wire_asks().read_text(encoding="utf-8", errors="replace").splitlines()

@@ -8,7 +8,7 @@ import pytest
 
 @pytest.fixture(autouse=True)
 def _ws(tmp_path, monkeypatch):
-    import suijin.modules.platform.lib.workspace as ws
+    import suijin.server.platform.lib.workspace as ws
 
     monkeypatch.setattr(ws, "WORKSPACE_DIR", tmp_path)
     ws._reset_engagement()  # hermetic: no engagement pinned from another test
@@ -20,14 +20,14 @@ class TestCoverageLaneDrift:
         """4 of 8 lanes instructed marks the ledger REJECTED
         (mass-assignment/business-logic/file-attacks/injection) — the
         completion gate's data was silently hollow."""
-        from suijin.modules.tools.lib.coverage import CLASSES
-        from suijin.modules.tools.lib.tester_fleet import TESTER_DOCTRINES, lane_coverage_class
+        from suijin.server.tools.lib.coverage import CLASSES
+        from suijin.server.tools.lib.tester_fleet import TESTER_DOCTRINES, lane_coverage_class
 
         for lane in TESTER_DOCTRINES:
             assert lane_coverage_class(lane) in CLASSES, lane
 
     def test_dispatch_task_uses_canonical_class(self):
-        from suijin.modules.tools.lib import tester_fleet as tf
+        from suijin.server.tools.lib import tester_fleet as tf
 
         out = json.loads(tf.dispatch_testers(url="http://t.local/login", lanes=["mass-assignment", "file-attacks"]))
         assert out["tasks"], "no tasks built"
@@ -60,7 +60,7 @@ class TestStaleUiState:
         # insurance directly: ui.stop() clears the stuck POC state
         from rich.console import Console
 
-        from suijin.modules.redteam.lib import redteamer as rt
+        from suijin.server.redteam.lib import redteamer as rt
 
         ui = rt._ui_cls() if hasattr(rt, "_ui_cls") else None
         if ui is None:
@@ -98,7 +98,7 @@ class TestOracleKgWrites:
             loader, "load_local_module", lambda name: _FakeKG() if name == "knowledge_graph" else _real(name)
         )
 
-        from suijin.modules.agent.lib import agent_graph as ag
+        from suijin.server.agent.lib import agent_graph as ag
 
         async def fake_think(state, generate_fn=None, route_tool_fn=None, config=None):
             return {
@@ -118,7 +118,7 @@ class TestOracleKgWrites:
         async def fake_hyps(snippet, state, generate_fn, original_payload=""):
             return [{"id": "H1", "hypothesis": "verbose sql error", "validation_payload": "?url=http://t/x&id=1'"}]
 
-        import suijin.modules.redteam.lib.intel.oracle as oracle
+        import suijin.server.redteam.lib.intel.oracle as oracle
 
         monkeypatch.setattr(oracle, "detect_anomaly", lambda t: "sql_error")
         monkeypatch.setattr(oracle, "generate_hypotheses_async", fake_hyps)
@@ -133,7 +133,7 @@ class TestSchemaFindings:
     def test_confirmed_writes_schema_finding(self):
         import asyncio
 
-        from suijin.modules.agent.lib.nodes import execute_tool_node as etn
+        from suijin.server.agent.lib.nodes import execute_tool_node as etn
 
         out = asyncio.run(
             etn.execute_tool_node(
@@ -149,7 +149,7 @@ class TestSchemaFindings:
             )
         )
         assert out["findings"][-1]["id"] == "EXP-007"
-        from suijin.modules.agent.lib.engagement import load_engagement_schema
+        from suijin.server.agent.lib.engagement import load_engagement_schema
 
         schema = load_engagement_schema()
         assert any(f.get("id") == "EXP-007" for f in schema.get("findings", []))
@@ -170,7 +170,7 @@ class TestConfigSeams:
     def test_execute_seam_carries_live_config(self):
         import asyncio
 
-        from suijin.modules.agent.lib import agent_graph as ag
+        from suijin.server.agent.lib import agent_graph as ag
 
         seen = []
 
@@ -196,7 +196,7 @@ class TestConfigSeams:
         subagent seam reads that tag when routing its own tools."""
         import asyncio
 
-        from suijin.modules.agent.lib import agent_graph as ag
+        from suijin.server.agent.lib import agent_graph as ag
 
         captured = {}
 
@@ -220,8 +220,8 @@ class TestSweeps:
     def test_stale_sje_tmp_swept_on_save(self, tmp_path, monkeypatch):
         import time
 
-        import suijin.modules.platform.lib.workspace as _ws
-        from suijin.modules.tools.lib import engagement_bundle as eb
+        import suijin.server.platform.lib.workspace as _ws
+        from suijin.server.tools.lib import engagement_bundle as eb
 
         _ws._reset_engagement()
         exports = _ws.engagement_dir() / "state"
@@ -236,7 +236,7 @@ class TestSweeps:
         assert not stale.exists()
 
     def test_battle_report_lands_in_workspace(self, tmp_path):
-        from suijin.modules.platform.lib.workspace import artifact_dir
+        from suijin.server.platform.lib.workspace import artifact_dir
 
         d = artifact_dir("reports")
         assert str(tmp_path) in str(d)

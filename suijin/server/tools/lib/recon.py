@@ -32,7 +32,7 @@ def parse_services(nmap_output: str) -> list[dict]:
 
 def version_to_cves(services: list[dict], config) -> list[tuple]:
     """Return (port, product, version, cve_text) for services with a version."""
-    from suijin.modules.tools.lib.intel import search_cve
+    from suijin.server.tools.lib.intel import search_cve
 
     results = []
     for s in services:

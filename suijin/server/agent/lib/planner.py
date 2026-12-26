@@ -20,7 +20,7 @@ import json
 
 def planner_system_prompt(state: dict) -> str:
     """The planner's contract — NO execution tools exist for it."""
-    from suijin.modules.agent.lib.rows import open_intents, snapshot
+    from suijin.server.agent.lib.rows import open_intents, snapshot
 
     out = [
         "You are the PLANNER of an authorized bug bounty engagement. You "
@@ -68,7 +68,7 @@ def parse_plan(raw: str) -> dict:
 def apply_plan(plan: dict) -> str:
     """Write the plan's intents into the rows; prove_goal is returned as
     the completion directive for the main loop to verify."""
-    from suijin.modules.agent.lib.rows import add_intent
+    from suijin.server.agent.lib.rows import add_intent
 
     added = []
     for i in plan.get("intents") or []:
@@ -84,7 +84,7 @@ def apply_plan(plan: dict) -> str:
 def should_wake_planner(state: dict) -> bool:
     """Fires when a worker finishes, a finding lands, or the queue is
     empty with an open goal (the empty-queue rule — must emit)."""
-    from suijin.modules.agent.lib.rows import open_intents
+    from suijin.server.agent.lib.rows import open_intents
 
     oi = open_intents()
     if not oi:

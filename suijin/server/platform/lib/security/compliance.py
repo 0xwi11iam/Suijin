@@ -28,7 +28,7 @@ KEYS_FILE = BASE_DIR / "access_keys.json"
 
 def _reports_dir():
 
-    from suijin.modules.platform.lib.workspace import artifact_dir as _ad
+    from suijin.server.platform.lib.workspace import artifact_dir as _ad
 
     return _ad("compliance_reports")
 

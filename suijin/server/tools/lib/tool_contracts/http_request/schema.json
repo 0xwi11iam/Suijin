@@ -1,13 +1,38 @@
 {
   "type": "object",
-  "required": ["url"],
+  "required": [
+    "url"
+  ],
   "additionalProperties": false,
   "properties": {
-    "url": {"type": "string", "description": "Full URL to request (http:// or https://)"},
-    "method": {"type": "string", "enum": ["GET", "POST", "PUT", "DELETE", "PATCH", "HEAD", "OPTIONS"], "description": "HTTP method (default GET)"},
-    "headers": {"type": "object", "description": "Dict of request headers"},
-    "body": {"type": "string", "description": "Request body (for POST/PUT/PATCH)"},
-    "timeout": {"type": "integer", "description": "Timeout in seconds (default 30)"},
-    "credential": {"type": "string", "description": "Named credential from the store — injected as Authorization/Cookie automatically. NEVER paste token literals into headers; store via creds_add and reference by name."}
+    "url": {
+      "type": "string",
+      "description": "Full URL to request (http:// or https://)"
+    },
+    "method": {
+      "type": "string",
+      "enum": [
+        "GET",
+        "POST",
+        "PUT",
+        "DELETE",
+        "PATCH",
+        "HEAD",
+        "OPTIONS"
+      ],
+      "description": "HTTP method (default GET)"
+    },
+    "headers": {
+      "type": "object",
+      "description": "Dict of request headers"
+    },
+    "body": {
+      "type": "string",
+      "description": "Request body (for POST/PUT/PATCH)"
+    },
+    "credential": {
+      "type": "string",
+      "description": "Named credential from the store \u2014 injected as Authorization/Cookie automatically. NEVER paste token literals into headers; store via creds_add and reference by name."
+    }
   }
 }

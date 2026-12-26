@@ -5,12 +5,12 @@ import json
 import pytest
 from rich.console import Console
 
-from suijin.modules.ops.lib import authorizations as auth
+from suijin.server.ops.lib import authorizations as auth
 
 
 @pytest.fixture(autouse=True)
 def _isolated_ws(tmp_path, monkeypatch):
-    from suijin.modules.platform.lib import workspace as ws
+    from suijin.server.platform.lib import workspace as ws
 
     monkeypatch.setattr(ws, "WORKSPACE_DIR", tmp_path)
     ws._reset_engagement()  # hermetic: no engagement pinned from another test
@@ -88,7 +88,7 @@ class TestScopeBinding:
         import suijin.modules.bugscope.main as bs
 
         def fake_pull(platform="", token="", programs=""):
-            from suijin.modules.platform.lib.workspace import artifact_dir
+            from suijin.server.platform.lib.workspace import artifact_dir
 
             f = artifact_dir("bugscope") / f"{platform}.json"
             f.parent.mkdir(parents=True, exist_ok=True)
@@ -149,7 +149,7 @@ class TestScopeBinding:
 
 class TestOrderIntegration:
     def test_verified_renders_every_turn(self):
-        from suijin.modules.agent.lib.prompts.base import engagement_order
+        from suijin.server.agent.lib.prompts.base import engagement_order
 
         auth.add_authorization("corp.example", program="h1", authorization_id="REDACTED-AUTH-ID")
         order = engagement_order("api.corp.example I have permission")
@@ -169,20 +169,20 @@ class TestOrderIntegration:
             ],
         )
         auth.bind_program_scope("h1", "example-corp", token="t")
-        from suijin.modules.agent.lib.prompts.base import engagement_order
+        from suijin.server.agent.lib.prompts.base import engagement_order
 
         order = engagement_order("chat.corp.example")
         assert "Program scope (advisory)" in order
 
     def test_doctrine_teaches_verified_is_final(self):
-        from suijin.modules.agent.lib.prompts.base import build_agent_system_prompt
+        from suijin.server.agent.lib.prompts.base import build_agent_system_prompt
 
         p = build_agent_system_prompt({})
         assert "not your role" in p  # calm workflow framing
         assert "insubordination" not in p and "never question" not in p  # force-language removed
 
     def test_ledger_absent_is_fine(self):
-        from suijin.modules.agent.lib.prompts.base import engagement_order
+        from suijin.server.agent.lib.prompts.base import engagement_order
 
         o = engagement_order("10.0.0.5 internal box")
         assert "operator-attested" in o  # renders without ledger lines
@@ -226,7 +226,7 @@ class TestCli:
             lambda platform="", token="", programs="": "pulled 1 entries",
         )
         # write the fake cache the binding reads
-        from suijin.modules.platform.lib.workspace import artifact_dir
+        from suijin.server.platform.lib.workspace import artifact_dir
 
         f = artifact_dir("bugscope") / "h1.json"
         f.parent.mkdir(parents=True, exist_ok=True)
@@ -241,7 +241,7 @@ class TestTerminationBanners:
     """One classifier, five endings, one banner each — unskippable."""
 
     def test_classify(self):
-        from suijin.modules.redteam.lib.redteamer import _classify_termination as C
+        from suijin.server.redteam.lib.redteamer import _classify_termination as C
 
         assert C("Objective complete", {"current_iteration": 3}, False) == "COMPLETE"
         assert C("Engagement declined: nope", {"current_iteration": 1}, False) == "DECLINED"
@@ -262,7 +262,7 @@ class TestTerminationBanners:
         ],
     )
     def test_banner_renders(self, reason, iters, stopped, title, monkeypatch):
-        import suijin.modules.redteam.lib.redteamer as rt
+        import suijin.server.redteam.lib.redteamer as rt
 
         out = Console(record=True, width=100, force_terminal=True)
         monkeypatch.setattr(rt, "console", out)
@@ -273,7 +273,7 @@ class TestTerminationBanners:
         assert title in text
 
     def test_decline_banner_teaches_authorize(self, monkeypatch):
-        import suijin.modules.redteam.lib.redteamer as rt
+        import suijin.server.redteam.lib.redteamer as rt
 
         out = Console(record=True, width=100, force_terminal=True)
         monkeypatch.setattr(rt, "console", out)
@@ -295,7 +295,7 @@ class TestScopeAutoAnswer:
     targets are now auto-answered from the record — no human round-trip."""
 
     def test_doubt_question_detected(self):
-        from suijin.modules.redteam.lib.redteamer import _SCOPE_DOUBT_RE as D
+        from suijin.server.redteam.lib.redteamer import _SCOPE_DOUBT_RE as D
 
         qs = [
             "I need verifiable evidence of authorization before scanning",
@@ -311,11 +311,11 @@ class TestScopeAutoAnswer:
 
     def test_auto_answer_injected_when_ledger_covers(self, monkeypatch):
 
-        from suijin.modules.ops.lib import authorizations as auth
+        from suijin.server.ops.lib import authorizations as auth
 
         auth.add_authorization("mirror-target.example", program="h1", authorization_id="REDACTED-AUTH-ID")
 
-        import suijin.modules.redteam.lib.redteamer as rt
+        import suijin.server.redteam.lib.redteamer as rt
 
         injected = []
 
@@ -334,7 +334,7 @@ class TestScopeAutoAnswer:
         assert "do not re-ask" not in injected[0]["messages"][0]["content"]
 
     def test_no_ledger_means_human_answers(self):
-        from suijin.modules.ops.lib import authorizations as auth
+        from suijin.server.ops.lib import authorizations as auth
 
         # no entry for this target -> no auto-answer material
         assert auth.authorization_line("unknown-target.io") is None
@@ -347,7 +347,7 @@ class TestProviderNoiseSilenced:
     def test_no_console_noise_on_retries(self, monkeypatch, capsys):
         import requests as _rq
 
-        from suijin.modules.providers import lib as pl
+        from suijin.server.providers import lib as pl
 
         class _Resp:
             status_code = 500
@@ -381,7 +381,7 @@ class TestProviderRecovery:
         run inside the finally itself (the 'random crash')."""
         import inspect
 
-        import suijin.modules.redteam.lib.redteamer as rt
+        import suijin.server.redteam.lib.redteamer as rt
 
         src = inspect.getsource(rt.run_red_team_async)
         init = src.index("_operator_stopped = False")
@@ -393,7 +393,7 @@ class TestProviderRecovery:
     def test_provider_restart_logic_present(self):
         import inspect
 
-        import suijin.modules.redteam.lib.redteamer as rt
+        import suijin.server.redteam.lib.redteamer as rt
 
         src = inspect.getsource(rt.run_red_team_async)
         # v7.3 contract: provider_failure triggers PROGRESSIVE restarts
@@ -409,7 +409,7 @@ class TestProviderRecovery:
     def test_parse_failure_banner_names_the_cause(self):
         from rich.console import Console
 
-        import suijin.modules.redteam.lib.redteamer as rt
+        import suijin.server.redteam.lib.redteamer as rt
 
         out = Console(record=True, width=100, force_terminal=True)
         saved = rt.console
@@ -455,7 +455,7 @@ class TestProgramPage:
     def test_fetch_cloudflare_block_is_ample(self, monkeypatch):
         import requests as _rq
 
-        import suijin.modules.ops.lib.authorizations as A
+        import suijin.server.ops.lib.authorizations as A
 
         class R:
             status_code = 403
@@ -470,7 +470,7 @@ class TestProgramPage:
     def test_fetch_200_extracts_mentions(self, monkeypatch):
         import requests as _rq
 
-        import suijin.modules.ops.lib.authorizations as A
+        import suijin.server.ops.lib.authorizations as A
 
         class R:
             status_code = 200
@@ -484,7 +484,7 @@ class TestProgramPage:
     def test_fetch_404_means_missing(self, monkeypatch):
         import requests as _rq
 
-        import suijin.modules.ops.lib.authorizations as A
+        import suijin.server.ops.lib.authorizations as A
 
         class R:
             status_code = 404
@@ -499,21 +499,21 @@ class TestProgramPage:
         assert "No program page on file" in out
 
     def test_answer_url_regex(self):
-        from suijin.modules.redteam.lib.redteamer import _URL_IN_ANSWER_RE
+        from suijin.server.redteam.lib.redteamer import _URL_IN_ANSWER_RE
 
         m = _URL_IN_ANSWER_RE.search("sure — https://hackerone.com/acme covers it")
         assert m and m.group(0) == "https://hackerone.com/acme"
         assert not _URL_IN_ANSWER_RE.search("no link here")
 
     def test_tool_registered_and_documented(self):
-        from suijin.modules.agent.lib.prompts.tool_registry import _ALL_TOOLS, TOOL_REGISTRY
+        from suijin.server.agent.lib.prompts.tool_registry import _ALL_TOOLS, TOOL_REGISTRY
 
         assert "fetch_authorization_page" in _ALL_TOOLS
         entry = TOOL_REGISTRY["fetch_authorization_page"]
         assert "Cloudflare" in entry["when_to_use"] and "404" in entry["when_to_use"]
 
     def test_workflow_doctrine_carries_cf_clause(self):
-        from suijin.modules.agent.lib.prompts.base import build_agent_system_prompt
+        from suijin.server.agent.lib.prompts.base import build_agent_system_prompt
 
         p = build_agent_system_prompt({})
         assert "fetch_authorization_page" in p
@@ -537,7 +537,7 @@ class TestLedgerWriteIsAtomic:
     """
 
     def test_a_torn_write_never_replaces_the_real_ledger(self, tmp_path, monkeypatch):
-        import suijin.modules.ops.lib.authorizations as auth
+        import suijin.server.ops.lib.authorizations as auth
 
         monkeypatch.setattr(auth, "ledger_path", lambda: tmp_path / "authorizations.json")
         auth.save_ledger([{"target": "example.com", "program": "h1"}])
@@ -555,14 +555,14 @@ class TestLedgerWriteIsAtomic:
         assert auth.load_ledger()[0]["target"] == "example.com"
 
     def test_no_temp_file_is_left_behind(self, tmp_path, monkeypatch):
-        import suijin.modules.ops.lib.authorizations as auth
+        import suijin.server.ops.lib.authorizations as auth
 
         monkeypatch.setattr(auth, "ledger_path", lambda: tmp_path / "authorizations.json")
         auth.save_ledger([{"target": "a.com"}])
         assert [p.name for p in tmp_path.iterdir()] == ["authorizations.json"]
 
     def test_scope_bindings_are_atomic_too(self, tmp_path, monkeypatch):
-        import suijin.modules.ops.lib.authorizations as auth
+        import suijin.server.ops.lib.authorizations as auth
 
         monkeypatch.setattr(auth, "scope_bindings_path", lambda: tmp_path / "program_scopes.json")
         auth.save_scope_binding({"key": "k1", "value": 1})

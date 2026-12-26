@@ -3,7 +3,7 @@
 
 from __future__ import annotations
 
-from suijin.modules.tools.lib.job_registry import (
+from suijin.server.tools.lib.job_registry import (
     cancel,
     list_jobs,
     output,

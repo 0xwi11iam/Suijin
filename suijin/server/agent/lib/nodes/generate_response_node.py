@@ -5,7 +5,7 @@ Ported and simplified from redamon/agentic/orchestrator_helpers/nodes/generate_r
 
 import logging
 
-from suijin.modules.agent.lib.state import (
+from suijin.server.agent.lib.state import (
     format_execution_trace,
     format_todo_list,
 )
@@ -47,7 +47,7 @@ Use the execution trace as your sole source of truth. Do not hallucinate finding
 
 
 def _json_dumps_safe(*a, **k):
-    from suijin.modules.platform.lib.helpers.json_utils import json_dumps_safe
+    from suijin.server.platform.lib.helpers.json_utils import json_dumps_safe
 
     return json_dumps_safe(*a, **k)
 

@@ -18,7 +18,6 @@ distinction rides every confirmation message.
 
 from __future__ import annotations
 
-import contextlib
 import os
 import time
 
@@ -78,51 +77,8 @@ def report_vuln_finding(
     evidence = str(evidence or "")[:4000]
     url = str(url or "")[:500]
     fid = f"find-{int(time.time()) % 100000}-{os.urandom(3).hex()}"
-    agent = os.environ.get("SUIJIN_IDENTITY", "")
-    now = time.time()
     wrote = False
-    board_error = ""
-
-    try:
-        import sqlite3
-
-        from suijin.server.swarm.coordinator import swarm_db_path
-
-        db = sqlite3.connect(str(swarm_db_path()), timeout=10)
-        try:
-            db.execute(
-                "INSERT INTO findings (id, title, status, severity, agent_id, engagement, created_at) "
-                "VALUES (?, ?, 'reported', ?, ?, ?, ?)",
-                (fid, f"[{vuln_type}] {title}"[:1000], severity, agent, target, now),
-            )
-            db.execute(
-                "INSERT INTO facts (id, summary, evidence, agent_id, engagement, created_at) "
-                "VALUES (?, ?, ?, ?, ?, ?)",
-                (f"fact-{os.urandom(3).hex()}",
-                 f"REPORTED {severity} {vuln_type}: {title} ({url or 'no url'})"[:300],
-                 evidence[:200], agent, target, now),
-            )
-            db.commit()
-        finally:
-            db.close()
-        wrote = True
-    except Exception as e:  # noqa: BLE001 — no board is normal on single-agent runs; a real failure is reported below
-        board_error = f"{type(e).__name__}: {str(e)[:160]}"
-
-    # THE BUS: findings flow to every node (host, boxed, remote) — the
-    # centralized-data directive. Live peers + any subscribed client hear it.
-    with contextlib.suppress(Exception):
-        from suijin.server.mesh.bus import BusClient
-        from suijin.server.swarm.lifecycle import _bus_addr
-
-        addr = _bus_addr()
-        if addr:
-            bc = BusClient()
-            if bc.connect(addr[0], addr[1], f"finder-{os.urandom(2).hex()}"):
-                bc.publish(f"/engagement/{target}/findings",
-                           {"severity": severity, "vuln_type": vuln_type,
-                            "title": title[:200], "url": url, "agent": agent})
-                bc.close()
+    board_error = "swarm board archived"
 
     fallback_note = ""
     if not wrote:

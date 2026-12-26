@@ -15,7 +15,7 @@ from pathlib import Path
 
 
 def _mem_dir() -> Path:
-    from suijin.modules.platform.lib.workspace import artifact_dir
+    from suijin.server.platform.lib.workspace import artifact_dir
 
     d = artifact_dir("memory")
     d.mkdir(parents=True, exist_ok=True)
@@ -47,7 +47,7 @@ def _locked_update(target: str, mutate) -> None:
     """Cross-process safe read-modify-write of a target's memory file
     (two terminal windows share this store; unlocked writes dropped
     each other's records)."""
-    from suijin.modules.platform.lib.filelock import atomic_write, locked
+    from suijin.server.platform.lib.filelock import atomic_write, locked
 
     f = _target_file(target)
     with locked(f):

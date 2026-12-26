@@ -209,7 +209,7 @@ class TestApiKeyRow:
     def test_api_key_env_is_resolved_by_the_provider_layer(self):
         """Nothing is hardcoded: registry providers answer from their spec,
         bespoke ones from the layer's own env lookups."""
-        from suijin.modules.providers.lib import provider_key_env
+        from suijin.server.providers.lib import provider_key_env
 
         assert provider_key_env("opencode") == "OPENCODE_API_KEY"  # a registry row
         assert provider_key_env("openrouter") == "OPENROUTER_API_KEY"
@@ -219,12 +219,12 @@ class TestApiKeyRow:
 
     def test_key_row_appears_under_the_model_and_is_masked(self, monkeypatch, tmp_path):
         import suijin.modules.console.lib.settings_tui as st
-        from suijin.modules.providers.lib import registry  # noqa: F401
+        from suijin.server.providers.lib import registry  # noqa: F401
 
         monkeypatch.setattr(st, "CONFIG_PATH", str(tmp_path / "config.json"))
         (tmp_path / "config.json").write_text(json.dumps({"provider": "opencode", "opencode_model": "glm-5.3"}))
         monkeypatch.setenv("OPENCODE_API_KEY", "sk-live-secret-value")
-        monkeypatch.setattr("suijin.modules.platform.lib.config_loader.load_env", lambda: None, raising=False)
+        monkeypatch.setattr("suijin.server.platform.lib.config_loader.load_env", lambda: None, raising=False)
         config = st.load_config()
         lines = [t for t, _r in st.screen_lines(config, cursor=0)]
         key_rows = [t for t in lines if "api_key" in t]
@@ -238,8 +238,8 @@ class TestApiKeyRow:
 
     def test_set_provider_key_writes_env_not_config(self, monkeypatch, tmp_path):
 
-        from suijin.modules.platform.lib import config_loader as cl
-        from suijin.modules.providers.lib import get_provider_key, set_provider_key
+        from suijin.server.platform.lib import config_loader as cl
+        from suijin.server.providers.lib import get_provider_key, set_provider_key
 
         env_path = tmp_path / ".env"
         env_path.write_text("EXISTING=1\nOPENCODE_API_KEY=old-key\n", encoding="utf-8")
@@ -260,7 +260,7 @@ class TestApiKeyRow:
         assert get_provider_key("opencode") == "sk-new-secret"
 
     def test_set_key_refuses_when_there_is_no_env_to_hold_it(self):
-        from suijin.modules.providers.lib import set_provider_key
+        from suijin.server.providers.lib import set_provider_key
 
         ok, message = set_provider_key("ollama", "x")
         assert not ok and "no API key" in message
@@ -298,7 +298,7 @@ sys.path.insert(0, {str(REPO)!r})
 import curses
 import suijin.modules.console.lib.settings_tui as st
 st.CONFIG_PATH = {str(cfg_path)!r}
-from suijin.modules.platform.lib import config_loader as cl
+from suijin.server.platform.lib import config_loader as cl
 cl.ENV_PATH = Path({str(env_path)!r})
 # down to the model, down to the key row, Enter, type, Enter, quit
 SCRIPT = [curses.KEY_DOWN] * 3 + [13] + [ord(c) for c in {secret!r}] + [13, ord("q")]  # effort row added

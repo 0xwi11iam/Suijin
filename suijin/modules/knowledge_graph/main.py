@@ -3,7 +3,7 @@ import importlib.util, os
 
 def _stealth_ua() -> str:
     try:
-        from suijin.modules.platform.lib.stealth import user_agent
+        from suijin.server.platform.lib.stealth import user_agent
 
         return user_agent()
     except Exception:  # standalone fallback
@@ -16,7 +16,7 @@ _tools = None
 def _get_tools():
     global _tools
     if _tools is None:
-        from suijin.modules.tools.lib import dispatch as _dispatch_mod
+        from suijin.server.tools.lib import dispatch as _dispatch_mod
 
         _tools = _dispatch_mod
     return _tools

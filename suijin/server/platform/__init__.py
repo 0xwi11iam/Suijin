@@ -28,13 +28,13 @@ class PlatformModule(Module):
         """Declare services — cheap, no I/O, no side effects."""
 
         def _load_config():
-            from suijin.modules.platform.lib.config_loader import load_config
+            from suijin.server.platform.lib.config_loader import load_config
 
             return load_config()
 
         ctx.register_service("config", _load_config)
         ctx.register_service("workspace", lambda: Path(ctx.workspace))
-        ctx.register_service("llm", lambda: __import__("suijin.modules.providers.lib", fromlist=["generate"]).generate)
+        ctx.register_service("llm", lambda: __import__("suijin.server.providers.lib", fromlist=["generate"]).generate)
 
         # (blue traffic scorer service lived here; blue team is
         # discontinued — returns at a later time)
@@ -43,8 +43,8 @@ class PlatformModule(Module):
         """One-time process init: module packs, workspace layout, dirs."""
         if self._initialized:
             return
-        from suijin.modules.platform.lib.runtime import init_runtime
-        from suijin.modules.platform.lib.workspace import ensure_workspace_layout
+        from suijin.server.platform.lib.runtime import init_runtime
+        from suijin.server.platform.lib.workspace import ensure_workspace_layout
 
         init_runtime()
         ensure_workspace_layout()

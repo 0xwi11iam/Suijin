@@ -19,10 +19,11 @@ import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from suijin.server.platform.lib.swallow import best_effort
 
 
 def _store_path() -> Path:
-    from suijin.modules.platform.lib.workspace import engagement_dir
+    from suijin.server.platform.lib.workspace import engagement_dir
 
     return Path(engagement_dir()) / "state" / "ssrf_hits.jsonl"
 
@@ -76,7 +77,7 @@ class _HitHandler(BaseHTTPRequestHandler):
             }
         )
         body = b"ok"
-        with contextlib.suppress(Exception):
+        with best_effort('attack_scripts.py:80 self.wfile.write(body)'):
             self.send_response(200)
             self.send_header("Content-Type", "text/plain")
             self.send_header("Content-Length", str(len(body)))

@@ -14,7 +14,7 @@ from pathlib import Path
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from suijin.modules.agent.lib import cheatsheet as cs  # noqa: E402
+from suijin.server.agent.lib import cheatsheet as cs  # noqa: E402
 
 
 @pytest.fixture()
@@ -107,7 +107,7 @@ class TestTheKillerCase:
         """The whole point: run one's failed JWT battery appears in run
         two's context — the next engagement skips the 22 calls."""
         # run one: the agent self-reports the dead battery
-        from suijin.modules.tools.lib.dispatch import route_tool
+        from suijin.server.tools.lib.dispatch import route_tool
 
         route_tool(
             "cheatsheet_note",
@@ -136,7 +136,7 @@ class TestContextInjection:
         the cheatsheet is live wiring — anything less is dead code."""
         import asyncio
 
-        from suijin.modules.agent.lib.nodes.think_node import think_node
+        from suijin.server.agent.lib.nodes.think_node import think_node
 
         cs.add("JWT gate kid=primary: alg:none + weak secrets dead; try HS256-with-cert", tag="jwt")
         seen = []
@@ -164,7 +164,7 @@ class TestContextInjection:
     def test_no_snippets_no_section(self, store, monkeypatch):
         import asyncio
 
-        from suijin.modules.agent.lib.nodes.think_node import think_node
+        from suijin.server.agent.lib.nodes.think_node import think_node
 
         seen = []
 

@@ -11,7 +11,7 @@ task-scoped subagent references.
 
 class TestCatalogDiet:
     def test_catalog_under_8k_chars(self):
-        from suijin.modules.agent.lib.prompts.tool_registry import build_tool_catalog_prompt
+        from suijin.server.agent.lib.prompts.tool_registry import build_tool_catalog_prompt
 
         for phase in ("informational", "exploitation", "post_exploitation"):
             c = build_tool_catalog_prompt(phase)
@@ -26,7 +26,7 @@ class TestCatalogDiet:
     def test_every_available_tool_still_listed_after_diet(self):
         """The diet's promise, capability-derived (2026-12-15): every tool the
         agent actually HAS is listed; nothing it lacks is advertised."""
-        from suijin.modules.agent.lib.prompts.tool_registry import (
+        from suijin.server.agent.lib.prompts.tool_registry import (
             TOOL_REGISTRY,
             available_catalog_context,
             build_tool_catalog_prompt,
@@ -48,7 +48,7 @@ class TestPrefixStability:
         """Prefix-cache friendliness: same state in, byte-identical static
         head out — any per-turn drift in the first N chars kills provider
         prefix caching for the whole engagement."""
-        from suijin.modules.agent.lib.prompts.base import build_agent_system_prompt
+        from suijin.server.agent.lib.prompts.base import build_agent_system_prompt
 
         st = {
             "objective": "pentest http://t.local",
@@ -70,9 +70,9 @@ class TestPrefixStability:
 
 class TestOffloadDigest:
     def test_threshold_is_8k_with_head_tail_digest(self, tmp_path, monkeypatch):
-        import suijin.modules.platform.lib.infra.output_offload as oo
-        import suijin.modules.platform.lib.infra.tool_offload_policy as pol
-        from suijin.modules.platform.lib import workspace as ws
+        import suijin.server.platform.lib.infra.output_offload as oo
+        import suijin.server.platform.lib.infra.tool_offload_policy as pol
+        from suijin.server.platform.lib import workspace as ws
 
         monkeypatch.setattr(ws, "WORKSPACE_DIR", tmp_path)
         ws._reset_engagement()  # hermetic: no engagement pinned from another test
@@ -89,7 +89,7 @@ class TestOffloadDigest:
 
 class TestSubagentScope:
     def test_scoped_reference_beats_full_and_keeps_task_tools(self):
-        from suijin.modules.agent.lib.nodes.subagent_node import _scope_tool_reference
+        from suijin.server.agent.lib.nodes.subagent_node import _scope_tool_reference
 
         lines = ["## TOOLS"]
         lines += [
@@ -112,7 +112,7 @@ class TestSubagentScope:
         assert "blue_block" not in scoped and "generate_report" not in scoped
 
     def test_no_signal_task_gets_the_full_reference(self):
-        from suijin.modules.agent.lib.nodes.subagent_node import _scope_tool_reference
+        from suijin.server.agent.lib.nodes.subagent_node import _scope_tool_reference
 
         full = "\n".join(f"- tool_{i}(a): does thing {i}" for i in range(40))
         assert _scope_tool_reference(full, "") == full or _scope_tool_reference(full, "zzz qqq vvv") == full

@@ -92,7 +92,7 @@ def record_send(req: dict) -> None:
 
 
 def _store_path() -> Path:
-    from suijin.modules.platform.lib.workspace import engagement_dir
+    from suijin.server.platform.lib.workspace import engagement_dir
 
     base = Path(engagement_dir())
     return base / "web_session.jsonl"

@@ -15,12 +15,12 @@ import pytest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", ".."))
 
-from suijin.modules.tools.lib.http_replay import (  # noqa: E402
+from suijin.server.tools.lib.http_replay import (  # noqa: E402
     _BUDGET,
     http_replay,
     register_credential,
 )
-from suijin.modules.tools.lib.tester_fleet import TESTER_DOCTRINES, dispatch_testers  # noqa: E402
+from suijin.server.tools.lib.tester_fleet import TESTER_DOCTRINES, dispatch_testers  # noqa: E402
 
 PUB = 5990  # edge (the whole stack rides NB_PORT_BASE=PUB)
 BASE = f"http://127.0.0.1:{PUB}"
@@ -31,8 +31,8 @@ def _hermetic(tmp_path_factory):
     """Pin ALL engagement-scoped stores. The path is computed ONCE —
     a lambda that calls mktemp() on every invocation creates a new dir
     each time, scattering reads/writes across phantom stores."""
-    from suijin.modules.tools.lib import coverage as cov
-    from suijin.modules.tools.lib import web_session as ws
+    from suijin.server.tools.lib import coverage as cov
+    from suijin.server.tools.lib import web_session as ws
 
     cov_store = tmp_path_factory.mktemp("cov") / "coverage.json"
     ws_store = tmp_path_factory.mktemp("wsess") / "web_session.jsonl"
@@ -83,7 +83,7 @@ class TestCrawl:
             mcp_browser_close()
             pytest.skip("chromium not available")
 
-        from suijin.modules.tools.lib.capture import crawl
+        from suijin.server.tools.lib.capture import crawl
 
         out = crawl(url=f"{BASE}/", max_pages=10)
         mcp_browser_close()
@@ -91,7 +91,7 @@ class TestCrawl:
         assert d["pages_crawled"] >= 1, d  # an API product: the surface is small
 
     def test_proxy_capture_starts(self, northbridge):
-        from suijin.modules.tools.lib.capture import proxy_capture
+        from suijin.server.tools.lib.capture import proxy_capture
 
         # port 0 = ephemeral: a fixed port collides with any leftover
         # listener (the bind used to fail silently inside the serve thread)
@@ -105,7 +105,7 @@ class TestCrawl:
 
 class TestSessionModel:
     def test_role_cycling_builds_idor_worklist(self, northbridge):
-        from suijin.modules.tools.lib.web_session import cross_credential_shortlist, web_session
+        from suijin.server.tools.lib.web_session import cross_credential_shortlist, web_session
 
         founder_tok = _login("founder@acme-demo.test", "Launch2026!strong")
         ops_tok = _login("ops@northbridge.test", "OpsInternal#2026")
@@ -125,7 +125,7 @@ class TestSessionModel:
         assert "worklist" in out.lower()
 
     def test_hidden_params_flags_role(self, northbridge):
-        from suijin.modules.tools.lib.web_session import hidden_params, record_ui_fields
+        from suijin.server.tools.lib.web_session import hidden_params, record_ui_fields
 
         # the profile UI exposes display_name only (there IS no UI — this
         # is an API; the session model records what the surface declares)
@@ -159,7 +159,7 @@ class TestDispatchChain:
         assert "authz" in d["lanes"], f"session creds should trigger authz: {d['lanes']}"
 
     def test_dispatch_without_session_no_authz(self, northbridge):
-        from suijin.modules.tools.lib import web_session as ws
+        from suijin.server.tools.lib import web_session as ws
 
         old = ws._store_path
         ws._store_path = lambda: Path("/tmp/_nonexistent_fleet_test.json")
@@ -273,13 +273,13 @@ class TestCoverageChain:
             "ssrf": "ssrf",
             "file-attacks": "upload",  # maps to upload/lfi
         }
-        from suijin.modules.tools.lib.coverage import CLASSES
+        from suijin.server.tools.lib.coverage import CLASSES
 
         for lane, cls in LANE_TO_COVERAGE.items():
             assert cls in CLASSES, f"lane {lane} → coverage class {cls} not in CLASSES"
 
     def test_coverage_gate_blocks_then_opens(self, northbridge):
-        from suijin.modules.tools.lib.coverage import asset_of, completion_blocked, mark
+        from suijin.server.tools.lib.coverage import asset_of, completion_blocked, mark
 
         ev = "verified by direct request and response diff — see traffic store"
         asset = asset_of(BASE)
@@ -306,7 +306,7 @@ class TestCoverageChain:
 
     def test_full_chain_crawl_to_gate(self, northbridge):
         """The pipeline: session → dispatch → probe → coverage → gate."""
-        from suijin.modules.tools.lib.coverage import asset_of, completion_blocked, mark, untested
+        from suijin.server.tools.lib.coverage import asset_of, completion_blocked, mark, untested
 
         asset = asset_of(BASE)
         ute_before = untested([asset], limit=20)

@@ -17,7 +17,7 @@ from pathlib import Path
 
 def _ws():
     """Platform workspace accessors, resolved lazily (module boundary rule)."""
-    from suijin.modules.platform.lib import workspace
+    from suijin.server.platform.lib import workspace
 
     return workspace
 
@@ -110,7 +110,7 @@ def watch_lines(lines: list[str], enrich=None) -> list[str]:
 
     Pure function so the CLI loop and tests share semantics.
     """
-    from suijin.modules.tools.lib.services import get as _service
+    from suijin.server.tools.lib.services import get as _service
 
     score_request = _service("traffic_scorer")
     if score_request is None:

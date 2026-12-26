@@ -10,7 +10,7 @@ The behavior change these tests pin:
 
 import pytest
 
-from suijin.modules.agent.lib.weaponization import (
+from suijin.server.agent.lib.weaponization import (
     BLOCKING_MIN_WEIGHT,
     CLASS_WEIGHTS,
     SATIATION_TRIVIA,
@@ -35,7 +35,7 @@ REAL_FINDING = {"title": "HIGH CVSS 8.2 : IDOR on /api/v1/users/{id}"}
 
 class TestClassWeights:
     def test_every_coverage_class_weighted(self):
-        from suijin.modules.tools.lib.coverage import CLASSES
+        from suijin.server.tools.lib.coverage import CLASSES
 
         for vc in CLASSES:
             assert vc in CLASS_WEIGHTS, f"{vc} has no weight"
@@ -157,7 +157,7 @@ class TestChainCandidates:
         assert chain_candidates({"findings": [{"title": "INFO : a"}, {"title": "LOW : b"}]}) == []
 
     def test_explicit_mark_clears(self):
-        from suijin.modules.agent.lib.weaponization import unexplored_candidates
+        from suijin.server.agent.lib.weaponization import unexplored_candidates
 
         cands = chain_candidates(self.PAIR_STATE)
         state = dict(self.PAIR_STATE)
@@ -167,12 +167,12 @@ class TestChainCandidates:
     def test_coverage_mark_clears(self, tmp_path, monkeypatch):
 
         monkeypatch.setenv("SUIJIN_WORKSPACE", str(tmp_path))
-        from suijin.modules.tools.lib import coverage as cov
+        from suijin.server.tools.lib import coverage as cov
 
         store = tmp_path / "coverage.json"
         cov._store_path = lambda: store
         cov.reset()
-        from suijin.modules.agent.lib.weaponization import unexplored_candidates
+        from suijin.server.agent.lib.weaponization import unexplored_candidates
 
         # mark one of the candidate's classes tested → cleared
         # (the mark itself must clear the ≥50-char N/A justification bar)
@@ -191,7 +191,7 @@ class TestRedFlags:
 
     @pytest.fixture(autouse=True)
     def _fresh_ledger(self, tmp_path):
-        from suijin.modules.tools.lib import coverage as cov
+        from suijin.server.tools.lib import coverage as cov
 
         store = tmp_path / "coverage.json"
         cov._store_path = lambda: store
@@ -205,7 +205,7 @@ class TestRedFlags:
         etc. as ACTION) and the implementation verbs (mark/note/gate)
         disagreed — marking through the tool was impossible. Both
         vocabularies now land a real cell."""
-        from suijin.modules.tools.lib.coverage import coverage_check
+        from suijin.server.tools.lib.coverage import coverage_check
 
         r1 = coverage_check(
             action="not_applicable",
@@ -254,14 +254,14 @@ class TestRedFlags:
         assert any("not_applicable" in f for f in flags)
 
 
-from suijin.modules.agent.lib.weaponization import chain_candidates, red_flags  # noqa: E402
+from suijin.server.agent.lib.weaponization import chain_candidates, red_flags  # noqa: E402
 
 
 class TestSeverityHonesty:
     """C (2026-10-20): the CODE sets severity from evidence presence."""
 
     def test_info_only_critical_capped(self):
-        from suijin.modules.tools.lib.exploit_catalog import _honesty_check
+        from suijin.server.tools.lib.exploit_catalog import _honesty_check
 
         e = {
             "system_severity": "critical",
@@ -274,7 +274,7 @@ class TestSeverityHonesty:
         assert e["system_severity"] == "medium" and "severity_note" in e
 
     def test_cvss_stands_but_noted(self):
-        from suijin.modules.tools.lib.exploit_catalog import _honesty_check
+        from suijin.server.tools.lib.exploit_catalog import _honesty_check
 
         e = {
             "system_severity": "high",
@@ -287,7 +287,7 @@ class TestSeverityHonesty:
         assert e["cvss"] == 9.1 and "severity_note" in e
 
     def test_impact_evidence_untouched(self):
-        from suijin.modules.tools.lib.exploit_catalog import _honesty_check
+        from suijin.server.tools.lib.exploit_catalog import _honesty_check
 
         e = {
             "system_severity": "critical",
@@ -308,7 +308,7 @@ class TestCoverageGateWeights:
         # the established hermetic pattern (test_wave4_gates): pin the
         # store path to scratch — env swaps don't work, the workspace
         # path is resolved at import time
-        from suijin.modules.tools.lib import coverage as cov
+        from suijin.server.tools.lib import coverage as cov
 
         store = tmp_path / "coverage.json"
         cov._store_path = lambda: store

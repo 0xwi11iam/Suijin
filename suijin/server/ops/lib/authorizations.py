@@ -42,7 +42,7 @@ def _cfg_dir():
     config dir (engagement code may write other corners of it; the
     authorization ledger lives in its own subdir and nothing else
     writes there)."""
-    from suijin.modules.platform.lib.workspace import WORKSPACE_DIR
+    from suijin.server.platform.lib.workspace import WORKSPACE_DIR
 
     cfg = WORKSPACE_DIR / "authorizations"
     cfg.mkdir(parents=True, exist_ok=True)
@@ -275,7 +275,7 @@ def bind_program_scope(platform: str, handle: str, token: str) -> dict:
 
 def _rows_for(platform: str, handle: str) -> list[dict]:
     """Read the platform's bugscope cache, filtered to one program."""
-    from suijin.modules.platform.lib.workspace import artifact_dir
+    from suijin.server.platform.lib.workspace import artifact_dir
 
     f = artifact_dir("bugscope") / f"{platform}.json"
     if not f.exists():
@@ -413,7 +413,7 @@ def fetch_page(target: str = "", url: str = "") -> str:
     import requests
 
     try:
-        from suijin.modules.platform.lib.stealth import browser_identity
+        from suijin.server.platform.lib.stealth import browser_identity
 
         headers = browser_identity()
     except Exception:  # noqa: BLE001 — standalone fallback

@@ -33,7 +33,7 @@ END;
 
 
 def traffic_db() -> Path:
-    from suijin.modules.platform.lib.workspace import state_dir
+    from suijin.server.platform.lib.workspace import state_dir
 
     d = state_dir() / "traffic"
     d.mkdir(parents=True, exist_ok=True)

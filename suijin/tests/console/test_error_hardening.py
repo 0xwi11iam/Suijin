@@ -12,7 +12,7 @@ import pytest
 
 class TestCliVerbGuard:
     def test_classifier_formats_one_clean_line(self, capsys):
-        from suijin.modules.platform.lib.error_handler import classify_and_handle
+        from suijin.server.platform.lib.error_handler import classify_and_handle
 
         info = classify_and_handle(RuntimeError("kaboom inside a verb"), context="command 'probe'")
         assert info["error_type"] == "RuntimeError" and "kaboom" in info["message"]
@@ -39,7 +39,7 @@ class TestGraphBootDegrades:
     def test_initialize_crash_degrades_not_dies(self):
         import asyncio
 
-        from suijin.modules.agent.lib.agent_graph import SuijinAgentGraph
+        from suijin.server.agent.lib.agent_graph import SuijinAgentGraph
 
         g = SuijinAgentGraph(
             generate_fn=None,
@@ -47,7 +47,7 @@ class TestGraphBootDegrades:
         )
         with pytest.MonkeyPatch.context() as mp:
             mp.setattr(
-                "suijin.modules.agent.lib.agent_graph.initialize_node",
+                "suijin.server.agent.lib.agent_graph.initialize_node",
                 lambda *a, **k: (_ for _ in ()).throw(RuntimeError("init exploded")),
             )
             out = asyncio.run(g._initialize({"_objective": "x"}))
@@ -59,7 +59,7 @@ class TestGraphBootDegrades:
         the old tool_name='none' dispatched a phantom TOOL NOT FOUND turn."""
         import asyncio
 
-        from suijin.modules.agent.lib.agent_graph import SuijinAgentGraph
+        from suijin.server.agent.lib.agent_graph import SuijinAgentGraph
 
         g = SuijinAgentGraph(generate_fn=None, route_tool_fn=None)
 
@@ -67,7 +67,7 @@ class TestGraphBootDegrades:
             raise RuntimeError("think exploded")
 
         with pytest.MonkeyPatch.context() as mp:
-            mp.setattr("suijin.modules.agent.lib.agent_graph.think_node", boom)
+            mp.setattr("suijin.server.agent.lib.agent_graph.think_node", boom)
             out = asyncio.run(g._think({"current_iteration": 1, "messages": []}))
         assert not out["_current_step"].get("tool_name")
         assert out.get("completion_reason") is None  # 1 failure ≠ run death

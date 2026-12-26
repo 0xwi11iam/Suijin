@@ -8,7 +8,7 @@ results drain on later turns; status nudges the agent back to work.
 import asyncio
 import json
 
-from suijin.modules.agent.lib.nodes import subagent_node as sn
+from suijin.server.agent.lib.nodes import subagent_node as sn
 
 
 def _gen_script(responses):
@@ -150,7 +150,7 @@ class TestNonBlockingAndDrain:
 
 class TestThinkIntegration:
     def test_deploy_via_think_is_instant_and_reports(self):
-        from suijin.modules.agent.lib.nodes.think_node import think_node
+        from suijin.server.agent.lib.nodes.think_node import think_node
 
         deploy = json.dumps(
             {
@@ -188,7 +188,7 @@ class TestStatusAndDrainHonesty:
         import asyncio
 
         async def go():
-            from suijin.modules.agent.lib.nodes.subagent_node import SubagentResult
+            from suijin.server.agent.lib.nodes.subagent_node import SubagentResult
 
             loop = asyncio.get_running_loop()
             pending = loop.create_future()  # agent B still flying
@@ -206,7 +206,7 @@ class TestStatusAndDrainHonesty:
         assert "[running] task B text" in out  # not `?`
 
     def test_status_failed_task_labeled_failed(self):
-        from suijin.modules.agent.lib.nodes.subagent_node import SubagentResult
+        from suijin.server.agent.lib.nodes.subagent_node import SubagentResult
 
         r = SubagentResult(subagent_id="s1", task="bad task", success=False, partial=False, findings="", steps=1)
         sn._FIRETEAMS["team-y"] = {"tasks": ["bad task"], "futures": [], "started": "", "results": [r]}
@@ -215,7 +215,7 @@ class TestStatusAndDrainHonesty:
     def test_drain_labels_total_failure_FAILED(self):
         import asyncio
 
-        from suijin.modules.agent.lib.nodes.subagent_node import SubagentResult
+        from suijin.server.agent.lib.nodes.subagent_node import SubagentResult
 
         async def go():
             loop = asyncio.get_running_loop()
@@ -233,7 +233,7 @@ class TestStatusAndDrainHonesty:
     def test_drain_timeout_partial_labeled(self):
         import asyncio
 
-        from suijin.modules.agent.lib.nodes.subagent_node import SubagentResult
+        from suijin.server.agent.lib.nodes.subagent_node import SubagentResult
 
         async def go():
             loop = asyncio.get_running_loop()

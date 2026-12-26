@@ -36,7 +36,7 @@ class TestToolParity:
         from suijin.modules.loader import discover_modules
 
         discover_modules()
-        from suijin.modules.tools.lib import dispatch
+        from suijin.server.tools.lib import dispatch
 
         ctx = _boot()
         try:
@@ -50,7 +50,7 @@ class TestToolParity:
         from suijin.modules.loader import discover_modules
 
         discover_modules()
-        from suijin.modules.tools.lib import dispatch
+        from suijin.server.tools.lib import dispatch
 
         cat = dispatch.get_tool_catalog()
         assert "HOW TO CALL ANY TOOL" in cat and '"action": "use_tool"' in cat
@@ -60,7 +60,7 @@ class TestToolParity:
 
 class TestPromptBudget:
     def test_full_system_prompt_under_budget(self):
-        from suijin.modules.agent.lib.prompts.base import build_agent_system_prompt
+        from suijin.server.agent.lib.prompts.base import build_agent_system_prompt
         from suijin.modules.loader import discover_modules
 
         discover_modules()
@@ -78,7 +78,7 @@ class TestPromptBudget:
         never left blind, even pre-boot."""
         import sys
 
-        from suijin.modules.tools.lib import dispatch
+        from suijin.server.tools.lib import dispatch
 
         # force the fallback by pretending there is no last context
         saved = sys.modules.get("suijin.kernel.controller").__dict__.get("_LAST_CONTEXT")

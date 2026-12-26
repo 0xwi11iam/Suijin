@@ -11,8 +11,8 @@ import pytest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", ".."))
 
-from suijin.modules.tools.lib.http_replay import http_replay, register_credential  # noqa: E402
-from suijin.modules.tools.lib.web_session import (  # noqa: E402
+from suijin.server.tools.lib.http_replay import http_replay, register_credential  # noqa: E402
+from suijin.server.tools.lib.web_session import (  # noqa: E402
     _endpoint_key,
     cross_credential_shortlist,
     hidden_params,
@@ -128,7 +128,7 @@ class TestRoleCycling:
 
 class TestToolSurface:
     def test_dispatch_route(self, citadel):
-        from suijin.modules.tools.lib.dispatch import route_tool
+        from suijin.server.tools.lib.dispatch import route_tool
 
         out = route_tool("web_session", {"action": "summary"}, {})
         assert "worklist" in str(out)
@@ -137,7 +137,7 @@ class TestToolSurface:
         # drive the real browser at the login page; the snapshot hook records fields
         pytest.importorskip("playwright", reason="playwright not installed")
         from suijin.modules.mcp_playwright.main import mcp_browser_close, mcp_browser_goto, mcp_browser_snapshot
-        from suijin.modules.tools.lib import web_session as ws
+        from suijin.server.tools.lib import web_session as ws
 
         goto = mcp_browser_goto(f"{BASE}/login")
         if not goto.startswith("Loaded"):

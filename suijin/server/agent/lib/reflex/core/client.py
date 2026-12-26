@@ -24,7 +24,7 @@ import json
 import time
 from typing import Callable
 
-from suijin.modules.agent.lib.reflex.core.questions import ABSTAIN, QSET_VERSION, get_question
+from suijin.server.agent.lib.reflex.core.questions import ABSTAIN, QSET_VERSION, get_question
 
 #: decision config defaults (config.json `decision` block overrides).
 #: ENGINE is laya-mlx by default (the operator's System One model): an

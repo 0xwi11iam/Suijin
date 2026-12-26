@@ -106,9 +106,12 @@ def test_medusa_to_suijin_migration(fake_machine, tmp_path):
     # the legacy dir may be moved away entirely
     assert not (home / ".medusa" / "repo" / "medusa").exists()
 
-    # 2. workspace data migrated: suijin_agent has the legacy reports
+    # 2. workspace data migrated: the legacy medusa_agent content lands in the
+    # workspace (~/.suijin/config — the v7.2 layout). No repo suijin_agent
+    # symlink exists anymore: the runtime retired it (it deletes stale ones).
     installed_repo = home / ".suijin" / "repo"
-    new_ws = installed_repo / "suijin_agent"
+    new_ws = home / ".suijin" / "config"
+    assert not (installed_repo / "suijin_agent").is_symlink()
     eng = new_ws / "outputs" / "reports" / "engagement.md"
     if not eng.exists():  # pre-first-run state (migration runs at runtime init)
         eng = new_ws / "reports" / "engagement.md"
@@ -140,7 +143,7 @@ def test_migration_via_python_layout_function(fake_machine, tmp_path):
     (legacy / "audit_trails").mkdir(parents=True)
     (legacy / "audit_trails" / "e.json").write_text("{}")
 
-    from suijin.modules.platform.lib.workspace import ensure_workspace_layout
+    from suijin.server.platform.lib.workspace import ensure_workspace_layout
 
     changed = ensure_workspace_layout(base_dir=src / "suijin", workspace_dir=src / "suijin_agent")
     assert changed is True

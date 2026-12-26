@@ -35,6 +35,8 @@ import time
 import uuid
 from pathlib import Path
 
+from suijin.server.platform.lib.swallow import best_effort
+
 STATES = ("creating", "running", "stopped", "archived")
 
 #: What a rename will rewrite by name inside the workspace. Its own text
@@ -82,10 +84,7 @@ def _write(row: dict) -> dict:
 
 
 def _audit(row: dict, action: str, details: dict | None = None) -> None:
-    from suijin.server.swarm import audit
-
-    with contextlib.suppress(Exception):
-        audit.append(_box_dir(row["id"]), f"box.{action}", "operator", details or {})
+    del row, action, details  # swarm audit trail was archived; registry writes are the record
 
 
 def listing(include_archived: bool = True) -> list[dict]:
@@ -171,7 +170,7 @@ def rename(box_id: str, new_name: str) -> dict:
     if names:
         for path in _sessions_root().rglob("*") if _sessions_root().is_dir() else []:
             if path.is_file() and path.suffix in _TEXT_SUFFIXES and path.name not in ("security.log", "box.json"):
-                with contextlib.suppress(OSError, UnicodeDecodeError):
+                with best_effort("box_registry.py:175 path.write_text(swept, encoding='utf-8')"):
                     text = path.read_text(encoding="utf-8")
                     swept = text
                     for old in reversed(names):
@@ -254,7 +253,7 @@ def delete(box_id: str) -> dict:
     with contextlib.suppress(Exception):
         _stop_container(row, force=True)
     for path in _sessions_root().glob("*/engagement.json") if _sessions_root().is_dir() else []:
-        with contextlib.suppress(Exception):
+        with best_effort("box_registry.py:258 path.write_text(json.dumps(meta, indent=2), encoding='utf-8'"):
             meta = json.loads(path.read_text(encoding="utf-8"))
             if str(meta.get("box") or "") == box_id:
                 meta.pop("box", None)

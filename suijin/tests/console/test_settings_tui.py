@@ -366,7 +366,7 @@ class TestLiveModelFetch:
 
     def test_endpoint_lives_in_the_provider_layer(self):
         """The TUI does not carry endpoints — it asks the layer."""
-        from suijin.modules.providers.lib import provider_models_endpoint
+        from suijin.server.providers.lib import provider_models_endpoint
 
         base, headers = provider_models_endpoint("opencode", {})
         assert base == "https://opencode.ai/zen/v1"

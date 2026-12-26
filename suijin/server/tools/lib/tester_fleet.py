@@ -181,7 +181,7 @@ def dispatch_testers(
         if not url:
             return "Error: url required"
         try:
-            from suijin.modules.tools.lib.web_session import cross_credential_shortlist
+            from suijin.server.tools.lib.web_session import cross_credential_shortlist
 
             session_creds = len({c for s in cross_credential_shortlist() for c in s.get("credentials", [])})
         except Exception:  # noqa: BLE001

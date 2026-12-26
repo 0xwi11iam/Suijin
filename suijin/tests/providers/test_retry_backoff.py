@@ -6,7 +6,7 @@ class failures now back off 5s·2^n (capped 30s); HTTP-class errors keep the
 fast 2s·2^n curve (failover is cheaper than waiting out a 429).
 """
 
-from suijin.modules.providers.lib import _retry_sleep, _transient_transport
+from suijin.server.providers.lib import _retry_sleep, _transient_transport
 
 
 class TestTransientTransport:

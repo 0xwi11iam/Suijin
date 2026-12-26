@@ -32,7 +32,7 @@ def derive_graph_state(events_path: str | Path, overlay: dict | None = None) -> 
     crash before the first session.start: the caller falls back to its
     in-memory state).
     """
-    from suijin.modules.agent.lib.event_log import replay
+    from suijin.server.agent.lib.event_log import replay
 
     state = dict(replay(events_path) or {})
     # replay() fabricates `execution_trace: []` even for an empty/absent

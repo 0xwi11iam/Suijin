@@ -27,7 +27,7 @@ def _config_path():
     v = globals().get("CONFIG_PATH")
     if v is not None:
         return v  # monkeypatched / set by the operator
-    from suijin.modules.platform.lib.workspace import WORKSPACE_DIR
+    from suijin.server.platform.lib.workspace import WORKSPACE_DIR
 
     return WORKSPACE_DIR / "notify.json"
 
@@ -86,9 +86,11 @@ def send(title: str, message: str, config: dict | None = None) -> list[str]:
 
 
 def write_example_config() -> str:
+    from suijin.server.platform.lib.workspace import WORKSPACE_DIR
+
     _config_path().write_text(
         json.dumps(
-            {"macos": False, "command": "", "file": str(BASE_DIR.parent / "suijin_agent" / "notifications.log")},
+            {"macos": False, "command": "", "file": str(WORKSPACE_DIR / "notifications.log")},
             indent=2,
         )
     )

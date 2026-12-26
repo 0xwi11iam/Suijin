@@ -9,7 +9,7 @@ engagement at iteration 1 ('harness demanding a valid action').
 import asyncio
 import json
 
-from suijin.modules.platform.lib.helpers.parsing import try_parse_llm_decision
+from suijin.server.platform.lib.helpers.parsing import try_parse_llm_decision
 
 
 class TestTolerantParsing:
@@ -46,7 +46,7 @@ class TestTolerantParsing:
 
 class TestThinkLoop:
     def _think(self, raw, state=None):
-        from suijin.modules.agent.lib.nodes.think_node import think_node
+        from suijin.server.agent.lib.nodes.think_node import think_node
 
         async def gen(messages, config=None, **kw):
             if isinstance(raw, list):
@@ -77,7 +77,7 @@ class TestThinkLoop:
         assert out["_current_step"]["tool_name"] == "search_kb"
 
     def test_retry_message_teaches_minimal_format(self):
-        from suijin.modules.agent.lib.nodes.think_node import think_node
+        from suijin.server.agent.lib.nodes.think_node import think_node
 
         seen = []
 
@@ -97,7 +97,7 @@ class TestContextWindowWiring:
     input headroom inside the window."""
 
     def _think_capturing(self, raw, config):
-        from suijin.modules.agent.lib.nodes.think_node import think_node
+        from suijin.server.agent.lib.nodes.think_node import think_node
 
         seen = []
 
@@ -126,7 +126,7 @@ class TestContextWindowWiring:
         assert seen and seen[0].get("max_tokens_per_request", 8000) == 8000
 
     def test_profiler_records_the_real_wire_payload(self):
-        from suijin.modules.agent.lib.profiler import record
+        from suijin.server.agent.lib.profiler import record
 
         st = {
             "messages": [{"role": "user", "content": "tiny state history"}],
@@ -142,7 +142,7 @@ class TestContextWindowWiring:
         assert prof["window_pct"] == 22.0
 
     def test_profiler_warns_over_80_percent(self):
-        from suijin.modules.agent.lib.profiler import render
+        from suijin.server.agent.lib.profiler import render
 
         st = {
             "_prompt_profile": {

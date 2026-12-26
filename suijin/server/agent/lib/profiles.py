@@ -189,7 +189,7 @@ def ensure_default_profiles() -> None:
     try:
         import json
 
-        from suijin.modules.platform.lib.workspace import profiles_root
+        from suijin.server.platform.lib.workspace import profiles_root
 
         for name, soul in DEFAULT_SOULS.items():
             d = profiles_root() / name
@@ -212,7 +212,7 @@ def list_profiles() -> list[str]:
     """Folder-backed profiles first (user-creatable), built-ins after, deduped."""
     names: list[str] = []
     try:
-        from suijin.modules.platform.lib.workspace import profiles_root
+        from suijin.server.platform.lib.workspace import profiles_root
 
         for d in sorted(profiles_root().iterdir()):
             if d.is_dir() and (d / "SOUL.md").is_file():
@@ -231,7 +231,7 @@ def _load_folder_profile(name: str) -> dict | None:
     try:
         import json
 
-        from suijin.modules.platform.lib.workspace import profiles_root
+        from suijin.server.platform.lib.workspace import profiles_root
 
         d = profiles_root() / name
         soul = d / "SOUL.md"
@@ -283,7 +283,7 @@ def _profile_folder_candidates(name: str) -> list[str]:
     the profiles dir (CTF == ctf == Ctf for folder lookup)."""
     cands = [name, name.lower()]
     try:
-        from suijin.modules.platform.lib.workspace import profiles_root
+        from suijin.server.platform.lib.workspace import profiles_root
 
         for d in profiles_root().iterdir():
             if d.is_dir() and d.name.lower() == name.lower() and d.name not in cands:

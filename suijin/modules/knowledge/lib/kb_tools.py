@@ -3,7 +3,7 @@
 find_wordlist    materialize SecLists wordlists from the cached tarball
 kb_stats         knowledge-base inventory for the agent
 suggest_exploit  service fingerprint -> GTFOBins + HackTricks lookups
-extract_payloads pull code blocks out of KB docs into suijin_agent/payloads/
+extract_payloads pull code blocks out of KB docs into the workspace payloads/
 wordlist_tool    merge / dedupe / length-filter wordlists
 mine_failures    cluster failure_db.json patterns so the agent stops repeating them
 anonymize_report scrub IPs / emails / tokens / keys before sharing a report
@@ -25,7 +25,7 @@ def _ws():
     """platform workspace accessors, resolved lazily (boundary rule: no
     module-level cross-module imports — knowledge requires platform via
     its manifest, not via import-time welding)."""
-    from suijin.modules.platform.lib import workspace
+    from suijin.server.platform.lib import workspace
 
     return workspace
 
@@ -38,7 +38,7 @@ def find_wordlist(keyword: str, extract: bool = True) -> str:
 
     Searches the KB index for seclists paths matching the keyword; with
     extract=True the full file is pulled out of the cached tarball into
-    suijin_agent/wordlists/ (the DB copy may be truncated for indexing).
+    the workspace wordlists/ (the DB copy may be truncated for indexing).
     """
     keyword = (keyword or "").strip()
     if not keyword:
@@ -76,9 +76,9 @@ def find_wordlist(keyword: str, extract: bool = True) -> str:
                 extracted.append(out)
         lines.append(note)
     if extracted:
-        lines.append("\nUse directly: ffuf -w suijin_agent/wordlists/<file> ...")
+        lines.append("\nUse directly: ffuf -w <workspace>/wordlists/<file> ...")
     else:
-        lines.append("\nPass extract=true (default) to materialize files into suijin_agent/wordlists/.")
+        lines.append("\nPass extract=true (default) to materialize files into the workspace wordlists/.")
     return "\n".join(lines)
 
 
@@ -97,7 +97,7 @@ def _extract_seclists_file(rel_path: str) -> str | None:
             if member is None:
                 return None
             data = tar.extractfile(member).read()
-        from suijin.modules.platform.lib.workspace import artifact_dir as _ad
+        from suijin.server.platform.lib.workspace import artifact_dir as _ad
 
         out_dir = _ad("wordlists")
         out_dir.mkdir(parents=True, exist_ok=True)
@@ -189,7 +189,7 @@ def suggest_exploit(service: str, version: str = "") -> str:
         out.append("  " + row[1].replace("\n", "\n  ")[:600])
 
     # 2/3. HackTricks + PayloadsAllTheThings FTS hits via search_kb
-    from suijin.modules.tools.lib.intel import search_kb  # tools module (slice 5)
+    from suijin.server.tools.lib.intel import search_kb  # tools module (slice 5)
 
     for source, label in (("hacktricks", "hacktricks"), ("payloads", "payloads")):
         res = search_kb(f"source:{source} {service}", limit=3)
@@ -225,13 +225,13 @@ _EXT_MAP = {
 
 
 def extract_payloads(keyword: str, max_payloads: int = 10) -> str:
-    """Pull runnable code blocks from matching KB docs into suijin_agent/payloads/."""
+    """Pull runnable code blocks from matching KB docs into the workspace payloads/."""
     keyword = (keyword or "").strip()
     if not keyword:
         return "Error: keyword required (e.g. 'reverse shell bash', 'sqli union bypass')."
     if not DB_PATH.exists():
         return "Knowledge base DISABLED. Run 'suijin pull kb' first."
-    from suijin.modules.tools.lib.intel import search_kb  # tools module (slice 5)
+    from suijin.server.tools.lib.intel import search_kb  # tools module (slice 5)
 
     res = search_kb(keyword, limit=5)
     if res.startswith("No matching"):
@@ -250,7 +250,7 @@ def extract_payloads(keyword: str, max_payloads: int = 10) -> str:
     except sqlite3.Error as e:
         return f"KB Error: {e}"
 
-    from suijin.modules.platform.lib.workspace import artifact_dir as _ad
+    from suijin.server.platform.lib.workspace import artifact_dir as _ad
 
     out_dir = _ad("payloads")
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -281,7 +281,7 @@ def extract_payloads(keyword: str, max_payloads: int = 10) -> str:
 
 
 def wordlist_tool(action: str, files: list | None = None, out: str = "", min_len: int = 1, max_len: int = 256) -> str:
-    """Merge / dedupe / length-filter wordlists into suijin_agent/wordlists/.
+    """Merge / dedupe / length-filter wordlists into the workspace wordlists/.
 
     actions: "dedupe" (keep first occurrence, preserve order),
              "merge" (concatenate + dedupe), "filter" (length window only).
@@ -291,7 +291,7 @@ def wordlist_tool(action: str, files: list | None = None, out: str = "", min_len
     if action not in ("dedupe", "merge", "filter"):
         return "Error: action must be dedupe, merge, or filter."
     if not files:
-        return "Error: files required — paths inside suijin_agent/ (e.g. wordlists/a.txt)."
+        return "Error: files required — workspace-relative paths (e.g. wordlists/a.txt)."
     if not out:
         out = "wordlists/merged_" + action + ".txt"
     min_len, max_len = sorted((max(1, int(min_len)), max(1, int(max_len))))
@@ -330,7 +330,7 @@ def mine_failures(max_clusters: int = 5) -> str:
     """Cluster failure_db.json entries so the agent stops repeating mistakes."""
     db = _ws().WORKSPACE_DIR / "failure_db.json"
     if not db.exists():
-        return "No failure history yet (suijin_agent/failure_db.json). Record failures with record_finding as you go."
+        return "No failure history yet (workspace failure_db.json). Record failures with record_finding as you go."
     try:
         entries = json.loads(db.read_text())
     except ValueError:
@@ -378,7 +378,7 @@ _SAFE_IPS = {"127.0.0.1", "0.0.0.0", "255.255.255.255"}
 def anonymize_report(file_path: str) -> str:
     """Scrub identifiers (IPs, emails, tokens, keys, JWTs) from a report file.
 
-    Writes the cleaned copy to suijin_agent/reports/anonymized/<name>.
+    Writes the cleaned copy to the workspace reports/anonymized/<name>.
     Flags (FLAG{...}) and localhost are preserved. Returns the output path
     plus a replacement count.
     """

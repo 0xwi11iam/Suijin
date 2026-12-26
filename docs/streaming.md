@@ -85,7 +85,7 @@ always visible no matter what is running:
 
 ## Engagement bundles (.sje)
 
-Every concluded engagement saves to `suijin_agent/outputs/exports/<name>.sje`
+Every concluded engagement saves to the engagement's state/ as `<name>.sje` (`suijin load <file.sje>` resumes it)
 — a hash-sealed zip carrying the graph state (messages, chain memory,
 phase, todos), the exploit catalogs (POCs + receipts), and the config
 (secrets stripped). Resume anytime:
@@ -100,7 +100,7 @@ refused with the exact reason.
 
 ## Engagement bundles (.sje)
 
-Every concluded engagement saves to suijin_agent/outputs/exports/NAME.sje
+Every concluded engagement saves to the engagement's state/NAME.sje
 — a hash-sealed zip carrying the graph state (messages, chain memory,
 phase, todos), the exploit catalogs (POCs + receipts), and the config
 (secrets stripped). Resume anytime:

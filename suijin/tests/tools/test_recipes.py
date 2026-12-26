@@ -2,7 +2,7 @@
 
 import json
 
-from suijin.modules.tools.lib.recipes import (
+from suijin.server.tools.lib.recipes import (
     BUILT_IN_RECIPES,
     mine_recipes,
     recipe_define,
@@ -21,7 +21,7 @@ def _fake_route(tool, args, config):
 
 class TestRecipes:
     def test_list_shows_builtins(self, tmp_path, monkeypatch):
-        from suijin.modules.platform.lib import workspace as ws
+        from suijin.server.platform.lib import workspace as ws
 
         monkeypatch.setattr(ws, "WORKSPACE_DIR", tmp_path)
         ws._reset_engagement()  # hermetic: no engagement pinned from another test
@@ -30,7 +30,7 @@ class TestRecipes:
             assert name in out
 
     def test_run_templates_target_and_chains_prev(self, tmp_path, monkeypatch):
-        from suijin.modules.platform.lib import workspace as ws
+        from suijin.server.platform.lib import workspace as ws
 
         monkeypatch.setattr(ws, "WORKSPACE_DIR", tmp_path)
         out = recipe_run("recon_web", "http://t.example", route_fn=_fake_route)
@@ -38,7 +38,7 @@ class TestRecipes:
         # non-optional first step ran with templated target
 
     def test_run_aborts_on_required_failure(self, tmp_path, monkeypatch):
-        from suijin.modules.platform.lib import workspace as ws
+        from suijin.server.platform.lib import workspace as ws
 
         monkeypatch.setattr(ws, "WORKSPACE_DIR", tmp_path)
 
@@ -49,7 +49,7 @@ class TestRecipes:
         assert "aborted at step 1" in out
 
     def test_define_and_run_user_recipe(self, tmp_path, monkeypatch):
-        from suijin.modules.platform.lib import workspace as ws
+        from suijin.server.platform.lib import workspace as ws
 
         monkeypatch.setattr(ws, "WORKSPACE_DIR", tmp_path)
         steps = json.dumps([{"tool": "extract_links", "args": {"html": "{prev}"}}, {"tool": "done_tool", "args": {}}])
@@ -63,7 +63,7 @@ class TestRecipes:
 
 class TestMiner:
     def test_mines_repeated_sequences(self, tmp_path, monkeypatch):
-        from suijin.modules.platform.lib import workspace as ws
+        from suijin.server.platform.lib import workspace as ws
 
         monkeypatch.setattr(ws, "WORKSPACE_DIR", tmp_path)
         ws._reset_engagement()
@@ -76,7 +76,7 @@ class TestMiner:
         assert "proposal" in out and "a -> b -> c" in out
 
     def test_no_history(self, tmp_path, monkeypatch):
-        from suijin.modules.platform.lib import workspace as ws
+        from suijin.server.platform.lib import workspace as ws
 
         monkeypatch.setattr(ws, "WORKSPACE_DIR", tmp_path)
         assert "No audit trails" in mine_recipes()

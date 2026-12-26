@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import re
 
-from suijin.modules.tools.lib.http_tools import http_request as _hr_http_request
+from suijin.server.tools.lib.http_tools import http_request as _hr_http_request
 
 _TOKEN_INPUT_RX = re.compile(
     r"<input[^>]+name=[\"']([A-Za-z0-9_\-\.]*(?:csrf|token|authenticity)[A-Za-z0-9_\-\.]*)[\"'][^>]*"

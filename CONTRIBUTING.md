@@ -7,14 +7,14 @@ Thank you for your interest in contributing! Suijin is an autonomous red-team se
 ### Prerequisites
 
 - **Python 3.10+** (developed on 3.14, CI tests 3.10/3.11/3.12)
-- **macOS / Linux** (Windows works but some tools are untested)
+- **macOS / Linux only — Windows is NOT supported**
 - **API key** (DeepSeek recommended; HuggingFace, Gemini, Anthropic also supported)
 
 ### Quick Start
 
 ```bash
 git clone https://github.com/0xwi11iam/Suijin.git
-cd suijin-security
+cd Suijin
 python3 -m venv .venv && source .venv/bin/activate
 pip install -r suijin/requirements.txt
 
@@ -29,27 +29,26 @@ python3 -m pytest suijin/tests/ -q
 
 ```
 suijin/
-├── core/           # State machine, red teamer, config, constants
-├── tools/          # 85-tool dispatch, guardrails, workspace, providers
-├── tests/          # pytest suite (7 files, 134 tests)
-├── lab/            # Deliberately vulnerable labs (25-endpoint Flask app, CloudBoard Next)
-├── skills/         # Attack skill definitions (SQLi, XSS, SSRF, SSTI, etc.)
-├── prompts/        # LLM system prompts (red team)
-└── main.py         # TUI entry point (Rich console)
-Modules/            # Tool wrappers (nmap, sqlmap, hydra, metasploit, etc.)
-suijin_agent/       # Agent workspace (outputs, payloads, scripts)
+├── kernel/         # the OS core (boot, registry, context) — stdlib-only
+├── server/         # the code: agent, tools, providers, redteam, box, api, platform
+├── modules/        # 138 tool packs + one-line shims to suijin.server.*
+├── lab/            # deliberately vulnerable labs (`suijin labs`)
+├── tests/          # pytest suite (280 files, ~3,700 tests)
+└── main.py         # TUI entrypoint (Docker ENTRYPOINT)
 ```
+The full layout and the module system live in ARCHITECTURE.md. The agent
+workspace is `~/.suijin` (config/ + engagements/ + logs/ + cache/).
 
 ## Development Workflow
 
 ### Running Tests
 
 ```bash
-# Full suite (~1 second)
+# Full suite (a few minutes)
 python3 -m pytest suijin/tests/ -q
 
 # Specific file
-python3 -m pytest suijin/tests/test_tools.py -v
+python3 -m pytest suijin/tests/tools/test_tools.py -v
 
 # Skip slow/AI tests
 python3 -m pytest suijin/tests/ -q -m "not slow and not ai"
@@ -86,7 +85,7 @@ pre-commit run --all-files
 main.py -> redteamer.py -> LangGraph State Machine
   ├── initialize     # Load config, skills, tools
   ├── think          # LLM ReAct loop with 7 action types
-  ├── execute_tool   # Dispatch to 85 tools
+  ├── execute_tool   # Dispatch through the tool route table (dispatch.py)
   └── generate_response  # Format output, update audit trail
 ```
 
@@ -98,17 +97,15 @@ See [`docs/adr/`](docs/adr/) for Architecture Decision Records:
 
 ## Adding a New Tool
 
-1. Create wrapper in `Modules/` (or use existing wrappers in `suijin/tools/`)
-2. Register in `suijin/tools/dispatch.py` tool routing table
+1. Scaffold a pack: `suijin module init` (a folder with manifest.json + main.py under `suijin/modules/`)
+2. The loader discovers it; tool routing is declared in the manifest (see ARCHITECTURE.md)
 3. Add skill definition in `suijin/skills/` if it's an attack technique
 4. Add tests in `suijin/tests/`
 
 ## Adding a New Attack Pattern Detector
 
-1. Add regex pattern to `_ATTACK_PATTERNS` in `suijin/core/blue/tui/feed.py`
-2. Set appropriate weight (1–5)
-3. Add test in `suijin/tests/test_blue_team.py`
-4. Update the pattern table in `README.md`
+Detectors live with the observation engine under `suijin/server/agent/lib/observation/`;
+follow the existing detector's shape and add tests beside it.
 
 ## Code Style
 
@@ -116,9 +113,9 @@ See [`docs/adr/`](docs/adr/) for Architecture Decision Records:
 - **Quotes**: Double quotes (configured in ruff)
 - **Error handling**: No bare `except:` — always `except Exception` with logging
 - **Types**: Use `from __future__ import annotations` for forward references
-- **Constants**: Use `suijin.core.constants` — never hardcode model IDs, ports, or thresholds
-- **Config**: Validate with Pydantic models in `suijin/core/config_models.py`
-- **Paths**: Use `suijin/core/paths.py` for tmp paths, `suijin/tools/workspace.py` for workspace paths
+- **Constants**: one constants module per concern — never hardcode model IDs, ports, or thresholds
+- **Config**: validate with the config models under `suijin/server/platform/lib/`
+- **Paths**: the workspace is `~/.suijin` — resolve everything through `suijin/server/platform/lib/workspace.py`
 
 ## Commit Conventions
 

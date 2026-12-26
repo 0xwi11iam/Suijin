@@ -73,7 +73,7 @@ class EngageBody(BaseModel):
 
 
 def _artifact_dir(name):
-    from suijin.modules.platform.lib.workspace import artifact_dir
+    from suijin.server.platform.lib.workspace import artifact_dir
 
     return artifact_dir(name)
 
@@ -166,9 +166,10 @@ def create_app(token: str | None = None) -> FastAPI:
 
     def _ctx():
         """Kernel ctx for tool serving. CRITICAL: workspace is ALWAYS the
-        platform WORKSPACE_DIR (suijin_agent) — an unanchored boot defaults
-        to Path.cwd() and scatters outputs/audit_trails/payloads/reports
-        into whatever directory the gateway was started from."""
+        platform WORKSPACE_DIR (~/.suijin/config; base ~/.suijin) — an
+        unanchored boot defaults to Path.cwd() and scatters
+        audit_trails/payloads/reports into whatever directory the gateway
+        was started from."""
         from suijin.kernel.controller import last_context
 
         ctx = last_context()
@@ -176,7 +177,7 @@ def create_app(token: str | None = None) -> FastAPI:
             from pathlib import Path as _P
 
             from suijin.kernel import controller
-            from suijin.modules.platform.lib.workspace import WORKSPACE_DIR
+            from suijin.server.platform.lib.workspace import WORKSPACE_DIR
 
             _pkg = _P(__file__).resolve().parents[3]
             ctx, _rep = controller.boot(
@@ -199,9 +200,9 @@ def create_app(token: str | None = None) -> FastAPI:
         from suijin.modules.knowledge.lib.kb import kb_status
 
         kb = kb_status() or {}
-        from suijin.modules.platform.lib.config_loader import load_config
-        from suijin.modules.platform.lib.stealth import is_on
-        from suijin.modules.redteam.lib.intel.kg_backend import backend_status
+        from suijin.server.platform.lib.config_loader import load_config
+        from suijin.server.platform.lib.stealth import is_on
+        from suijin.server.redteam.lib.intel.kg_backend import backend_status
 
         cfg = load_config()
         mods = Path(__file__).resolve().parents[3]
@@ -244,13 +245,13 @@ def create_app(token: str | None = None) -> FastAPI:
 
     @app.get("/api/usage")
     def usage(_: None = Depends(require_token)) -> dict:
-        from suijin.modules.providers.lib import get_usage
+        from suijin.server.providers.lib import get_usage
 
         return get_usage()
 
     @app.get("/api/findings")
     def findings(_: None = Depends(require_token)) -> dict:
-        from suijin.modules.redteam.lib.intel import knowledge_graph as kg
+        from suijin.server.redteam.lib.intel import knowledge_graph as kg
 
         out = {}
         for t in kg.get_all_targets():
@@ -260,7 +261,7 @@ def create_app(token: str | None = None) -> FastAPI:
     @app.get("/api/fireteam")
     def fireteam(_: None = Depends(require_token)) -> dict:
         """Live fireteam registry (file mirror written by the agent process)."""
-        from suijin.modules.agent.lib.nodes.subagent_node import _snapshot, _state_path
+        from suijin.server.agent.lib.nodes.subagent_node import _snapshot, _state_path
 
         try:
             if _state_path().exists():
@@ -275,13 +276,13 @@ def create_app(token: str | None = None) -> FastAPI:
 
     @app.get("/api/approvals")
     def approvals_list(_: None = Depends(require_token)) -> list[dict]:
-        from suijin.modules.ops.lib.approvals import list_approvals
+        from suijin.server.ops.lib.approvals import list_approvals
 
         return list_approvals()
 
     @app.post("/api/approvals/{item_id}")
     def approvals_decide(item_id: int, body: ApproveBody, _: None = Depends(require_token)) -> dict:
-        from suijin.modules.ops.lib.approvals import decide, list_approvals
+        from suijin.server.ops.lib.approvals import decide, list_approvals
 
         msg = decide(item_id, body.action == "approve", note=body.note)
         hit = next((a for a in list_approvals() if a["id"] == item_id), None)
@@ -310,7 +311,7 @@ def create_app(token: str | None = None) -> FastAPI:
     async def engage(body: EngageBody, _: None = Depends(require_token)) -> dict:
         import subprocess
 
-        from suijin.modules.ops.lib.engagement_templates import apply_template
+        from suijin.server.ops.lib.engagement_templates import apply_template
 
         cfg = dict(max_cost_usd=body.max_cost_usd)
         if body.template:
@@ -343,10 +344,10 @@ def create_app(token: str | None = None) -> FastAPI:
 
         async def pump() -> None:
             """Tail the audit JSONLs + the runner's live bus → frames."""
-            from suijin.modules.platform.lib.workspace import WORKSPACE_DIR
+            from suijin.server.platform.lib.workspace import WORKSPACE_DIR
 
             trails = _artifact_dir("audit_trails")
-            from suijin.modules.agent.lib.nodes.subagent_node import _state_path as _ft_path
+            from suijin.server.agent.lib.nodes.subagent_node import _state_path as _ft_path
 
             ft_path = _ft_path()
             offsets: dict[str, int] = {}
@@ -376,7 +377,7 @@ def create_app(token: str | None = None) -> FastAPI:
                         offsets[key] = f.stat().st_size
                 # cost ticker
                 try:
-                    from suijin.modules.providers.lib import get_usage
+                    from suijin.server.providers.lib import get_usage
 
                     u = get_usage()
                     cost = round(float(u.get("est_cost_usd", 0.0)), 4)
@@ -397,7 +398,7 @@ def create_app(token: str | None = None) -> FastAPI:
                     pass
                 # approvals/questions snapshots (cheap, small)
                 try:
-                    from suijin.modules.ops.lib.approvals import list_approvals
+                    from suijin.server.ops.lib.approvals import list_approvals
 
                     await ws.send_json({"kind": "approvals", "items": list_approvals()})
                 except Exception:  # noqa: BLE001
@@ -441,7 +442,7 @@ def sys_executable() -> str:
 
 
 def _ws_dir() -> Path:
-    from suijin.modules.platform.lib.workspace import state_dir
+    from suijin.server.platform.lib.workspace import state_dir
 
     return state_dir()
 

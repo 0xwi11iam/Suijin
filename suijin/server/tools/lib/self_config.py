@@ -37,7 +37,7 @@ def _known_providers() -> set[str]:
     if _PROVIDERS is None:
         base = {"deepseek", "zai", "gemini", "anthropic", "amd", "huggingface"}
         with contextlib.suppress(Exception):
-            from suijin.modules.providers.lib.registry import PROVIDER_REGISTRY
+            from suijin.server.providers.lib.registry import PROVIDER_REGISTRY
 
             base |= set(PROVIDER_REGISTRY)
         _PROVIDERS = base
@@ -130,7 +130,7 @@ def set_live_config(cfg: dict) -> None:
 def _config_path():
     from pathlib import Path
 
-    from suijin.modules.platform.lib.config_loader import CONFIG_PATH
+    from suijin.server.platform.lib.config_loader import CONFIG_PATH
 
     return Path(CONFIG_PATH)
 
@@ -182,7 +182,7 @@ def adjust_config(**changes) -> str:
             except OSError as e:
                 persist_error = f"{type(e).__name__}: {e}"
             try:
-                from suijin.modules.tools.lib.intel import write_note
+                from suijin.server.tools.lib.intel import write_note
 
                 write_note("config", f"agent self-adjusted: {', '.join(a.split(' (')[0] for a in applied)}")
             except Exception as e:  # noqa: BLE001
@@ -202,7 +202,7 @@ def adjust_config(**changes) -> str:
 
 
 def _show() -> str:
-    from suijin.modules.platform.lib.config_loader import load_config
+    from suijin.server.platform.lib.config_loader import load_config
 
     cfg = dict(load_config())
     live = _HOLDER.get("cfg") or {}

@@ -153,7 +153,7 @@ class TestArtifactListings:
     """reports / sessions read the canonical workspace — tmp-backed here."""
 
     def test_reports_listing(self, monkeypatch, tmp_path):
-        import suijin.modules.platform.lib.workspace as ws
+        import suijin.server.platform.lib.workspace as ws
 
         reports = tmp_path / "artifacts" / "reports"
         reports.mkdir(parents=True)
@@ -165,7 +165,7 @@ class TestArtifactListings:
         assert "eng_report.md" in out
 
     def test_reports_empty(self, monkeypatch, tmp_path):
-        import suijin.modules.platform.lib.workspace as ws
+        import suijin.server.platform.lib.workspace as ws
 
         monkeypatch.setattr(ws, "WORKSPACE_DIR", tmp_path)
         code, out = run_cli(["reports"])
@@ -173,7 +173,7 @@ class TestArtifactListings:
         assert "No reports yet" in out
 
     def test_sessions_listing_shows_objective(self, monkeypatch, tmp_path):
-        import suijin.modules.platform.lib.workspace as ws
+        import suijin.server.platform.lib.workspace as ws
 
         sessions = tmp_path / "artifacts" / "sessions"
         sessions.mkdir(parents=True)
@@ -185,7 +185,7 @@ class TestArtifactListings:
         assert "own the lab" in out
 
     def test_sessions_empty(self, monkeypatch, tmp_path):
-        import suijin.modules.platform.lib.workspace as ws
+        import suijin.server.platform.lib.workspace as ws
 
         monkeypatch.setattr(ws, "WORKSPACE_DIR", tmp_path)
         code, out = run_cli(["sessions"])
@@ -195,7 +195,7 @@ class TestArtifactListings:
 
 class TestDoctorWorkspaceRow:
     def test_doctor_includes_workspace_row(self, monkeypatch, capsys):
-        import suijin.modules.tools.lib.availability as _av
+        import suijin.server.tools.lib.availability as _av
 
         monkeypatch.setattr(_av, "which_any", lambda _b: "/bin/true")
         monkeypatch.setattr(cli, "REQUIRED_BINARIES", [])
@@ -211,8 +211,8 @@ class TestDoctorWorkspaceRow:
     def test_doctor_pack_dep_sweep_shows_hints(self, monkeypatch, capsys):
         """The manifest-driven sweep: every pack dep checked, misses get
         the OS-tailored install command, coverage row summarises."""
-        import suijin.modules.tools.lib.availability as _av
-        from suijin.modules.tools.lib import availability as av
+        import suijin.server.tools.lib.availability as _av
+        from suijin.server.tools.lib import availability as av
 
         monkeypatch.setattr(_av, "which_any", lambda _b: "/bin/true")
         monkeypatch.setattr(cli, "REQUIRED_BINARIES", [])

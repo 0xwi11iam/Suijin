@@ -35,13 +35,14 @@ import threading
 import time
 from pathlib import Path
 from urllib.parse import urlparse
+from suijin.server.platform.lib.swallow import best_effort
 
 _LOGIN_URL_RX = re.compile(r"(signin|servicelogin|/login|session/new|relogin|sso/login)", re.I)
 
 
 def _config_root() -> Path:
     try:
-        from suijin.modules.platform.lib.workspace import WORKSPACE_DIR
+        from suijin.server.platform.lib.workspace import WORKSPACE_DIR
 
         return Path(WORKSPACE_DIR)
     except Exception:  # loaded outside the suijin process
@@ -366,7 +367,7 @@ def live_session_browser(start_url: str = "", poll_seconds: float = 4.0) -> int:
     start = str(start_url or "").strip()
     if not start:
         with contextlib.suppress(Exception):
-            from suijin.modules.platform.lib.config_loader import load_config
+            from suijin.server.platform.lib.config_loader import load_config
 
             start = str(load_config().get("auth_start_url") or "").strip()
     print("  opening browser — log in to whatever you like, as much as you like.")
@@ -437,7 +438,7 @@ def live_session_browser(start_url: str = "", poll_seconds: float = 4.0) -> int:
             _flush(final=True)  # final cookie flush
             _capture_localstorage(ctx)  # SPA tokens live here
             ctx.close()
-        with contextlib.suppress(Exception):
+        with best_effort('auth_session.py:441 pw.stop()'):
             pw.stop()
     except KeyboardInterrupt:
         pass

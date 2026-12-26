@@ -9,7 +9,7 @@ tools both delegate to it.
 
 import time
 
-from suijin.modules.tools.lib import job_registry as jr
+from suijin.server.tools.lib import job_registry as jr
 
 
 class TestJobRegistry:
@@ -87,8 +87,8 @@ class TestJobRegistry:
 
     def test_node_delegates_to_registry(self):
         """execute_tool_node must use THE registry — no private copy."""
-        from suijin.modules.agent.lib.nodes import execute_tool_node as node
-        from suijin.modules.tools.lib import job_registry
+        from suijin.server.agent.lib.nodes import execute_tool_node as node
+        from suijin.server.tools.lib import job_registry
 
         assert node._jobs is job_registry._jobs
         assert node._job_lock is job_registry._job_lock
@@ -97,21 +97,21 @@ class TestJobRegistry:
         """tools/jobs.py must not import node privates anymore."""
         import inspect
 
-        from suijin.modules.tools.lib import jobs
+        from suijin.server.tools.lib import jobs
 
         src = inspect.getsource(jobs)
         assert "execute_tool_node" not in src, "jobs.py still reaches into the node"
 
     def test_runtime_dead_registry_gone(self):
         """runtime.py's dead _jobs/_job_lock must no longer exist."""
-        from suijin.modules.platform.lib import runtime as rt
+        from suijin.server.platform.lib import runtime as rt
 
         assert not hasattr(rt, "_jobs")
         assert not hasattr(rt, "_job_lock")
 
     def test_dispatch_reexports_alive(self):
         """dispatch's _jobs/_job_lock re-exports must point at THE registry."""
-        from suijin.modules.tools.lib import dispatch as dp
-        from suijin.modules.tools.lib import job_registry
+        from suijin.server.tools.lib import dispatch as dp
+        from suijin.server.tools.lib import job_registry
 
         assert dp._jobs is job_registry._jobs

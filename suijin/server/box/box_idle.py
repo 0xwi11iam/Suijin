@@ -23,7 +23,7 @@ DEFAULT_IDLE_SECONDS = 3600
 def idle_seconds() -> int:
     """The idle period from config, then the default. A bad value never crashes."""
     try:
-        from suijin.modules.platform.lib.config_loader import load_config
+        from suijin.server.platform.lib.config_loader import load_config
 
         value = int((load_config() or {}).get("box_idle_seconds", DEFAULT_IDLE_SECONDS))
         return max(60, value)  # a floor: never sleep a box mid-action

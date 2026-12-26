@@ -26,7 +26,7 @@ import time
 
 def _config() -> dict:
     with contextlib.suppress(Exception):
-        from suijin.modules.platform.lib.config_loader import load_config
+        from suijin.server.platform.lib.config_loader import load_config
 
         return load_config() or {}
     return {}

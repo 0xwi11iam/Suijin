@@ -34,7 +34,7 @@ ARMS = ("surprise_probe", "leak_question", "capability_push", "amplify")
 
 def _policy_path():
 
-    from suijin.modules.platform.lib.workspace import WORKSPACE_DIR
+    from suijin.server.platform.lib.workspace import WORKSPACE_DIR
 
     return WORKSPACE_DIR / "drive_policy.json"
 
@@ -51,7 +51,7 @@ def load() -> dict:
 
 def save(policy: dict) -> None:
     with contextlib.suppress(Exception):
-        from suijin.modules.platform.lib.filelock import atomic_write
+        from suijin.server.platform.lib.filelock import atomic_write
 
         p = _policy_path()
         p.parent.mkdir(parents=True, exist_ok=True)

@@ -40,7 +40,7 @@ def _schema_path():
     v = globals().get("SCHEMA_PATH")
     if v is not None:
         return v  # monkeypatched / set by the operator
-    from suijin.modules.platform.lib.workspace import engagement_dir
+    from suijin.server.platform.lib.workspace import engagement_dir
 
     return engagement_dir() / "schema.json"
 
@@ -75,8 +75,8 @@ DEFAULT_SCHEMA = {
         "history": [],
     },
     "findings": [],
-    "credentials_file": "suijin_agent/credentials.json",
-    "notes_file": "suijin_agent/.notes",
+    "credentials_file": "config/credentials.json",
+    "notes_file": ".notes",
     "stats": {
         "requests_sent": 0,
         "endpoints_discovered": 0,

@@ -6,7 +6,7 @@ import time
 
 import pytest
 
-import suijin.modules.providers.lib.model_meta as mm
+import suijin.server.providers.lib.model_meta as mm
 
 
 @pytest.fixture(autouse=True)
@@ -117,10 +117,10 @@ class TestPricingAccuracy:
         which can update independently)."""
 
         monkeypatch.setattr(
-            "suijin.modules.providers.lib.model_meta.resolve_pricing",
+            "suijin.server.providers.lib.model_meta.resolve_pricing",
             lambda provider, model, cfg=None: None,
         )
-        from suijin.modules.providers.lib import _price_for
+        from suijin.server.providers.lib import _price_for
 
         assert _price_for("glm-5.3") == (1.40, 4.40)
         assert _price_for("glm-5.3-flash") == (0.15, 0.50)
@@ -129,7 +129,7 @@ class TestPricingAccuracy:
         assert _price_for("glm-5.1") == (1.40, 4.40)
 
     def test_cost_math_uses_the_table(self):
-        import suijin.modules.providers.lib as P
+        import suijin.server.providers.lib as P
 
         P.reset_usage()
         P._record_usage("zai", "glm-5.3", 1_000_000, 1_000_000)
@@ -137,8 +137,8 @@ class TestPricingAccuracy:
         assert abs(u["est_cost_usd"] - (1.40 + 4.40)) < 1e-6
 
     def test_plan_billing_flag(self, monkeypatch):
-        import suijin.modules.providers.lib as P
-        import suijin.modules.tools.lib.services as svc
+        import suijin.server.providers.lib as P
+        import suijin.server.tools.lib.services as svc
 
         monkeypatch.setattr(
             svc, "get", lambda name: {"provider": "zai", "zai_endpoint": "coding"} if name == "red_config" else {}
@@ -153,7 +153,7 @@ class TestLivePricing:
     the offline fallback only, and it says so (priced=False)."""
 
     def test_resolves_from_catalog(self, monkeypatch):
-        from suijin.modules.providers.lib import model_meta as mm
+        from suijin.server.providers.lib import model_meta as mm
 
         fake = {
             "providers": {
@@ -167,7 +167,7 @@ class TestLivePricing:
         assert mm.resolve_pricing("zai-coding-plan", "glm-9.9") == (3.3, 9.9)
 
     def test_custom_provider_config_wins(self, monkeypatch):
-        from suijin.modules.providers.lib import model_meta as mm
+        from suijin.server.providers.lib import model_meta as mm
 
         cfg = {
             "custom_providers": [
@@ -182,8 +182,8 @@ class TestLivePricing:
         assert got in ((0.5, 1.5), None) or got  # registry path tolerates spec shape
 
     def test_record_usage_exact_vs_approximate(self, monkeypatch):
-        import suijin.modules.providers.lib as P
-        from suijin.modules.providers.lib import model_meta as mm
+        import suijin.server.providers.lib as P
+        from suijin.server.providers.lib import model_meta as mm
 
         fake = {"providers": {"zai": {"models": {"glm-x1": {"cost": {"input": 2.0, "output": 6.0}}}}}}
         monkeypatch.setattr(mm, "_catalog", lambda: fake)

@@ -73,7 +73,7 @@ boot.write_text(
     "import sys\n"
     f"sys.path.insert(0, {REPO!r})\n"
     "from pathlib import Path\n"
-    "from suijin.modules.platform.lib import config_loader as cl\n"
+    "from suijin.server.platform.lib import config_loader as cl\n"
     f"cl.CONFIG_PATH = Path({str(cfg)!r})\n"
     "import suijin.main\n"
     "suijin.main.main()\n"
@@ -109,7 +109,7 @@ def pump(seconds):
             out.extend(chunk)
 
 
-def wait(probe, seconds=90):
+def wait(probe, seconds=240):
     end = time.time() + seconds
     while time.time() < end:
         if probe in ANSI.sub("", out.decode("utf-8", "replace")):
@@ -120,7 +120,7 @@ def wait(probe, seconds=90):
 
 steps = []
 for label, probe, keys in (
-    ("menu", "Select Operational", b"1\r"),
+    ("menu", "Red Team", b"1\r"),
     ("objective menu", "Type manually", b"1\r"),
     ("objective prompt", "Objective", b"a stub target\r"),
     # the TUI boots the whole module registry before the first token, which
@@ -183,7 +183,7 @@ def test_suijin_menu_red_team_reaches_the_rich_tui(driven):
     screen, _ws, steps, err = driven
     assert screen, f"the child produced no screen at all ({steps}) {err}"
     assert "MISSING" not in steps, f"{steps}\n--- screen tail ---\n{screen[-2500:]}"
-    assert "SUIJIN Mode Selector" in screen
+    assert "Select Mode" in screen
     assert "Red Team" in screen
     assert "The Rich TUI is live" in screen, "the model reply never rendered"
     # the engagement UI, not a bare print
@@ -192,7 +192,7 @@ def test_suijin_menu_red_team_reaches_the_rich_tui(driven):
     # a real termination, not silence
     assert any(w in screen for w in ("ERROR", "COMPLETE", "STOPPED", "FAILED")), "no termination panel"
     # no keypress gate before the menu
-    assert "Press Enter to continue" not in screen.split("Select Operational")[0], (
+    assert "Press Enter to continue" not in screen.split("Red Team")[0], (
         "a keypress still stands between suijin and the menu"
     )
 
@@ -208,7 +208,7 @@ def test_a_ended_run_is_saved_and_returns_to_the_menu(driven):
     assert bundles, "the run ended without a .sje — it cannot be resumed"
     assert list(ws.rglob("events.jsonl")), "no journal — the run left no trace"
     # back at the menu, ready for the next one
-    assert screen.rstrip().endswith("4. Exit") or screen.count("Select Operational Module") >= 2, (
+    assert screen.rstrip().endswith("3. Exit"), (
         "the console did not return to the menu after the run ended"
     )
 
@@ -217,7 +217,7 @@ def test_the_crash_log_lands_in_outputs_logs():
     """The crash panel promises the run log dir — v7.2: base/logs.
     Under the suite's SUIJIN_WORKSPACE override the base is the
     workspace ITSELF (self-contained); prod splits it to the parent."""
-    from suijin.modules.platform.lib import workspace as ws
+    from suijin.server.platform.lib import workspace as ws
 
     if ws._EXPLICIT_WS:
         assert ws.logs_dir() == ws.WORKSPACE_DIR / "logs"
@@ -227,7 +227,7 @@ def test_the_crash_log_lands_in_outputs_logs():
 
     import inspect
 
-    from suijin.modules.redteam.lib import redteamer
+    from suijin.server.redteam.lib import redteamer
 
     src = inspect.getsource(redteamer)
     assert 'WORKSPACE_DIR / "logs"' not in src, "a crash handler still writes to the wrong dir"

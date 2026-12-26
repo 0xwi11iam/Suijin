@@ -13,7 +13,7 @@ import sys
 
 def _ws():
     """Platform workspace accessors, resolved lazily (module boundary rule)."""
-    from suijin.modules.platform.lib import workspace
+    from suijin.server.platform.lib import workspace
 
     return workspace
 
@@ -165,7 +165,7 @@ def _egress_guard(cmd: str) -> str | None:
 
 
 def execute_terminal(cmd, timeout=30, cwd=None):
-    """Shell execution gateway — scoped to suijin_agent/ workspace.
+    """Shell execution gateway — scoped to the workspace (~/.suijin).
 
     Commands that modify the global system (pip install, brew, apt, sudo, etc.)
     are intercepted and require explicit user approval before execution.
@@ -246,10 +246,10 @@ def execute_terminal(cmd, timeout=30, cwd=None):
             return f"SYSTEM OVERRIDE: Refusing to execute command. {my_pid} is the AI Agent's own Process ID. You must find the target application's PID."
 
         # Global-action gate: intercept dangerous commands
-        from suijin.modules.tools.lib.guardrails import is_dangerous
+        from suijin.server.tools.lib.guardrails import is_dangerous
 
         dangerous, pattern = is_dangerous(cmd)
-        from suijin.modules.tools.lib.guardrails import confirm_global_action
+        from suijin.server.tools.lib.guardrails import confirm_global_action
 
         if dangerous and not confirm_global_action(cmd, pattern):
             # BLOCK PSYCHOLOGY (2026-10-20, ARTEX guard/ adaptation): a
@@ -313,7 +313,7 @@ def execute_terminal(cmd, timeout=30, cwd=None):
         # same parallelism, just not machine-gun fast. Benign commands
         # and operator-throttled invocations pass through untouched.
         try:
-            from suijin.modules.platform.lib.stealth import sanitize_command
+            from suijin.server.platform.lib.stealth import sanitize_command
 
             if len(cmd_parts) > 1 and cmd_parts[0] != "/bin/sh":
                 cmd_parts = sanitize_command(cmd_parts)
@@ -330,7 +330,7 @@ def execute_terminal(cmd, timeout=30, cwd=None):
             env=env,
             command_text=cmd,
         )
-        from suijin.modules.platform.lib.runtime import truncate
+        from suijin.server.platform.lib.runtime import truncate
 
         out = result.format()
         # HONEST CONFINEMENT (operator 2026-12-15): the result says whether
@@ -370,7 +370,7 @@ def execute_terminal(cmd, timeout=30, cwd=None):
             # the exact command that works right now — the model's first
             # failure teaches instead of dead-ending.
             try:
-                from suijin.modules.tools.lib.alternates import annotate_missing_binary
+                from suijin.server.tools.lib.alternates import annotate_missing_binary
 
                 out = annotate_missing_binary(out)
             except Exception:  # noqa: BLE001

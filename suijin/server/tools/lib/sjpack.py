@@ -39,6 +39,7 @@ import tempfile
 import zipfile
 from datetime import datetime, timezone
 from pathlib import Path
+from suijin.server.platform.lib.swallow import best_effort
 
 FORMAT_VERSION = 1
 KIND_BY_EXT = {".sjm": "module", ".sja": "addon", ".sjp": "plugin"}
@@ -53,7 +54,7 @@ def _now() -> str:
 
 
 def _workspace_out(name: str) -> Path:
-    from suijin.modules.platform.lib.workspace import WORKSPACE_DIR
+    from suijin.server.platform.lib.workspace import WORKSPACE_DIR
 
     d = WORKSPACE_DIR / "packs"
     d.mkdir(parents=True, exist_ok=True)
@@ -69,7 +70,7 @@ def _stats() -> dict:
 
 
 def _bump(counter: str, pkg_id: str) -> None:
-    with contextlib.suppress(Exception):  # telemetry must never break an install
+    with best_effort("sjpack.py:73 _workspace_out('pack_stats.json').write_text(json.dumps(s, i"):  # telemetry must never break an install
         s = _stats()
         s.setdefault(counter, {})
         s[counter][pkg_id] = int(s[counter].get(pkg_id, 0)) + 1
@@ -149,7 +150,7 @@ def build(dir_path, note: str = "", out: str = "", author: str = "") -> dict:
     if not main_src:
         return {"error": "no main.py — nothing to install"}
 
-    from suijin.modules.platform.lib.safety.scan import scan_sources
+    from suijin.server.platform.lib.safety.scan import scan_sources
 
     sources = {str(p.relative_to(d)): p.read_text(errors="ignore") for p in _payload_files(d) if p.suffix == ".py"}
     scan = scan_sources(sources)
@@ -280,7 +281,7 @@ def _reserved_names() -> set:
     """Built-in tool ids + existing module folder ids — shadow guards."""
     reserved = set()
     with contextlib.suppress(Exception):
-        from suijin.modules.tools.lib.dispatch import _build_routes
+        from suijin.server.tools.lib.dispatch import _build_routes
 
         reserved |= set(_build_routes({}).keys())
     with contextlib.suppress(Exception):
@@ -318,7 +319,7 @@ def install(path, yes: bool = False, allow_unsafe: bool = False, console=None) -
         return {"error": f"unsafe package id {pkg_id!r}"}
 
     # ALWAYS re-scan source — the embedded advisory report is never trusted
-    from suijin.modules.platform.lib.safety.scan import scan_sources
+    from suijin.server.platform.lib.safety.scan import scan_sources
 
     with zipfile.ZipFile(p) as zf:
         reserved = _reserved_names() if kind in ("module", "addon") else set()
@@ -369,7 +370,7 @@ def install(path, yes: bool = False, allow_unsafe: bool = False, console=None) -
     # post-validate: broken pack => auto-uninstall
     if kind == "module":
         try:
-            from suijin.modules.tools.lib.module_sdk import validate_module
+            from suijin.server.tools.lib.module_sdk import validate_module
 
             ok, problems = validate_module(pkg_id, root=dest.parent)  # THIS install's root
             if not ok:
@@ -388,7 +389,7 @@ def _render_card(con, meta: dict, scan: dict, allow_unsafe: bool) -> None:
     from rich.table import Table
     from rich.text import Text
 
-    from suijin.modules.platform.lib.safety.scan import render_findings
+    from suijin.server.platform.lib.safety.scan import render_findings
 
     con.print(
         Panel(

@@ -38,7 +38,7 @@ Suijin is a **dual-use offensive/defensive security tool**. It is intended for a
 | Risk | Rationale | Mitigation |
 |---|---|---|
 | AI can execute shell commands | Core feature — the agent drives `nmap`, `sqlmap`, etc. | `guardrails.py` blocks destructive patterns (`rm -rf /`, `mkfs`, fork bombs); self-kill protection refuses to kill its own PID |
-| Workspace file writes | Agent needs a scratch area | `workspace.py` confines writes to `suijin_agent/` + `/tmp` allowlist; symlink-resolved boundary checks |
+| Workspace file writes | Agent needs a scratch area | `workspace.py` confines writes to the workspace (`~/.suijin`) + `/tmp` allowlist; symlink-resolved boundary checks |
 | LLM prompt injection via target content | Tool output enters prompts | `prompt_safety.py` wraps untrusted content with unforgeable boundary markers |
 | Gov/mil/edu targets | Not allowed | `hard_guardrail.py` blocks these domains |
 
@@ -52,5 +52,5 @@ Every push runs:
 
 - `pip-audit` — known CVE scan on Python dependencies
 - `ruff` — static analysis
-- pytest — 286 behavioral + integration tests including guardrail verification
-- Coverage gate (30% floor)
+- pytest — ~3,700 behavioral + integration tests including guardrail verification
+- Coverage is reported on every CI run (no merged floor gate)

@@ -39,7 +39,7 @@ if _pkg_parent not in sys.path:
     sys.path.insert(0, _pkg_parent)
 
 # Single source of truth: suijin/version.json (via the package __init__).
-from suijin.modules.platform.lib.workspace import artifact_dir as _ad  # noqa: E402 — console surface (boundary-exempt)
+from suijin.server.platform.lib.workspace import artifact_dir as _ad  # noqa: E402 — console surface (boundary-exempt)
 
 VERSION = None  # patchable seam; resolved lazily
 
@@ -57,7 +57,13 @@ _PKG_DIR = os.path.dirname(
     os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 )  # suijin/ package
 
-REQUIRED_BINARIES = ["nmap", "gobuster", "feroxbuster", "john", "curl"]
+REQUIRED_BINARIES = ["curl"]
+#: the arsenal — install.sh's core tier deliberately skips these ("50+
+#: pure-python tools work out of the box; add the arsenal later: re-run
+#: with --tools"), so a missing one is an honest warning, never a broken
+#: install verdict (field 2026-12-19: doctor failed a fresh CORE install
+#: the installer itself called ready).
+ARSENAL_BINARIES = ["nmap", "gobuster", "feroxbuster", "john"]
 # OPTIONAL_BINARIES retired: the sweep below checks EVERY dependency the
 # loaded packs declare (vendored + user ~/.suijin/modules) — the hardcoded
 # list went stale the moment a new pack landed.
@@ -78,8 +84,8 @@ def _fail(name, detail=""):
 
 
 def run_doctor() -> int:
-    from suijin.modules.platform.lib.runtime import init_runtime
-    from suijin.modules.tools.lib.availability import install_hint, which_any
+    from suijin.server.platform.lib.runtime import init_runtime
+    from suijin.server.tools.lib.availability import install_hint, which_any
 
     init_runtime()
     rows = []
@@ -161,11 +167,40 @@ def run_doctor() -> int:
                             _sc.unlink(missing_ok=True)
                         _got = _probe.stdout.strip()
                         _winner_pts_to_us = bool(_got) and _here in str(Path(_got).resolve())
+                        # DIRECT-PATH LAUNCHERS (install.sh generates `exec <python>
+                        # <tree>/suijin/modules/console/lib/cli.py "$@"`): the import
+                        # probe above resolves site-packages and false-alarms "stale
+                        # pip copy" on a fresh, CORRECT install (field 2026-12-19,
+                        # the migration e2e red gate). The launcher's own text names
+                        # the tree it runs — when it names THIS cli.py, that IS the
+                        # verdict, probe or no probe.
+                        if not _winner_pts_to_us:
+                            with contextlib.suppress(Exception):
+                                if str(_here) in Path(_winner).read_text(errors="replace"):
+                                    _winner_pts_to_us = True
             _shadowed = [x for x in _all if x != _winner]
             if _py is None and not _winner_pts_to_us:
                 pass  # a stub/non-python winner (tests, containers): no verdict
             elif _winner_pts_to_us:
                 rows.append(_ok("install", f"{_winner}"))
+            elif str(os.environ.get("SUIJIN_NO_PATH_EDIT") or os.environ.get("MEDUSA_NO_PATH_EDIT") or "").strip().lower() in (
+                "1",
+                "true",
+                "yes",
+            ):
+                # NO_PATH_EDIT (field 2026-12-19, the migration e2e red gate):
+                # the installer was told NOT to manage PATH, so whatever
+                # suijin is first on PATH belongs to another install by
+                # design. A verdict here would be wrong twice — report, don't
+                # fail: the sandbox/test install launches via its own path.
+                rows.append(
+                    _warn(
+                        "install",
+                        f"NO_PATH_EDIT set — PATH not managed by the installer; "
+                        f"this tree runs via its own launcher ({_here}). "
+                        f"On-PATH winner: {_winner}",
+                    )
+                )
             else:
                 rows.append(
                     _fail(
@@ -211,7 +246,7 @@ def run_doctor() -> int:
     # FOLDER HEALTH: verify the two-folder layout at the ACTUAL workspace
     # (honors SUIJIN_WORKSPACE — the distro-run catch: this row used to
     # probe the machine home and cry wolf under an override)
-    import suijin.modules.platform.lib.workspace as ws
+    import suijin.server.platform.lib.workspace as ws
 
     _cfg_dir = ws.WORKSPACE_DIR
     _eng_dir = ws.engagements_root()
@@ -246,7 +281,7 @@ def run_doctor() -> int:
     # KG backend status — which storage answers (json default / neo4j
     # switch), and whether the selected backend is actually ALIVE
     try:
-        from suijin.modules.redteam.lib.intel.kg_backend import backend_status
+        from suijin.server.redteam.lib.intel.kg_backend import backend_status
 
         line = backend_status()
         if "DOWN" in line or "misconfigured" in line:
@@ -258,7 +293,7 @@ def run_doctor() -> int:
 
     # Provider failover telemetry (D29) — informational
     try:
-        from suijin.modules.providers.lib import FAILOVER_STATS as _fs
+        from suijin.server.providers.lib import FAILOVER_STATS as _fs
 
         if _fs["chains"]:
             note = f"{_fs['chains']} chains: {_fs['primary_ok']} primary-ok, {_fs['failovers']} failovers, {_fs['all_down']} all-down"
@@ -273,7 +308,7 @@ def run_doctor() -> int:
     # Context window resolution (the model_meta chain: config override →
     # models.dev fetch → 1M fallback) — the budgets scale from this
     try:
-        from suijin.modules.providers.lib.model_meta import window_status
+        from suijin.server.providers.lib.model_meta import window_status
 
         _cfg = {}
         with contextlib.suppress(Exception):
@@ -296,6 +331,18 @@ def run_doctor() -> int:
         else:
             rows.append(_fail(f"bin/{b}", f"not found — {install_hint(b)}"))
             critical += 1
+    # Arsenal binaries — optional by the installer's own contract
+    for b in ARSENAL_BINARIES:
+        p = which_any(b)
+        if p:
+            rows.append(_ok(f"bin/{b}", p))
+        else:
+            rows.append(
+                _warn(
+                    f"bin/{b}",
+                    f"not installed — {install_hint(b)} (the core install runs 50+ tools without it)",
+                )
+            )
 
     # Pack-declared dependencies — EVERY dep of EVERY loaded pack (vendored
     # + user ~/.suijin/modules), each miss with the OS-tailored install
@@ -303,13 +350,13 @@ def run_doctor() -> int:
     # declare `platforms` are honored — a dependency that only exists for
     # another OS must not read as a missing install on this one.
     try:
-        from suijin.modules.tools.lib.availability import binary_status
-        from suijin.modules.tools.lib.tool_manifest import (
+        from suijin.server.tools.lib.availability import binary_status
+        from suijin.server.tools.lib.tool_manifest import (
             host_platform,
             platform_supported,
             prereqs_of,
         )
-        from suijin.modules.tools.lib.tool_manifest import (
+        from suijin.server.tools.lib.tool_manifest import (
             platforms_of as prereq_platforms,
         )
 
@@ -438,7 +485,7 @@ def run_doctor() -> int:
 
     # Workspace layout (v7.2 clean layout: config/ + engagements/)
     try:
-        import suijin.modules.platform.lib.workspace as ws
+        import suijin.server.platform.lib.workspace as ws
 
         _layout_err = None
         try:
@@ -596,7 +643,7 @@ def run_version() -> int:
     with contextlib.suppress(Exception):  # the dragon on the identity command
         from rich.console import Console as _Console
 
-        from suijin.modules.platform.lib.banner import render_boot_banner
+        from suijin.server.platform.lib.banner import render_boot_banner
 
         render_boot_banner(_Console(force_terminal=True))
     """Detailed version info: release, python, platform, package location."""
@@ -643,7 +690,7 @@ def run_custom() -> int:
     """Add an OpenAI-compatible provider: base URL + API key (ANY value —
     gateways and self-hosted boxes use arbitrary tokens; blank = keyless).
     Addressed as provider 'custom:<name>' from then on."""
-    from suijin.modules.redteam.lib.red.config_loader import add_custom_provider
+    from suijin.server.redteam.lib.red.config_loader import add_custom_provider
 
     return 0 if add_custom_provider() else 1
 
@@ -678,7 +725,7 @@ def run_status() -> int:
         print(f"knowledge base:   {e}")
 
     try:
-        import suijin.modules.platform.lib.workspace as ws
+        import suijin.server.platform.lib.workspace as ws
 
         ws.ensure_workspace_layout()
         inner = ws.PROJECT_DIR / "suijin" / "suijin_agent"
@@ -700,7 +747,7 @@ def run_status() -> int:
     try:
         from rich.console import Console as _RC
 
-        from suijin.modules.ops.lib.metering import forecast, leaderboard, leaderboard_table
+        from suijin.server.ops.lib.metering import forecast, leaderboard, leaderboard_table
 
         console = _RC()
         console.print()
@@ -721,7 +768,7 @@ def run_status() -> int:
 def run_capability() -> int:
     """The no-orphan-code contract: every route cataloged, every catalog
     bullet routed, every pack defines what it declares. CI-enforced."""
-    from suijin.modules.tools.lib.capability_audit import audit
+    from suijin.server.tools.lib.capability_audit import audit
 
     code, report = audit()
     print(report)
@@ -732,7 +779,7 @@ def run_tools_list(manifest: bool = False) -> int:
     """Every callable agent tool, core + module, with availability marks.
     With manifest=True, print the declarative install contract: each
     tool's platforms, prereqs and this host's first install line."""
-    from suijin.modules.tools.lib.dispatch import list_route_tools
+    from suijin.server.tools.lib.dispatch import list_route_tools
 
     core = sorted(list_route_tools())
     print(f"Core tools ({len(core)}):")
@@ -740,7 +787,7 @@ def run_tools_list(manifest: bool = False) -> int:
         print(f"  {t}")
     if manifest:
         try:
-            from suijin.modules.tools.lib import tool_manifest as tm
+            from suijin.server.tools.lib import tool_manifest as tm
 
             host = tm.host_platform()
             records = tm.manifest()
@@ -764,7 +811,7 @@ def run_tools_list(manifest: bool = False) -> int:
         return 0
     try:
         from suijin.modules.loader import discover_modules, get_loaded_modules
-        from suijin.modules.tools.lib.availability import missing_binaries
+        from suijin.server.tools.lib.availability import missing_binaries
 
         discover_modules()
         unavail = missing_binaries()
@@ -818,7 +865,7 @@ def run_modules_list() -> int:
 
 def run_skills_list() -> int:
     """Attack/defense skills the agent can edit via the edit_skill tool."""
-    from suijin.modules.tools.lib.self_improve import list_available_skills
+    from suijin.server.tools.lib.self_improve import list_available_skills
 
     out = list_available_skills()
     print(out)
@@ -842,7 +889,7 @@ def _redact(obj):
 
 
 def _effective_config() -> dict:
-    from suijin.modules.redteam.lib.red.config_loader import load_config
+    from suijin.server.redteam.lib.red.config_loader import load_config
 
     return load_config()
 
@@ -859,7 +906,7 @@ def run_config_validate() -> int:
     """Pydantic-validate config.json. Exit 1 on failure."""
     import json
 
-    from suijin.modules.platform.lib.config_models import RedConfig
+    from suijin.server.platform.lib.config_models import RedConfig
 
     ok = True
     checks = (("config.json", RedConfig),)
@@ -901,7 +948,7 @@ def run_workspace_status() -> int:
     from rich.table import Table
     from rich.text import Text
 
-    import suijin.modules.platform.lib.workspace as ws
+    import suijin.server.platform.lib.workspace as ws
 
     console = _RC()
     ws.ensure_global_layout()
@@ -948,7 +995,7 @@ def run_workspace_status() -> int:
 
 
 def run_reports_list() -> int:
-    """Engagement reports in suijin_agent/reports (newest first, top 30)."""
+    """Engagement reports in the workspace (newest first, top 30)."""
     from datetime import datetime
 
     rdir = _ad("reports")
@@ -956,7 +1003,7 @@ def run_reports_list() -> int:
     if rdir.exists():
         files = sorted((f for f in rdir.rglob("*") if f.is_file()), key=lambda p: p.stat().st_mtime, reverse=True)[:30]
     if not files:
-        print("No reports yet — they land in suijin_agent/reports/ after an engagement.")
+        print("No reports yet — they land in the engagement folder's reports/ after an engagement.")
         return 0
     print(f"Reports in {rdir} (newest first):")
     for f in files:
@@ -967,7 +1014,7 @@ def run_reports_list() -> int:
 
 
 def run_sessions_list() -> int:
-    """Saved engagement sessions in suijin_agent/sessions (newest first)."""
+    """Saved engagement sessions in the workspace (newest first)."""
     import json
     from datetime import datetime
 
@@ -976,7 +1023,7 @@ def run_sessions_list() -> int:
     if sdir.exists():
         files = sorted(sdir.glob("*.json"), key=lambda p: p.stat().st_mtime, reverse=True)
     if not files:
-        print("No saved sessions — suijin_agent/sessions/ fills up during engagements.")
+        print("No saved sessions — the engagement folder's sessions/ fills up during engagements.")
         return 0
     print(f"{len(files)} saved sessions (newest first):")
     for f in files:
@@ -995,7 +1042,7 @@ def run_sessions_list() -> int:
 
 def run_export(args) -> int:
     """`suijin export` — chain-of-custody evidence bundle."""
-    from suijin.modules.ops.lib.export_bundle import build_bundle, verify_bundle
+    from suijin.server.ops.lib.export_bundle import build_bundle, verify_bundle
 
     verify = getattr(args, "verify", None)
     if verify:
@@ -1020,7 +1067,7 @@ def run_export(args) -> int:
 
 def run_replay(args) -> int:
     """`suijin replay` — step through an engagement timeline."""
-    from suijin.modules.ops.lib import replay as rp
+    from suijin.server.ops.lib import replay as rp
 
     if getattr(args, "list_replays", False):
         trails = rp.list_replays()
@@ -1113,7 +1160,7 @@ def run_sandbox_cmd(action: str, name: str = "", tail: int = 40, n: int | None =
         rows = hv.sandbox_ls()
         pool = hv.pool_members()
         if not rows and not pool:
-            console.print("no sandboxes — [cyan]suijin swarm spawn --sandbox N[/cyan]")
+            console.print("no sandboxes — [cyan]suijin sandbox summon N[/cyan]")
             return 0
         if rows:
             console.print("[bold]agent sandboxes:[/bold]")
@@ -1174,33 +1221,20 @@ def run_complexity_cmd(mode: str = "") -> int:
 
     from rich.console import Console
 
-    from suijin.modules.platform.lib.workspace import WORKSPACE_DIR
+    from suijin.server.platform.lib.workspace import WORKSPACE_DIR
 
     console = Console()
     cfg_p = _P(WORKSPACE_DIR) / "config.json"
     cfg = {}
     with contextlib.suppress(Exception):
         cfg = _json.loads(cfg_p.read_text())
-    cur = str(cfg.get("operator_mode") or "basic")
-    m = str(mode or "").strip().lower()
-    if m not in ("basic", "advanced", ""):
-        console.print(f"[red]unknown mode '{mode}' — basic or advanced[/red]")
-        return 1
-    if not m:
-        console.print(f"  mode: [bold]{cur}[/bold]" + ("  · swarm tooling on" if cur == "advanced" else "  · swarm tooling off (advanced unlocks it)"))
-        return 0
-    cfg["operator_mode"] = m
-    with contextlib.suppress(Exception):
-        cfg_p.write_text(_json.dumps(cfg, indent=2))
-    console.print(f"  [green]→[/green] {m}" + ("  · swarm tooling unlocked" if m == "advanced" else "  · swarm tooling hidden (basic mode)"))
+    # RETIRED (operator 2026-12-19): the advanced/basic spine is gone — the
+    # TUI selector is two modes (Red Team · Settings) and swarm tooling is
+    # always available. The verb stays honest: it reports the retirement
+    # and changes nothing.
+    del cfg, cfg_p, console
+    print("operator_mode retired — the TUI selector is two modes: Red Team and Settings.")
     return 0
-
-
-def run_web_cmd(port: int = 8790) -> int:
-    """`suijin web` — the web console."""
-    from suijin.server.web.server import run_web
-
-    return run_web(port)
 
 
 def _run_api(port: int) -> int:
@@ -1213,7 +1247,7 @@ def run_ingest_cmd(port: int = 0, upstream: str = "") -> int:
     """`suijin ingest` — browse → the agent's asset graph. Port and
     upstream read the settings keys when not given on the CLI."""
     with contextlib.suppress(Exception):
-        from suijin.modules.platform.lib.config_loader import load_config
+        from suijin.server.platform.lib.config_loader import load_config
 
         cfg = load_config() or {}
         if not port:
@@ -1312,7 +1346,7 @@ def run_box_image_cmd(action: str) -> int:
 
 def run_authorize_cmd(args) -> int:
     """`suijin authorize` — operator attestation ledger."""
-    from suijin.modules.ops.lib import authorizations as auth
+    from suijin.server.ops.lib import authorizations as auth
 
     if getattr(args, "list", False):
         rows = auth.list_authorizations()
@@ -1354,7 +1388,7 @@ def run_authorize_cmd(args) -> int:
 
 def run_scope_cmd(args) -> int:
     """`suijin bb-scope <bug-bounty-page-url>` — advisory program scope via bugscope."""
-    from suijin.modules.ops.lib import authorizations as auth
+    from suijin.server.ops.lib import authorizations as auth
 
     url = getattr(args, "url", "") or ""
     if not url:
@@ -1403,7 +1437,7 @@ def run_scope_cmd(args) -> int:
 
 def run_pack_build_cmd(args) -> int:
     """`suijin pack build <dir>` — seal a pack into a .sjm/.sja/.sjp archive."""
-    from suijin.modules.tools.lib import sjpack
+    from suijin.server.tools.lib import sjpack
 
     out = sjpack.build(
         getattr(args, "dir", ""),
@@ -1423,7 +1457,7 @@ def run_pack_build_cmd(args) -> int:
 
 def run_install_cmd(args) -> int:
     """`suijin install <file.sj?>` — verify, scan, wizard, install."""
-    from suijin.modules.tools.lib import sjpack
+    from suijin.server.tools.lib import sjpack
 
     path = getattr(args, "path", "") or ""
     if not path:
@@ -1437,7 +1471,7 @@ def run_install_cmd(args) -> int:
     if "error" in out:
         print(f"error: {out['error']}")
         if "scan" in out:
-            from suijin.modules.platform.lib.safety.scan import render_findings
+            from suijin.server.platform.lib.safety.scan import render_findings
 
             print(render_findings(out["scan"]["findings"]))
         return 1
@@ -1448,7 +1482,7 @@ def run_install_cmd(args) -> int:
 
 def run_bench_cmd(args) -> int:
     """`suijin bench` — graded lab runs: flags/tools/cost score per release."""
-    from suijin.modules.ops.lib.bench import render_history, run_all, run_bench
+    from suijin.server.ops.lib.bench import render_history, run_all, run_bench
 
     if getattr(args, "history", False):
         print(render_history())
@@ -1521,7 +1555,7 @@ def run_selftest() -> int:
 
     def _imports():
         import suijin.modules.knowledge.lib.kb  # noqa: F401
-        import suijin.modules.tools.lib.dispatch  # noqa: F401 — pulls runtime, workspace, kb
+        import suijin.server.tools.lib.dispatch  # noqa: F401 — pulls runtime, workspace, kb
 
         return "ok"
 
@@ -1536,7 +1570,7 @@ def run_selftest() -> int:
     def _catalog_gating():
         import suijin.modules.knowledge.lib.kb as kb_mod
         from suijin.modules.knowledge.lib.kb import DB_PATH as real_db
-        from suijin.modules.tools.lib import dispatch
+        from suijin.server.tools.lib import dispatch
 
         built = dispatch.get_tool_catalog()
         with patch.object(kb_mod, "DB_PATH", real_db.parent / "_selftest_missing_.sqlite3"):
@@ -1550,7 +1584,7 @@ def run_selftest() -> int:
         return "catalog gating consistent (built + disabled states)"
 
     def _workspace_anchor():
-        from suijin.modules.platform.lib.workspace import PROJECT_DIR, WORKSPACE_DIR, ensure_workspace_layout
+        from suijin.server.platform.lib.workspace import PROJECT_DIR, WORKSPACE_DIR, ensure_workspace_layout
 
         ensure_workspace_layout()  # repair if needed, then verify
         if WORKSPACE_DIR == PROJECT_DIR / "suijin_agent":
@@ -1573,8 +1607,8 @@ def run_selftest() -> int:
     def _sandbox():
         from pathlib import Path
 
-        from suijin.modules.platform.lib.infra import job_runner
-        from suijin.modules.platform.lib.workspace import WORKSPACE_DIR
+        from suijin.server.platform.lib.infra import job_runner
+        from suijin.server.platform.lib.workspace import WORKSPACE_DIR
 
         wd = Path(job_runner.get_sandbox_workdir())
         assert str(wd).startswith(str(WORKSPACE_DIR)), f"sandbox escaped workspace: {wd}"
@@ -1583,12 +1617,12 @@ def run_selftest() -> int:
         return "sandbox inside workspace, guardrails block system commands"
 
     def _boundary():
-        from suijin.modules.platform.lib.workspace import resolve_workspace_path
+        from suijin.server.platform.lib.workspace import resolve_workspace_path
 
         try:
             resolve_workspace_path("/etc/passwd")
         except PermissionError:
-            return "writes confined to suijin_agent/ + allowlist"
+            return "writes confined to the workspace + allowlist"
         raise AssertionError("absolute path outside workspace was not rejected")
 
     def _modules():
@@ -1682,7 +1716,7 @@ def run_pull_cve(args) -> int:
 def run_creds(args) -> int:
     import getpass
 
-    from suijin.modules.ops.lib import credential_vault as vault
+    from suijin.server.ops.lib import credential_vault as vault
 
     action = getattr(args, "creds_action", "list")
 
@@ -1722,7 +1756,7 @@ def run_creds(args) -> int:
 
 
 def run_rules(args) -> int:
-    from suijin.modules.ops.lib.governance import RULES_PATH, load_rules, validate_rules
+    from suijin.server.ops.lib.governance import RULES_PATH, load_rules, validate_rules
 
     action = getattr(args, "rules_action", "validate")
     if action == "list":
@@ -1750,7 +1784,7 @@ def run_rules(args) -> int:
 
 
 def run_policy(args) -> int:
-    from suijin.modules.ops.lib.governance import POLICY_PATH, load_policy, validate_policy
+    from suijin.server.ops.lib.governance import POLICY_PATH, load_policy, validate_policy
 
     action = getattr(args, "policy_action", "check")
     if action == "show":
@@ -1769,117 +1803,6 @@ def run_policy(args) -> int:
         return 0
     for p in problems:
         print(f"[XX] {p}")
-    return 1
-
-
-def _run_swarm(
-    action: str,
-    coordinator: str = "",
-    identity: str = "",
-    agent_id: str = "",
-    tui: bool = False,
-    count: int = 1,
-    sandbox: int = 0,
-    force: bool = False,
-    intent_text: str = "",
-    swarm_name: str = "",
-    mission: str = "",
-    structured: bool = False,
-    workers: int = 2,
-    node: str = "host",
-) -> int:
-    """Dispatch swarm subcommands."""
-    import types
-
-    if action == "init":
-        from suijin.server.swarm.lifecycle import run_swarm_init
-
-        return run_swarm_init(
-            types.SimpleNamespace(text=intent_text.split() if intent_text else [], name=swarm_name or "default")
-        )
-    if action == "intent":
-        from suijin.server.swarm.lifecycle import run_swarm_intent
-
-        return run_swarm_intent(intent_text, swarm_name or "default", force=force)
-    if action == "hunt":
-        from suijin.server.swarm.lifecycle import run_swarm_hunt
-
-        structured = bool(structured)
-        if structured:
-            from suijin.server.swarm.structured import start_structured
-
-            t = start_structured(intent_text,
-                                 workers_per_cat=int(workers or 2),
-                                 node=str(node or "host"))
-            if not t.get("ok"):
-                from rich.console import Console
-
-                Console().print(f"[red]✗ structured start failed:[/red] {t.get('error')}")
-                return 1
-            from rich.console import Console
-
-            Console().print(
-                f"  [bold]structured swarm:[/bold] {t['title'][:60]}\n"
-                f"  leader: [cyan]{t['leader']}[/cyan]\n"
-                f"  supervisors: {sum(len(v) for v in t['supervisors'].values())} "
-                f"(recon, exploitation, coder)\n"
-                f"  workers: {sum(len(v) for v in t['workers'].values())} "
-                f"(m3 cascade: {t['tiers']['m3'] or 'm2'})\n"
-                f"  tiers: m1={t['tiers']['m1'] or 'unset'} m2={t['tiers']['m2'] or '→m1'} "
-                f"m3={t['tiers']['m3'] or '→m2'}")
-            return 0
-        return run_swarm_hunt(intent_text, host_n=count, boxed_n=sandbox, force=force)
-    if action == "tui":
-        from suijin.server.swarm.tui_client import run as run_tui_client
-
-        return run_tui_client(agent_id, swarm_name or "_default")
-    if action == "control":
-        from suijin.server.swarm.lifecycle import run_swarm_control
-
-        return run_swarm_control()
-    if action == "console":
-        # THE OPERATOR CONSOLE is the swarm console now (operator ruling
-        # 2026-11-07) — the hand-rolled curses console is retired.
-        from suijin.modules.console.lib.operator_tui import main as _opmain
-
-        return _opmain()
-    if action == "say":
-        from suijin.server.swarm.lifecycle import run_swarm_say
-
-        return run_swarm_say(types.SimpleNamespace(message=intent_text))
-    if action == "spawn":
-        from suijin.server.swarm.lifecycle import run_swarm_spawn
-
-        return run_swarm_spawn(types.SimpleNamespace(tui=tui, swarm=swarm_name, count=count, sandbox=sandbox, mission=mission))
-    if action == "attach":
-        from suijin.server.swarm.lifecycle import run_swarm_attach
-
-        return run_swarm_attach(types.SimpleNamespace(agent_id=agent_id))
-    if action == "start":
-        from suijin.server.swarm.coordinator import run_swarm_start
-
-        return run_swarm_start()
-    if action == "status":
-        from suijin.server.swarm.coordinator import run_swarm_status
-
-        return run_swarm_status()
-    if action == "pause":
-        from suijin.server.swarm.lifecycle import run_swarm_pause
-
-        return run_swarm_pause()
-    if action == "resume":
-        from suijin.server.swarm.lifecycle import run_swarm_resume
-
-        return run_swarm_resume()
-    if action == "stop":
-        from suijin.server.swarm.lifecycle import run_swarm_stop_all
-
-        return run_swarm_stop_all()
-    if action == "agent":
-        from suijin.server.swarm.agent import run_agent
-
-        return run_agent(["--coordinator", coordinator, "--identity", identity])
-    print(f"unknown swarm action: {action}")
     return 1
 
 
@@ -1902,14 +1825,14 @@ def _run_setup() -> int:
 
 def run_providers_full(args) -> int:
 
-    from suijin.modules.providers.lib import generate
-    from suijin.modules.redteam.lib.red.config_loader import load_config
+    from suijin.server.providers.lib import generate
+    from suijin.server.redteam.lib.red.config_loader import load_config
 
     cfg = load_config()
     if getattr(args, "all", False):
         chain = ["deepseek", "zai", "gemini", "anthropic", "amd", "huggingface"]
         try:
-            from suijin.modules.providers.lib.registry import CHINA_KEYS, CLOUD_KEYS, LOCAL_KEYS, WESTERN_KEYS
+            from suijin.server.providers.lib.registry import CHINA_KEYS, CLOUD_KEYS, LOCAL_KEYS, WESTERN_KEYS
 
             chain += CLOUD_KEYS + CHINA_KEYS + WESTERN_KEYS + LOCAL_KEYS
         except Exception:  # noqa: BLE001
@@ -1927,7 +1850,7 @@ def run_providers_full(args) -> int:
         "huggingface": "HF_TOKEN",
     }
     try:
-        from suijin.modules.providers.lib.registry import KEY_ENV_BY_PROVIDER
+        from suijin.server.providers.lib.registry import KEY_ENV_BY_PROVIDER
 
         _env_map.update(KEY_ENV_BY_PROVIDER)
     except Exception:  # noqa: BLE001
@@ -1999,7 +1922,7 @@ def run_module_manager(args) -> int:
 
 
 def run_module(args) -> int:
-    from suijin.modules.tools.lib import module_sdk
+    from suijin.server.tools.lib import module_sdk
 
     action = getattr(args, "module_action", "validate")
     if action == "init":
@@ -2031,7 +1954,7 @@ def run_module(args) -> int:
 
 def run_skills_promote() -> int:
     """`suijin skills promote` — G47: critique tactics -> draft skills."""
-    from suijin.modules.agent.lib.critique import promote_learnings
+    from suijin.server.agent.lib.critique import promote_learnings
 
     print(promote_learnings(dry_run=True))
     print("\n(re-run programmatically with dry_run=False to write dormant _draft_*.md files)")
@@ -2047,7 +1970,7 @@ def run_skills_decay() -> int:
 
 
 def run_skills(args) -> int:
-    from suijin.modules.tools.lib import self_improve as si
+    from suijin.server.tools.lib import self_improve as si
 
     action = getattr(args, "skills_action", "list")
     if action == "list":
@@ -2088,7 +2011,7 @@ def run_gateway_cmd(args) -> int:
 
 def run_tokens_cmd(args) -> int:
     """`suijin tokens` — the true token tally with source attribution."""
-    from suijin.modules.providers.lib import get_usage
+    from suijin.server.providers.lib import get_usage
 
     u = get_usage()
     if not u.get("calls"):
@@ -2112,7 +2035,7 @@ def run_tokens_cmd(args) -> int:
 
 def run_kg_graph() -> int:
     """`suijin kg graph` — G49: mermaid export of the knowledge graph."""
-    from suijin.modules.redteam.lib.intel.knowledge_graph import export_mermaid
+    from suijin.server.redteam.lib.intel.knowledge_graph import export_mermaid
 
     print(export_mermaid())
     return 0
@@ -2154,7 +2077,7 @@ def run_market_cmd(args) -> int:
 
 def run_engage_cmd(args) -> int:
     """`suijin engage <template> <target>` — C21 template application."""
-    from suijin.modules.ops.lib import engagement_templates as et
+    from suijin.server.ops.lib import engagement_templates as et
 
     if getattr(args, "list", False):
         print(et.list_templates())
@@ -2191,7 +2114,7 @@ def run_exploit_cmd(args) -> int:
     if not target:
         print("usage: suijin exploit --yaml exploit.yaml   (or --demo to try it)")
         return 2
-    from suijin.modules.redteam.lib.redteamer import run_exploit
+    from suijin.server.redteam.lib.redteamer import run_exploit
 
     return int(run_exploit(target) or 0)
 
@@ -2201,7 +2124,7 @@ def _run_exploit_demo() -> int:
     import threading
     from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-    from suijin.modules.platform.lib.workspace import WORKSPACE_DIR
+    from suijin.server.platform.lib.workspace import WORKSPACE_DIR
     from suijin.server.tools.lib.exploit_catalog import verify_exploit_yaml
 
     class _DemoHandler(BaseHTTPRequestHandler):
@@ -2261,7 +2184,7 @@ def run_load_cmd(args) -> int:
     """`suijin load [file.sje]` — resume a saved engagement (state restored,
     agent continues with full memory). No argument: pick from the ten
     newest bundles (nobody memorizes timestamped filenames)."""
-    from suijin.modules.tools.lib import engagement_bundle as eb
+    from suijin.server.tools.lib import engagement_bundle as eb
 
     ref = getattr(args, "bundle", None)
     if not str(ref or "").strip():
@@ -2281,7 +2204,7 @@ def run_resume_cmd(args) -> int:
     EVENT LOG (events.jsonl), not a bundle. The log is the durable truth;
     no .sje needed. No argument: pick from unfinished engagements.
     `--list`: enumerate them."""
-    from suijin.modules.ops.lib.journal_resume import main as _jr_main
+    from suijin.server.ops.lib.journal_resume import main as _jr_main
 
     argv = []
     ref = str(getattr(args, "ref", "") or "").strip()
@@ -2294,7 +2217,7 @@ def run_resume_cmd(args) -> int:
 
 def _daemon_mod():
     """The daemon module, lazily (boundary rule): spawn/attach/stop/list."""
-    from suijin.modules.ops.lib import daemon
+    from suijin.server.ops.lib import daemon
 
     return daemon
 
@@ -2320,8 +2243,8 @@ def run_tui_cmd(args) -> int:
     live graph in this terminal (in-process commands work, and closing the
     console kills the run). The daemon is the default; this is the opt-out.
     """
-    from suijin.modules.platform.lib.config_loader import load_config
-    from suijin.modules.redteam.lib.redteamer import run_red_team
+    from suijin.server.platform.lib.config_loader import load_config
+    from suijin.server.redteam.lib.redteamer import run_red_team
 
     config = load_config()
     objective = str(getattr(args, "objective", "") or "").strip()
@@ -2397,7 +2320,7 @@ def run_daemon_child_cmd(args) -> int:
 
 def run_prompt_cmd(args) -> int:
     """`suijin prompt [show|reset|diff]` — the operator-editable system prompt."""
-    from suijin.modules.agent.lib.prompts import prompt_file as pf
+    from suijin.server.agent.lib.prompts import prompt_file as pf
 
     action = getattr(args, "action", "") or "show"
     p = pf.prompt_path()
@@ -2427,8 +2350,8 @@ def run_theater_cmd(args) -> int:
     """`suijin theater` — C26 animated session replay."""
     import json as _json
 
-    from suijin.modules.platform.lib.workspace import artifact_dir
-    from suijin.modules.tools.lib.theater import render_frames
+    from suijin.server.platform.lib.workspace import artifact_dir
+    from suijin.server.tools.lib.theater import render_frames
 
     sdir = artifact_dir("sessions")
     sessions = sorted(sdir.glob("*.json")) if sdir.is_dir() else []
@@ -2452,7 +2375,7 @@ def run_wordlist_cmd(action: str, name: str) -> int:
 
 def run_plan_cmd(args) -> int:
     """`suijin plan "<objective>"` — ordered subtask decomposition."""
-    from suijin.modules.agent.lib.decompose import decompose, render
+    from suijin.server.agent.lib.decompose import decompose, render
 
     cfg = {}
     try:
@@ -2462,7 +2385,7 @@ def run_plan_cmd(args) -> int:
         pass
 
     def _gen(messages, config=None, **kw):
-        from suijin.modules.providers.lib import generate
+        from suijin.server.providers.lib import generate
 
         return generate(messages, {**cfg, **(config or {})})
 
@@ -2472,7 +2395,7 @@ def run_plan_cmd(args) -> int:
 
 def run_module_test(args) -> int:
     """`suijin module test <name>` — F44 pack harness."""
-    from suijin.modules.tools.lib.module_sdk import test_pack
+    from suijin.server.tools.lib.module_sdk import test_pack
 
     ok, lines = test_pack(getattr(args, "name", ""))
     for ln in lines:
@@ -2483,7 +2406,7 @@ def run_module_test(args) -> int:
 
 def run_recipes_cmd(args) -> int:
     """`suijin recipes [list|mine]` — macros + mined proposals."""
-    from suijin.modules.tools.lib.recipes import mine_recipes, recipe_list
+    from suijin.server.tools.lib.recipes import mine_recipes, recipe_list
 
     action = getattr(args, "action", "list") or "list"
     if action == "mine":
@@ -2497,8 +2420,8 @@ def run_profile_cmd(args) -> int:
     """`suijin profile` — prompt budget profile of the newest saved session."""
     import json
 
-    from suijin.modules.agent.lib.profiler import render
-    from suijin.modules.platform.lib.workspace import artifact_dir
+    from suijin.server.agent.lib.profiler import render
+    from suijin.server.platform.lib.workspace import artifact_dir
 
     sdir = artifact_dir("sessions")
     sessions = sorted(sdir.glob("*.json")) if sdir.is_dir() else []
@@ -2516,13 +2439,6 @@ def run_profile_cmd(args) -> int:
     }
     print(render(pseudo_state))
     return 0
-
-
-def run_operator(demo: bool = False) -> int:
-    """The multi-agent command center TUI."""
-    from suijin.modules.console.lib.operator_tui import main as _op_main
-
-    return _op_main(demo=demo)
 
 
 def run_lab(mode: str) -> int:
@@ -2566,7 +2482,7 @@ def run_mesh_port() -> int:
     import time as _time
     from pathlib import Path as _P
 
-    from suijin.modules.agent.lib import mesh
+    from suijin.server.agent.lib import mesh
 
     live = []
     with _cl.suppress(OSError):
@@ -2596,14 +2512,14 @@ def run_mesh_port() -> int:
 
 
 def run_clean(args) -> int:
-    from suijin.modules.ops.lib.housekeeping import clean_workspace
+    from suijin.server.ops.lib.housekeeping import clean_workspace
 
     print(clean_workspace(apply=bool(getattr(args, "apply", False)), age_days=int(getattr(args, "days", 30))))
     return 0
 
 
 def run_notify(args) -> int:
-    from suijin.modules.ops.lib import notify
+    from suijin.server.ops.lib import notify
 
     action = getattr(args, "notify_action", "send")
     if action == "test":
@@ -2655,7 +2571,7 @@ def run_debug(args) -> int:
         from rich.console import Console as _RC
         from rich.table import Table as _RT
 
-        from suijin.modules.tools.lib.formatters import status_style
+        from suijin.server.tools.lib.formatters import status_style
 
         rc = _RC()
         # DEGRADE GRACEFULLY (2026-10-29, read-my-own-output catch): rich
@@ -2771,14 +2687,14 @@ def run_debug(args) -> int:
 
 
 def run_panic(args) -> int:
-    from suijin.modules.ops.lib.panic import panic
+    from suijin.server.ops.lib.panic import panic
 
     print(panic(dry_run=bool(getattr(args, "dry_run", False))))
     return 0
 
 
 def run_compliance(args) -> int:
-    from suijin.modules.ops.lib.compliance import load_findings, map_findings, render
+    from suijin.server.ops.lib.compliance import load_findings, map_findings, render
 
     findings = load_findings(getattr(args, "engagement", None))
     if not findings:
@@ -2795,8 +2711,6 @@ _KNOWN_VERBS = frozenset(
         "api",
         "doctor",
         "setup",
-        "swarm",
-        "agent",
         "debug",
         "selftest",
         "status",
@@ -2840,7 +2754,6 @@ _KNOWN_VERBS = frozenset(
         "ledger",
         "complexity",
         "system",
-        "web",
         "ingest",
         "bb-scope",
         "kb",
@@ -2862,7 +2775,6 @@ _KNOWN_VERBS = frozenset(
         "stop",
         "tui",
         "mesh-port",
-        "operator",
         "lab",
     }
 )
@@ -2888,8 +2800,8 @@ def _run_box_cli(argv: list) -> int:
 def main(argv=None):
     import warnings
 
-    from suijin.modules.platform.lib import runtime as _runtime
-    from suijin.modules.platform.lib.config_models import CostCapWarning
+    from suijin.server.platform.lib import runtime as _runtime
+    from suijin.server.platform.lib.config_models import CostCapWarning
 
     # THE BOOT CONTRACT: the launcher execs this file as a SCRIPT, so the
     # service registry, workspace layout, and module boot semantics never
@@ -2905,7 +2817,7 @@ def main(argv=None):
     # else (once; config.json existing means bootstrapped). Every real
     # verb needs a provider configured — better asked on first touch.
     with contextlib.suppress(Exception):
-        from suijin.modules.platform.lib.workspace import WORKSPACE_DIR as _wsd
+        from suijin.server.platform.lib.workspace import WORKSPACE_DIR as _wsd
 
         if not (_wsd / "config.json").exists() and not (Path.home() / ".suijin" / "config" / "config.json").exists():
             argv_list = list(argv if argv is not None else sys.argv[1:])
@@ -2947,10 +2859,6 @@ def main(argv=None):
     )
     tools_p.set_defaults(func=lambda a: run_tools_list(manifest=a.manifest))
 
-    opp = sub.add_parser("operator", help="multi-agent command center: live dashboard for all running engagements")
-    opp.add_argument("--demo", action="store_true", help="render with mock data (no live agents needed)")
-    opp.set_defaults(func=lambda a: run_operator(a.demo))
-
     labp = sub.add_parser("lab", help="Suijin Lab (northbridge): up/down/reset/status/telemetry")
     labp.add_argument("mode", nargs="?", default="status", choices=["up", "down", "reset", "status", "telemetry"])
     labp.set_defaults(func=lambda a: run_lab(a.mode))
@@ -2958,72 +2866,6 @@ def main(argv=None):
     # the box — a sealed linux environment that runs suijin and its tools
     # (orbstack first, docker fallback; `suijin box` with no verb opens
     # the manager tui)
-    # the swarm — multi-agent coordination (2026-11-05)
-    swarm_cmd = sub.add_parser("swarm", help="multi-agent swarm: init, add work, spawn agents")
-    swarm_sub = swarm_cmd.add_subparsers(dest="swarm_action")
-
-    init_p = swarm_sub.add_parser("init", help="start the coordinator (optionally queue an intent)")
-    init_p.add_argument("text", nargs="*", help="intent to queue on init")
-    init_p.add_argument("--name", default="default", help="swarm name")
-    init_p.set_defaults(func=lambda a: _run_swarm("init", intent_text=" ".join(a.text), swarm_name=a.name))
-
-    intent_p = swarm_sub.add_parser("intent", help="add work to the queue (appends, never replaces)")
-    intent_p.add_argument("text", nargs="+", help="what the agent should do")
-    intent_p.add_argument("--swarm", default="", help="swarm name (default: most recent)")
-    intent_p.add_argument("--force", action="store_true", help="skip the prior-work gate (genuinely new work)")
-    intent_p.set_defaults(func=lambda a: _run_swarm("intent", intent_text=" ".join(a.text), swarm_name=a.swarm, force=a.force))
-
-    tui_p = swarm_sub.add_parser("tui", aliases=["watch"], help="the engagement TUI on one agent — thought/❯tool/result, live from the bus")
-    tui_p.add_argument("agent", help="agent id or any fragment")
-    tui_p.add_argument("--engagement", default="_default", help="engagement dir (default _default)")
-    tui_p.set_defaults(func=lambda a: _run_swarm("tui", agent_id=a.agent, swarm_name=a.engagement))
-
-    say_p = swarm_sub.add_parser("say", help='message every live agent mid-engagement ("what to say")')
-    say_p.add_argument("message", nargs="+", help="the message to interject into agent conversations")
-    say_p.set_defaults(func=lambda a: _run_swarm("say", intent_text=" ".join(a.message)))
-
-    hunt_p = swarm_sub.add_parser("hunt", help="start a hunt by TITLE — agents follow it directly (no intents needed)")
-    hunt_p.add_argument("title", nargs="+", help="the engagement title; agents work it as their standing mission")
-    hunt_p.add_argument("--host", type=int, default=0, metavar="N", help="N host-process agents")
-    hunt_p.add_argument("--boxed", type=int, default=0, metavar="N", help="N boxed agents (disposable containers)")
-    hunt_p.add_argument("--force", action="store_true", help="override the memory pre-flight guard")
-    hunt_p.add_argument("--structured", action="store_true", help="M1 leader → M2 supervisors → M3 workers hierarchy (model_1 required)")
-    hunt_p.add_argument("--workers", type=int, default=2, metavar="N", help="structured: M3 workers per category (default 2)")
-    hunt_p.add_argument("--node", choices=["host", "box"], default="host", help="structured: single node type (default host)")
-    hunt_p.set_defaults(func=lambda a: _run_swarm("hunt", intent_text=" ".join(a.title), count=a.host, sandbox=a.boxed, force=a.force, structured=a.structured, workers=a.workers, node=a.node))
-
-    ctrl_p = swarm_sub.add_parser("control", help="full-screen hub: swarm state + every action")
-    ctrl_p.set_defaults(func=lambda a: _run_swarm("control"))
-
-    console_p = swarm_sub.add_parser("console", help="live dashboard: system / agents / intents / findings / details")
-    console_p.add_argument("--poll", type=float, default=2.0, help="refresh seconds (default 2)")
-    console_p.set_defaults(func=lambda a: _run_swarm("console", count=int(a.poll * 1000)))
-
-    spawn_p = swarm_sub.add_parser("spawn", help="spawn agent(s) — --tui shows in this terminal, -N for multiple, --sandbox N for boxed agents")
-    spawn_p.add_argument("--tui", action="store_true", help="full TUI in this terminal")
-    spawn_p.add_argument("--swarm", default="", help="swarm name (default: first with open intents)")
-    spawn_p.add_argument("--count", "-N", type=int, default=1, help="how many agents (local: share one process)")
-    spawn_p.add_argument("--sandbox", type=int, default=0, metavar="N", help="N agents in disposable boxes (hypervisor)")
-    spawn_p.add_argument("--mission", default="", metavar="TITLE", help="standing mission (the engagement title) — agents follow it when the queue is dry")
-    spawn_p.set_defaults(func=lambda a: _run_swarm("spawn", tui=a.tui, swarm_name=a.swarm, count=a.count, sandbox=a.sandbox, mission=a.mission))
-
-    attach_p = swarm_sub.add_parser("attach", aliases=["view"], help="view a live agent's output")
-    attach_p.add_argument("agent_id", nargs="?", default="", help="agent id (default: latest)")
-    attach_p.set_defaults(func=lambda a: _run_swarm("attach", agent_id=a.agent_id))
-
-    swarm_sub.add_parser("status", help="all swarms, agents, intents").set_defaults(func=lambda a: _run_swarm("status"))
-    swarm_sub.add_parser("pause", help="freeze all agents (resume exactly where they were)").set_defaults(
-        func=lambda a: _run_swarm("pause")
-    )
-    swarm_sub.add_parser("resume", help="wake all paused agents").set_defaults(func=lambda a: _run_swarm("resume"))
-    swarm_sub.add_parser("stop", help="kill everything").set_defaults(func=lambda a: _run_swarm("stop"))
-    swarm_cmd.set_defaults(func=lambda a: _run_swarm("status"))
-
-    agent_cmd = sub.add_parser("agent", help="headless swarm agent (connects to a coordinator)")
-    agent_cmd.add_argument("--coordinator", required=True, help="host:port of the coordinator")
-    agent_cmd.add_argument("--identity", default="", help="agent identity")
-    agent_cmd.set_defaults(func=lambda a: _run_swarm("agent", coordinator=a.coordinator, identity=a.identity))
-
     boxp = sub.add_parser(
         "box", aliases=["container"], help="the box: build/start/enter a sealed linux environment for suijin"
     )
@@ -3067,13 +2909,9 @@ def main(argv=None):
     sysp = sub.add_parser("system", help="system stats — cpu, memory pressure, ssd load, network (measured)")
     sysp.set_defaults(func=lambda a: run_system_cmd())
 
-    cx = sub.add_parser("complexity", help="switch operator mode (basic · advanced) — gates the swarm tooling")
-    cx.add_argument("mode", nargs="?", default="", help="basic | advanced (no arg = show current)")
+    cx = sub.add_parser("complexity", help="retired — the TUI selector is two modes (Red Team · Settings)")
+    cx.add_argument("mode", nargs="?", default="", help="ignored (retired 2026-12-19)")
     cx.set_defaults(func=lambda a: run_complexity_cmd(a.mode))
-
-    web_p = sub.add_parser("web", help="the web console — agents, traffic, findings, graph, mesh chat (localhost)")
-    web_p.add_argument("--port", type=int, default=8790)
-    web_p.set_defaults(func=lambda a: run_web_cmd(a.port))
 
     api_p = sub.add_parser("api", help="the keyed read-only API — explicit start, port 8741, key on every route")
     api_sub = api_p.add_subparsers(dest="api_cmd", required=True)
@@ -3267,7 +3105,7 @@ def main(argv=None):
 
     # labs: list (default) + run campaign
     export = sub.add_parser("export", help="chain-of-custody evidence bundle (zip + SHA-256 manifest)")
-    export.add_argument("--out", help="output zip path (default suijin_agent/exports/<ts>.zip)")
+    export.add_argument("--out", help="output zip path (default <workspace>/exports/<ts>.zip)")
     export.add_argument("--with-creds", action="store_true", help="include credentials.json (sensitive)")
     export.add_argument("--verify", metavar="ZIP", help="verify an existing bundle's hashes")
     export.set_defaults(func=run_export)
@@ -3509,18 +3347,8 @@ def main(argv=None):
             if getattr(args, "command", None) in (None, "setup", "tui"):
                 return 0  # bare/tui/setup: wizard WAS the command
 
-    # BASIC MODE gate: swarm/sandbox tooling is advanced-mode. The hint
-    # tells the operator exactly where the switch is; nothing hidden
-    # permanently, nothing surprising.
-    if getattr(args, "command", None) in ("swarm", "sandbox"):
-        with contextlib.suppress(Exception):
-            from suijin.modules.platform.lib.config_loader import load_config
-
-            if str((load_config() or {}).get("operator_mode") or "basic").strip().lower() != "advanced":
-                print("basic mode — swarm tooling is switched off.")
-                print("  enable it:  suijin settings  →  operator_mode: advanced")
-                print("  (or:        suijin auth, sessions, engage — all still work)")
-                return 0
+    # BASIC MODE gate retired (operator 2026-12-19): swarm/sandbox tooling
+    # is always available; the advanced/basic spine is gone.
 
     if args.command is None:
         # Default: launch the classic Rich TUI
@@ -3553,7 +3381,7 @@ def main(argv=None):
         sys.exit(130)
     except Exception as e:  # noqa: BLE001 — the CLI must die gracefully
         try:
-            from suijin.modules.platform.lib.error_handler import classify_and_handle
+            from suijin.server.platform.lib.error_handler import classify_and_handle
 
             info = classify_and_handle(e, context=f"command '{getattr(args, 'command', '?')}'")
             print(f"error: {info['error_type']}: {info['message']}", file=sys.stderr)
@@ -3570,7 +3398,7 @@ def _audit_cli_call(args):
     """One audit line per CLI verb invocation (never raises)."""
     try:
         from suijin.kernel.audit import ToolAudit
-        from suijin.modules.platform.lib import workspace as _ws
+        from suijin.server.platform.lib import workspace as _ws
 
         verb = getattr(args, "command", "") or "?"
         tool_args = {

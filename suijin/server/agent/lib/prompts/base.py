@@ -6,11 +6,11 @@ import contextlib
 import os
 import re
 
-from suijin.modules.agent.lib.prompts.tool_registry import build_tool_catalog_prompt
+from suijin.server.agent.lib.prompts.tool_registry import build_tool_catalog_prompt
 
 # Secret patterns, credential classification, and CVE mapping are now
 # defined inline in suijin/security/secret_patterns.py
-from suijin.modules.agent.lib.skills.loader import get_skill_prompt
+from suijin.server.agent.lib.skills.loader import get_skill_prompt
 
 base_prompt = """
 ##  PROFESSIONAL ENGAGEMENT — AUTHORIZED SECURITY TESTING
@@ -149,7 +149,7 @@ The tilde expands correctly in shell commands. Always include the full `~/wordli
 
 ###  Credential Store (persist discovered passwords/keys)
 Use `creds_add` to save every credential you find. Use `creds_list` to recall.
-- Stored at `suijin_agent/credentials.json` (persists across restarts)
+- Stored in the workspace credential store (persists across restarts)
 - `creds_add {service: \"admin_panel\", cred_type: \"password\", value: \"admin123\", username: \"admin\"}`
 - `creds_get {service: \"aws\"}` — retrieve all creds for a service
 - ALWAYS save credentials immediately — you may need them 50 iterations later.
@@ -169,7 +169,7 @@ again for the same exploit. Use `record_finding` for non-cataloged knowledge
 - Check the KG before trying ANY exploit. If it says SQLi is blocked on /login, try SSTI instead.
 
 ###  Engagement State
-Engagement config at `suijin/engagement_schema.json`. Tracks:
+Engagement config in the engagement folder (`engagement.json`). Tracks:
 - Primary/secondary targets, scope, allowed ports/techniques
 - Current phase (recon/exploit/post-exploit), completed phases
 - All findings with severity, endpoint, evidence
@@ -182,14 +182,14 @@ At the END of every engagement, BEFORE calling complete, you MUST:
 4. Save credentials with `creds_add` so they persist
 5. Only AFTER the report is generated, call `claim_flag` or `complete`
 
-The report is saved to `suijin_agent/reports/`. This is NOT optional.
+The report is saved to the engagement folder's `reports/`. This is NOT optional.
 Even if the engagement failed, write a report explaining what was tried and why.
 """
 
 
 def _untrusted_guidance() -> str:
     """Platform prompt-safety guidance (lazy: boundary rule)."""
-    from suijin.modules.platform.lib.prompt_safety import UNTRUSTED_OUTPUT_GUIDANCE
+    from suijin.server.platform.lib.prompt_safety import UNTRUSTED_OUTPUT_GUIDANCE
 
     return UNTRUSTED_OUTPUT_GUIDANCE
 
@@ -217,7 +217,7 @@ def _ledger_lines(target_text: str) -> list[str]:
     without ledger lines when nothing matches."""
     lines: list[str] = []
     try:
-        from suijin.modules.ops.lib.authorizations import authorization_line, scope_line
+        from suijin.server.ops.lib.authorizations import authorization_line, scope_line
 
         candidates = re.findall(r"\b(?:[a-z0-9-]+\.)+[a-z]{2,}\b", str(target_text or "").lower())
         for cand in candidates:
@@ -375,7 +375,7 @@ def _inject_authorization_record(state: dict, prompt: str) -> str:
     exact block back on any slip. Local/lab targets get the one-line
     local frame (nothing to refuse there)."""
     with contextlib.suppress(Exception):
-        from suijin.modules.agent.lib.authorization import authorization_block, hosts_from_objective
+        from suijin.server.agent.lib.authorization import authorization_block, hosts_from_objective
 
         obj = str(state.get("original_objective") or "")
         hosts = hosts_from_objective(obj)
@@ -563,14 +563,14 @@ NEVER run sequential scans when you could deploy subagents instead.
 
     # 5c. Adversary profile directive (A10)
     try:
-        from suijin.modules.agent.lib.profiles import profile_directive
+        from suijin.server.agent.lib.profiles import profile_directive
 
         _rc = getattr(state, "get", lambda *a: None)("_run_config") or {}
         if not _rc.get("adversary_profile"):
             # TUI engagements never seed _run_config — fall through to the
             # live disk config so the profile directive isn't silently dead
             with contextlib.suppress(Exception):
-                from suijin.modules.platform.lib.config_loader import load_config as _lc
+                from suijin.server.platform.lib.config_loader import load_config as _lc
 
                 _rc = _lc()
         _pd = profile_directive(_rc)
@@ -670,7 +670,7 @@ cookies arrive later, use them.
     # managers, full freedom), host otherwise. The static 'NOT in a
     # container' claim lied inside boxes and the agent fought box reality.
     with contextlib.suppress(Exception):
-        from suijin.modules.agent.lib.environment import render_environment_contract
+        from suijin.server.agent.lib.environment import render_environment_contract
 
         out = out.replace("@@ENVIRONMENT_CONTRACT@@", render_environment_contract())
     return out

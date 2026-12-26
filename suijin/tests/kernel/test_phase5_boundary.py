@@ -70,7 +70,7 @@ def _module_level_imports(tree: ast.Module, file: Path = None):
 
 
 def _own_namespace(py: Path) -> str:
-    """The module-home namespace a lib/ file belongs to (e.g. suijin.modules.platform)."""
+    """The module-home namespace a lib/ file belongs to (e.g. suijin.server.platform)."""
     parts = py.resolve().parts
     if "modules" in parts:
         i = parts.index("modules")

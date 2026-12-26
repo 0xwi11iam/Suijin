@@ -34,6 +34,7 @@ import threading
 import time
 from datetime import datetime, timezone
 from pathlib import Path
+from suijin.server.platform.lib.swallow import best_effort
 
 #: statuses that mean "the child is still (or should be) alive"
 LIVE_STATUSES = ("spawning", "running")
@@ -53,7 +54,7 @@ _SPAWNED: dict[int, subprocess.Popen] = {}
 
 
 def _ws_path() -> Path:
-    from suijin.modules.platform.lib.workspace import WORKSPACE_DIR
+    from suijin.server.platform.lib.workspace import WORKSPACE_DIR
 
     return WORKSPACE_DIR
 
@@ -61,7 +62,7 @@ def _ws_path() -> Path:
 def _project_dir() -> Path:
     """The repo root — the child's cwd so `-m suijin.main` resolves even
     in a source checkout (installed environments ignore cwd)."""
-    from suijin.modules.platform.lib.workspace import PROJECT_DIR
+    from suijin.server.platform.lib.workspace import PROJECT_DIR
 
     return PROJECT_DIR
 
@@ -142,7 +143,7 @@ def write_record(rec: dict) -> Path | None:
 def _log_record_failure(line: str) -> None:
     """A record write that failed leaves a line in the daemon log; the record
     itself is gone, so the log is the only place the reason can survive."""
-    with contextlib.suppress(Exception):
+    with best_effort("daemon.py:146 f.write(f'{_stamp()} {line}\\n')"):
         d = _ws_path() / "logs"
         d.mkdir(parents=True, exist_ok=True)
         with (d / "daemon_crash.log").open("a") as f:
@@ -298,7 +299,7 @@ def start_daemon(
     }
     write_record(rec)
 
-    with contextlib.suppress(OSError):
+    with best_effort('daemon.py:302 _cfg_path(rid).write_text(json.dumps(overrides, indent=1, de'):
         _cfg_path(rid).write_text(json.dumps(overrides, indent=1, default=str), encoding="utf-8")
 
     argv = list(child_argv) if child_argv else child_command(rid, _cfg_path(rid))
@@ -374,7 +375,7 @@ def load_run_config(rid: str) -> dict:
     """The child's effective config = operator config + daemon defaults
     for UNPINNED keys + this run's explicit overrides. The record itself
     stays sanitized (secrets live in the cfg file, never the record)."""
-    from suijin.modules.platform.lib.config_loader import load_config
+    from suijin.server.platform.lib.config_loader import load_config
 
     cfg = dict(load_config() or {})
     explicit = explicit_overrides(rid)
@@ -389,7 +390,7 @@ def engagement_watcher(watch: dict, rid: str) -> None:
     """Mirror the runner's set_engagement() into the record so ps/attach
     know the engagement/events/state paths the moment they exist. No
     runner hook: the daemon only shadows the workspace module global."""
-    from suijin.modules.platform.lib.workspace import engagement_dir
+    from suijin.server.platform.lib.workspace import engagement_dir
 
     while not watch["stop"].is_set():
         try:
@@ -410,14 +411,14 @@ def preflight_resume(ref: str) -> str:
     ref = str(ref or "").strip().strip("'\"")
     if not ref:
         return ""
-    from suijin.modules.agent.lib.event_log import read_events
-    from suijin.modules.ops.lib.journal_resume import _is_resumable, _resolve_journal
-    from suijin.modules.tools.lib.engagement_bundle import resolve_bundle
+    from suijin.server.agent.lib.event_log import read_events
+    from suijin.server.ops.lib.journal_resume import _is_resumable, _resolve_journal
+    from suijin.server.tools.lib.engagement_bundle import resolve_bundle
 
     with contextlib.suppress(Exception):
         bundle = resolve_bundle(ref)
         if bundle is not None:
-            from suijin.modules.tools.lib.engagement_bundle import load_engagement
+            from suijin.server.tools.lib.engagement_bundle import load_engagement
 
             loaded = load_engagement(bundle)  # hash-verifies: a tampered bundle fails HERE
             if not (loaded.get("graph_state") or {}):
@@ -444,7 +445,7 @@ def resolve_resume(ref: str) -> tuple[dict | None, str, str]:
     ref = str(ref or "").strip().strip("'\"")
     if not ref:
         return None, "", ""
-    from suijin.modules.tools.lib.engagement_bundle import load_engagement, resolve_bundle, restore_side_files
+    from suijin.server.tools.lib.engagement_bundle import load_engagement, resolve_bundle, restore_side_files
 
     with contextlib.suppress(Exception):
         bundle = resolve_bundle(ref)
@@ -457,8 +458,8 @@ def resolve_resume(ref: str) -> tuple[dict | None, str, str]:
             state["completion_reason"] = None  # resumed = keep working
             return state, f"bundle:{bundle.name}", str(loaded.get("manifest", {}).get("objective") or "")
 
-    from suijin.modules.agent.lib.event_log import read_events, replay
-    from suijin.modules.ops.lib.journal_resume import _resolve_journal
+    from suijin.server.agent.lib.event_log import read_events, replay
+    from suijin.server.ops.lib.journal_resume import _resolve_journal
 
     with contextlib.suppress(Exception):
         log = Path(_resolve_journal(ref))
@@ -480,7 +481,7 @@ def run_engagement(config: dict, objective: str, resume_ref: str) -> dict:
     banner all land before this returns or re-raises."""
     import asyncio
 
-    from suijin.modules.redteam.lib.redteamer import run_red_team_async
+    from suijin.server.redteam.lib.redteamer import run_red_team_async
 
     resume_state, source, source_objective = resolve_resume(resume_ref)
     if resume_ref and not source:
@@ -499,7 +500,7 @@ def run_daemon_child(rid: str) -> int:
     # every verify=False request printed a warning straight into the run
     # log the operator was following (and tore any live display).
     with contextlib.suppress(Exception):  # noqa: BLE001 — init must never block a run
-        from suijin.modules.platform.lib.runtime import init_runtime
+        from suijin.server.platform.lib.runtime import init_runtime
 
         init_runtime()
     rec = dict(_read_record(rid) or {})
@@ -535,7 +536,7 @@ def run_daemon_child(rid: str) -> int:
 
 
 def _log_crash(rid: str, objective: str, exc: Exception) -> None:
-    with contextlib.suppress(Exception):
+    with best_effort("daemon.py:539 f.write(f'{_stamp()} daemon {rid} {objective[:80]}\\n{_tb.for"):
         import traceback as _tb
 
         d = _ws_path() / "logs"
@@ -548,13 +549,13 @@ def _finalize_record(rid: str, status: str, reason: str, code: int, state: dict)
     """Land the final record: engagement paths (if the watcher missed the
     race), the saved bundle, the classifier status and the ending time."""
     with contextlib.suppress(Exception):
-        from suijin.modules.platform.lib.workspace import engagement_dir
+        from suijin.server.platform.lib.workspace import engagement_dir
 
         d = engagement_dir()
         if d.name != "_default":
             update_record(rid, engagement=str(d), state_dir=str(d / "state"), events=str(d / "events.jsonl"))
     with contextlib.suppress(Exception):
-        from suijin.modules.tools.lib.engagement_bundle import CRASH_SAVER
+        from suijin.server.tools.lib.engagement_bundle import CRASH_SAVER
 
         if CRASH_SAVER.last_path is not None:
             update_record(rid, bundle=str(CRASH_SAVER.last_path))
@@ -789,7 +790,7 @@ def _cmd_note(rec: dict, text: str) -> None:
         print("engagement not booted yet — no note written")
         return
     notes = Path(base) / ".notes"
-    with contextlib.suppress(OSError):
+    with best_effort("daemon.py:793 f.write(text.strip() + '\\n')"):
         notes.mkdir(parents=True, exist_ok=True)
         stamp = _stamp()
         with (notes / f"operator_{stamp}.md").open("a", encoding="utf-8") as f:

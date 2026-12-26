@@ -7,7 +7,7 @@ import pytest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", ".."))
 
-from suijin.modules.tools.lib.exploit_catalog import (  # noqa: E402
+from suijin.server.tools.lib.exploit_catalog import (  # noqa: E402
     _is_echo_command,
     _marker_quality_check,
     catalog_exploit,
@@ -17,7 +17,7 @@ from suijin.modules.tools.lib.exploit_catalog import (  # noqa: E402
 
 @pytest.fixture(autouse=True)
 def _hermetic(tmp_path, monkeypatch):
-    from suijin.modules.tools.lib import exploit_catalog as ec
+    from suijin.server.tools.lib import exploit_catalog as ec
 
     store = tmp_path / "exploits"
     monkeypatch.setattr(ec, "_engagement_dir", lambda e="default": store)
@@ -210,13 +210,13 @@ class TestCatalogExploit:
 
 class TestCveAntiHallucination:
     def test_verified_cve_requires_cve_id(self):
-        from suijin.modules.tools.lib.intel import record_finding
+        from suijin.server.tools.lib.intel import record_finding
 
         out = record_finding("http://t.com", "verified_cve", "Apache has a CVE")
         assert "must cite a CVE id" in out or "Error" in out
 
     def test_verified_cve_with_fake_cve_rejected(self, monkeypatch):
-        from suijin.modules.tools.lib import intel
+        from suijin.server.tools.lib import intel
 
         # mock search_cve to return real results that DON'T contain the fake CVE
         monkeypatch.setattr(intel, "search_cve", lambda *a, **kw: "CVE-2024-1234: some real vuln")
@@ -234,7 +234,7 @@ class TestCveAntiHallucination:
         # we can verify the source code has the fix
         import inspect
 
-        from suijin.modules.tools.lib import intel
+        from suijin.server.tools.lib import intel
 
         src = inspect.getsource(intel.record_finding)
         assert "confidence=1.0" not in src

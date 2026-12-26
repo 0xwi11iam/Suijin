@@ -9,7 +9,7 @@ actual vulnerable lab.
 
 from unittest import mock
 
-from suijin.modules.platform.lib import stealth
+from suijin.server.platform.lib import stealth
 
 
 class TestIdentity:

@@ -57,7 +57,7 @@ def verify_finding(finding: dict, route_fn=None) -> dict:
     verification added: {verdict: verified|downgraded|dismissed|unverifiable,
     evidence: str}."""
     if route_fn is None:
-        from suijin.modules.tools.lib.dispatch import route_tool
+        from suijin.server.tools.lib.dispatch import route_tool
 
         route_fn = route_tool
     ftype = str(finding.get("type", "")).lower()
@@ -155,7 +155,7 @@ def peer_review(findings: list, config: dict | None = None, generate_fn=None) ->
     if not findings:
         return {"reviewed": [], "source": "none"}
     if generate_fn is None:
-        from suijin.modules.redteam.lib.red.llm_client import generate_async as generate_fn
+        from suijin.server.redteam.lib.red.llm_client import generate_async as generate_fn
     import asyncio
 
     slim = [

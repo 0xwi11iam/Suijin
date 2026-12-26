@@ -12,7 +12,7 @@ import pytest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", ".."))
 
-from suijin.modules.tools.lib.http_replay import (  # noqa: E402
+from suijin.server.tools.lib.http_replay import (  # noqa: E402
     _diff,
     apply_codec,
     apply_credential,
@@ -177,7 +177,7 @@ class TestTrafficStore:
         the next request_id lookup would say 'not found' with no hint why."""
         from pathlib import Path
 
-        import suijin.modules.tools.lib.http_replay as hr
+        import suijin.server.tools.lib.http_replay as hr
 
         monkeypatch.setattr(hr, "_traffic_path", lambda: tmp_path / "traffic.jsonl")
         failures: list = []
@@ -196,7 +196,7 @@ class TestTrafficStore:
         assert hr._pending_store_warning(failures) == ""  # said once, not repeated on every later send
 
     def test_a_missing_store_is_not_a_failure(self, tmp_path, monkeypatch):
-        import suijin.modules.tools.lib.http_replay as hr
+        import suijin.server.tools.lib.http_replay as hr
 
         monkeypatch.setattr(hr, "_traffic_path", lambda: tmp_path / "never-written.jsonl")
         failures: list = []
